@@ -53,7 +53,7 @@ The frontend never queries the database directly.
 | Backend | Node 20+ + Express | |
 | Database | Postgres via Supabase | Local dev via Supabase CLI (Docker) |
 | Auth | Supabase Auth | API verifies JWTs; no custom password handling |
-| DB access | `pg` + plain SQL migrations | **Proposed** — see §8 |
+| DB access | `pg` + plain SQL migrations | **Proposed** — see §9 |
 | Unit / integration tests | Vitest + Supertest | |
 | E2E | Playwright | One smoke test |
 | CI | GitHub Actions | Lint + tests on every PR |
@@ -129,6 +129,10 @@ no org sees only the public library. An org-only case that a player
 isn't allowed to see returns **404, not 403**, so its existence
 isn't revealed.
 
+**Case lifecycle:** `draft → in_review → published`. Only an admin can
+publish. Editing a published case requires unpublishing back to
+`draft` first.
+
 ### Accounts & authentication
 
 - **Supabase Auth handles credentials.** Passwords go from the
@@ -141,7 +145,7 @@ isn't revealed.
 - **Authors and admins are invite-only.** Promoting a user is an
   admin action and is recorded.
 - **Joining an org** (to see its org-only cases) is a separate step
-  from sign-up — method to be decided, see §8.
+  from sign-up — method to be decided, see §9.
 - **Every API request** carries the Supabase access token; the API
   verifies its signature, expiry, audience and issuer, then loads
   role and org from our `users` table. Roles are **never** read from
@@ -158,16 +162,211 @@ accept a disclaimer and terms of use at sign-up (stored as
 `users.accepted_terms_at`), and the disclaimer is visible from every
 case screen.
 
-**Case lifecycle:** `draft → in_review → published`. Only an admin can
-publish. Editing a published case requires unpublishing back to
-`draft` first.
+## 7. Security
 
-## 7. Phases
+Every security measure in the plan is listed here once, in plain
+language, with an ID. The phases in §8 refer to these IDs, and
+Phase 6 checks that every item is actually in place. If a term is
+unfamiliar, see the glossary at the end of this section.
+
+### A. Accounts & login
+
+**S1 · Passwords are handled by Supabase, not us**
+- *Risk:* we store or log passwords badly and they leak.
+- *We:* passwords go from the browser straight to Supabase, which
+  stores only a slow one-way hash (bcrypt). Our code and tables
+  never contain a password. Minimum length 8 in Supabase settings.
+- *Phase:* 0 (settings), 4 (login pages)
+
+**S2 · Every API request proves who is making it**
+- *Risk:* someone calls our API pretending to be another user.
+- *We:* every request carries a login token (JWT) from Supabase.
+  The API checks it is genuine, not expired and meant for us before
+  doing anything; otherwise it answers 401.
+- *Phase:* 3
+
+**S3 · Roles come from our database, not from the user**
+- *Risk:* a user edits their own profile data to say "admin".
+- *We:* role and org are read only from our `users` table. Supabase
+  `user_metadata` (which users can edit) is never trusted.
+- *Phase:* 3
+
+**S4 · Sign-up can only create players**
+- *Risk:* someone signs up and gives themselves author/admin rights,
+  or bots mass-create accounts.
+- *We:* the API always creates new accounts as `player` with no org,
+  ignoring anything else sent. Email verification and CAPTCHA are
+  on. Authors/admins are invite-only, and promotions are recorded.
+- *Phase:* 3, 4, 5
+
+### B. Who can see what
+
+**S5 · Universities only see their own cases**
+- *Risk:* University A reads or edits University B's cases.
+- *We:* an author's org is taken from their login, never from the
+  request, and every case query is filtered by it.
+- *Phase:* 5
+
+**S6 · Players only see their own progress**
+- *Risk:* a player reads another player's notes, moves or scores.
+- *We:* every session, note and submission query is filtered by the
+  logged-in user's ID.
+- *Phase:* 3
+
+**S7 · Org-only cases stay hidden from outsiders**
+- *Risk:* a player outside the university opens its internal cases,
+  or learns they exist.
+- *We:* org-only cases are returned only to players in that org;
+  anyone else gets 404 ("not found"), as if the case didn't exist.
+- *Phase:* 3
+
+**S8 · Players can't see the answer early**
+- *Risk:* a player opens the browser's network tab and reads the
+  correct diagnosis, or results they haven't paid moves for.
+- *We:* the API never sends `correct_category_id`, and only sends
+  results/symptoms the player has unlocked.
+- *Phase:* 3
+
+**S9 · The database has its own lock (RLS) as a backup**
+- *Risk:* a bug in our API, or someone using the public Supabase key
+  to query the database directly.
+- *We:* Row-Level Security is switched on for every table, so the
+  database itself refuses rows a user shouldn't see.
+- *Phase:* 1, checked in 6
+
+### C. Game integrity
+
+**S10 · The server decides moves and score**
+- *Risk:* a player edits the request to give themselves more moves
+  or a higher score.
+- *We:* moves remaining and score are calculated only on the server;
+  any count or score sent by the browser is ignored.
+- *Phase:* 2, 3
+
+**S11 · One submission per attempt**
+- *Risk:* a player submits several diagnoses and keeps the best one.
+- *We:* the database allows only one submission per session, and the
+  session is locked once submitted.
+- *Phase:* 1, 3
+
+**S12 · Cases are reviewed before trainees see them**
+- *Risk:* a case goes live with a wrong "correct" diagnosis.
+- *We:* draft → in review → published; only an admin can publish,
+  and every status change records who made it and when.
+- *Phase:* 2, 5
+
+### D. Input & web security
+
+**S13 · All input is checked**
+- *Risk:* malformed or oversized data crashes the API or corrupts
+  the database.
+- *We:* every request body is validated against a schema; anything
+  that doesn't match is rejected with 400. Request size is capped.
+- *Phase:* 3, 5
+
+**S14 · No SQL injection**
+- *Risk:* text typed into a form is run as a database command.
+- *We:* all queries use parameters (`$1`, `$2`) — user text is never
+  pasted into SQL strings.
+- *Phase:* 3, 5
+
+**S15 · No script injection (XSS)**
+- *Risk:* a case or note containing a hidden script runs in other
+  players' browsers and steals their login.
+- *We:* text is always displayed as plain text (React's default);
+  `dangerouslySetInnerHTML` is banned for case and note content.
+- *Phase:* 4, 5
+
+**S16 · Web server hardening**
+- *Risk:* other websites calling our API, brute-force attempts,
+  browser-level attacks.
+- *We:* security headers (`helmet`), only our own sites allowed to
+  call the API (CORS), and rate limits on our endpoints (moves,
+  submissions). Login and sign-up go to Supabase, which applies its
+  own rate limits — we review those settings.
+- *Phase:* 6
+
+### E. Secrets & dependencies
+
+**S17 · Secrets never go into git**
+- *Risk:* a password or key is committed and becomes public.
+- *We:* secrets live in a git-ignored `.env` (locally) and in GitHub
+  / hosting settings (CI, production). CI scans every commit for
+  leaked secrets (gitleaks).
+- *Phase:* 0
+
+**S18 · Each part gets only the access it needs**
+- *Risk:* a powerful key leaks, or a bug in the API can reach data
+  it never needed (e.g. password hashes).
+- *We:* the browser only gets the public (anon) key. The admin
+  (service-role) key never leaves the server side. The API connects
+  to the database with a limited role that can't read the `auth`
+  schema.
+- *Phase:* 1, 4
+
+**S19 · Third-party packages are kept safe**
+- *Risk:* a library we use has a known vulnerability.
+- *We:* `npm audit` runs in CI and Dependabot opens update PRs. No
+  high/critical findings are allowed to merge.
+- *Phase:* 0
+
+### F. Data & privacy
+
+**S20 · Errors and logs don't leak information**
+- *Risk:* error messages reveal how the system works, or logs end up
+  holding tokens and personal data.
+- *We:* the API returns generic error messages (no stack traces);
+  tokens, passwords and personal data are never logged.
+- *Phase:* 3, checked in 6
+
+**S21 · We keep only the data we need**
+- *Risk:* holding more personal data than necessary, for longer than
+  necessary.
+- *We:* store email, role, org and game progress only. Agree a
+  retention period and a way for users to delete their account.
+- *Phase:* 6
+
+**S22 · Disclaimer accepted at sign-up**
+- *Risk:* the game is mistaken for real medical advice.
+- *We:* players accept the disclaimer and terms at sign-up (stored
+  with a timestamp); it stays visible from every case screen.
+- *Phase:* 4
+
+### How this is verified
+
+- **Unit and integration tests** for S5–S8, S10, S11 and S12 run in
+  CI on every PR.
+- **Phase 6** adds a written threat model and an **authorization
+  matrix test**: every endpoint is tried as every role, against own
+  data, another user's data, another org's data, and public vs
+  org-only cases, and each must be allowed or denied as expected.
+- **Second reviewer:** a team member other than the author ticks off
+  S1–S22 before external launch.
+
+### Glossary
+
+| Term | Meaning |
+|---|---|
+| JWT / access token | A signed "ID card" Supabase gives a user at login; sent with every API request. Expires after about an hour |
+| 401 / 403 / 404 | "Not logged in" / "Logged in but not allowed" / "Not found" |
+| RLS (Row-Level Security) | Postgres rules that decide, row by row, what each user may read or write — a second lock behind the API |
+| Anon key vs service-role key | The anon key is public and limited by RLS. The service-role key bypasses all security and must stay secret |
+| Least privilege | Give each part of the system only the access it needs, so a leak or bug does limited damage |
+| Hash (bcrypt) | A one-way scramble of a password; it can be checked but not reversed |
+| SQL injection | Tricking a database into running typed text as a command |
+| XSS (cross-site scripting) | Getting a malicious script to run in someone else's browser |
+| CORS | Browser rule controlling which websites may call our API |
+| Rate limit | A cap on how many requests one user/IP can make in a time window |
+| CAPTCHA | A check that a human, not a bot, is signing up |
+| Secret scanning | An automatic check that no keys or passwords were committed |
+| Threat model | A short written list of "what could go wrong, and what stops it" |
+
+## 8. Phases
 
 Each phase ends with its tests passing and a short demo in the PR.
-Phases 0–5 each carry a **Security** line: checks that belong to
-that phase and are cheaper to do then than to retrofit. Phase 6 is
-a dedicated review that verifies all of them together.
+Each phase lists the security items (§7) it delivers, so they're
+done when they're cheapest. Phase 6 then checks all of them
+together.
 
 ### Phase 0 — Scaffold
 - npm workspaces, Vite client, Express server with `GET /health`
@@ -175,8 +374,8 @@ a dedicated review that verifies all of them together.
 - Supabase CLI local stack; README "Getting Started" rewritten to match
 - CI workflow running lint + tests
 
-**Security:** `.env` git-ignored from the first commit; secret
-scanning (gitleaks) and `npm audit` in CI; Dependabot enabled.
+**Security:** S17 (`.env` git-ignored, secret scanning in CI),
+S19 (`npm audit` + Dependabot), S1 (Supabase password settings).
 
 **Done when:** `npm run dev` serves the client and `/health` returns
 200; CI is green.
@@ -191,8 +390,8 @@ scanning (gitleaks) and `npm audit` in CI; Dependabot enabled.
   published public case built from the prototype's content and one
   published org-only case
 
-**Security:** RLS enabled on every table; the API connects with a
-least-privilege database role, not the Supabase service role.
+**Security:** S9 (RLS on every table), S18 (limited database role
+for the API), S11 (one submission per session constraint).
 
 **Done when:** a fresh database migrates + seeds from one command.
 
@@ -200,13 +399,12 @@ least-privilege database role, not the Supabase service role.
 - `spendMove(session, action)` — rejects if not enough moves or the
   action was already taken; returns the new state
 - `scoreSubmission({ isCorrect, confidence })` — reads from a
-  scoring table (values TBD, see §8)
+  scoring table (values TBD, see §9)
 - `transitionCaseStatus(current, next, role)` — enforces the
   lifecycle in §6
 
-**Security:** the server is the only source of truth for moves and
-score — these functions never trust a client-supplied count or
-score.
+**Security:** S10 (server decides moves and score), S12 (only
+valid status changes allowed).
 
 **Done when:** unit tests cover every branch of all three.
 
@@ -221,11 +419,11 @@ score.
 - `POST /sessions/:id/submission` — locks the session, stores score
 - `GET /me/stats`
 
-**Security:** JWT signature, expiry and audience verified on every
-request; every request body validated against a schema; SQL is
-parameterized only; player responses never include
-`correct_category_id` or results/symptoms the player hasn't
-unlocked yet (answer leakage).
+**Security:** S2 (token checked on every request), S3 (roles from
+our table), S4 (sign-up creates players only), S6 (own progress
+only), S7 (org-only cases hidden), S8 (no answer leakage), S10,
+S11, S13 (input validation), S14 (no SQL injection), S20 (safe
+errors and logs).
 
 **Done when:** integration tests against local Postgres prove a
 player cannot read or write another player's session, and cannot
@@ -241,8 +439,9 @@ see another org's org-only cases.
   Hypothesis tabs), Decision Panel
 - Save & Exit resumes the same session
 
-**Security:** only the Supabase anon key ships to the browser; no
-`dangerouslySetInnerHTML` on case or note text.
+**Security:** S1 (login via Supabase), S4 (CAPTCHA + email
+verification), S15 (no script injection), S18 (only the anon key in
+the browser), S22 (disclaimer).
 
 **Done when:** a player can finish the seeded case in the browser.
 
@@ -250,45 +449,37 @@ see another org's org-only cases.
 - API: case CRUD for authors (own org, drafts only, choose
   `public` or `org` visibility), submit for review, admin
   approve/reject/unpublish
-- Org membership: let players join an org (method per §8);
+- Org membership: let players join an org (method per §9);
   admin-only promotion of a user to `author`
 - UI: case editor (timeline, symptoms, actions, correct category),
   admin review queue
 
-**Security:** org scope is taken from the authenticated user, never
-from the request body; every case status change records who made
-it and when.
+**Security:** S4 (invite-only authors, recorded promotions), S5
+(universities see only their own cases), S12 (review before
+publish, status changes recorded), S13, S14, S15.
 
 **Done when:** an author in org A cannot see or edit org B's cases
 (integration test), and a new case can go draft → published.
 
 ### Phase 6 — Security review
 A dedicated pass once every endpoint exists, before the app is
-shown to anyone outside the team.
+shown to anyone outside the team. Builds what's left and checks
+everything in §7.
 
-- **Threat model** — a short written review of the main risks:
-  cross-org access, players reading the answer early, tampering with
-  moves or score, double submission, stolen or forged tokens
-- **Authorization matrix test** — every endpoint × every role ×
-  own/other org/no org/other user × public/org-only case, with the
-  expected allow/deny, run as integration tests in CI
-- **Sign-up abuse** — CAPTCHA and email verification on, sign-up
-  can't set its own role or org, rate limits on auth endpoints
-- **RLS check** — try direct database access with a player's JWT and
-  confirm it is denied
-- **HTTP hardening** — security headers (`helmet`), CORS allowlist
-  of our own origins only, rate limits on session, action and
-  submission endpoints, request body size limit
-- **Errors and logging** — no stack traces in API responses; tokens
-  and personal data never written to logs
-- **Dependencies and secrets** — no high/critical `npm audit`
-  findings; secret scan clean across full git history
-- **Privacy** — only the trainee data we need is stored; agree a
-  retention period and an account-deletion path with the team
+- **Threat model** — write the short "what could go wrong, and what
+  stops it" document, using §7 as the starting list
+- **Authorization matrix test** — as described in §7 "How this is
+  verified", run in CI
+- **Build the remaining items** — S16 (headers, CORS, rate limits),
+  S21 (retention period and account deletion)
+- **Check the rest** — S9 (try reading the database directly with a
+  player's token; must be denied), S17 (secret scan across the full
+  git history), S19 (no high/critical audit findings), S20 (no stack
+  traces or tokens in responses or logs)
 
-**Done when:** the authorization matrix passes in CI, audit and
-secret scans are clean, and a second team member has reviewed the
-threat model and checklist.
+**Done when:** the authorization matrix passes in CI, scans are
+clean, and a second team member has ticked off S1–S22 and reviewed
+the threat model.
 
 ### Phase 7 — End-to-end & polish
 - Playwright smoke test: log in → play case → submit → see score
@@ -296,7 +487,7 @@ threat model and checklist.
 
 **Done when:** the E2E test runs in CI.
 
-## 8. Open decisions
+## 9. Open decisions
 
 | Decision | Proposal | Needed by |
 |---|---|---|
@@ -308,14 +499,14 @@ threat model and checklist.
 | Review of org-only cases | Our admins review all cases for now; a university-side reviewer role could come later | Phase 5 |
 | Disclaimer & terms wording | Draft in-house, ideally checked by a university partner or legal advisor before any external launch | Phase 4 |
 
-## 9. Out of scope (for now)
+## 10. Out of scope (for now)
 
 Native / installable app or offline play · multiplayer · payments ·
 instructor grading view · community case authoring (anyone writing
 cases, as opposed to our team and partners) · AI questioning tool
 (ARIA, FR-10) beyond a stub action.
 
-## 10. Workflow
+## 11. Workflow
 
 - All work lands on `feat/tier2-scaffold` via a **draft PR** into
   `main`; it is marked ready and merged only after team sign-off.
