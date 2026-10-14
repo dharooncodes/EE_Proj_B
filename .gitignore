@@ -1,0 +1,34 @@
+# Author:      Wajid Ali Saleem Chaudhry
+# Description: Files git must never track — dependencies, build output,
+#              local secrets (S17) and editor/OS clutter.
+
+# --- Dependencies ---
+node_modules/
+
+# --- Build output ---
+dist/
+coverage/
+
+# --- Secrets (S17) ---
+# Real values live only in .env files; .env.example is the template
+.env
+.env.*
+!.env.example
+
+# --- Supabase local stack ---
+supabase/.branches/
+supabase/.temp/
+
+# --- Test output ---
+test-results/
+playwright-report/
+
+# --- Logs ---
+*.log
+npm-debug.log*
+
+# --- Editor / OS ---
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

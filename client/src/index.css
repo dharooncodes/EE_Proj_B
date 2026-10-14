@@ -1,0 +1,5 @@
+/* Author:      Wajid Ali Saleem Chaudhry
+   Description: Global stylesheet — loads Tailwind (base reset,
+                components and utility classes). */
+
+@import "tailwindcss";

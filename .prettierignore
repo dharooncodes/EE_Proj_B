@@ -1,0 +1,16 @@
+# Author:      Wajid Ali Saleem Chaudhry
+# Description: Files Prettier must not reformat.
+
+# --- Generated ---
+node_modules/
+dist/
+coverage/
+package-lock.json
+supabase/.temp/
+
+# --- Docs (hand-formatted; Prettier would re-pad tables) ---
+*.md
+
+# --- Static HTML prototypes (reference only, owned by the team) ---
+/index.html
+/homepage.html
