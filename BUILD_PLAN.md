@@ -1,16 +1,14 @@
 # Diagnosis Unknown — Build Plan
 
-**Branch:** `feat/tier2-scaffold`
-**Status:** Proposed — awaiting team approval before code lands
+**Status:** Approved by the team on 2026-10-14 (PR #1)
 **Requirements:** see [`FNFR.md`](FNFR.md)
 **Visual references:** [`index.html`](index.html) (landing page with
 login/register and light/dark toggle) ·
 [`homepage.html`](homepage.html) (three-panel game screen)
 
-This document is the plan for turning the static prototype into a
-working web app. It is the first commit on this branch so the PR
-explains itself; every later commit should map to a phase below.
-If the plan is rejected, the branch is closed and `main` is untouched.
+This document is the plan for turning the static prototypes into a
+working web app. Every piece of work should map to a phase below;
+changes to the plan itself go through a PR like any other change.
 
 ---
 
@@ -514,7 +512,10 @@ cases, as opposed to our team and partners) · AI questioning tool
 
 ## 11. Workflow
 
-- All work lands on `feat/tier2-scaffold` via a **draft PR** into
-  `main`; it is marked ready and merged only after team sign-off.
+- Each phase is built on its own branch off `main` (e.g.
+  `feat/phase-0-scaffold`) and merged through a PR once its "Done
+  when" criteria are met and a teammate has reviewed it.
+- Open the PR as a **draft** early so progress is visible; mark it
+  ready for review when the phase is complete.
 - Small commits, Conventional Commit prefixes (`feat:`, `fix:`, …).
 - Files stay within 80 columns.
