@@ -3,7 +3,9 @@
 **Branch:** `feat/tier2-scaffold`
 **Status:** Proposed — awaiting team approval before code lands
 **Requirements:** see [`FNFR.md`](FNFR.md)
-**Visual reference:** [`index.html`](index.html) (static prototype)
+**Visual references:** [`index.html`](index.html) (landing page with
+login/register and light/dark toggle) ·
+[`homepage.html`](homepage.html) (three-panel game screen)
 
 This document is the plan for turning the static prototype into a
 working web app. It is the first commit on this branch so the PR
@@ -79,7 +81,8 @@ EE_Proj_B/
 │   └── test/               unit + integration
 ├── e2e/                    Playwright smoke test
 ├── .github/workflows/      CI
-├── index.html              prototype (kept as reference until Phase 4)
+├── index.html              landing page prototype (until Phase 4)
+├── homepage.html           game screen prototype (until Phase 4)
 ├── FNFR.md
 └── BUILD_PLAN.md
 ```
@@ -430,12 +433,14 @@ player cannot read or write another player's session, and cannot
 see another org's org-only cases.
 
 ### Phase 4 — Player UI
+- Landing page rebuilt from `index.html`, including the light/dark
+  theme toggle; its login/register modal wired to Supabase Auth
 - Sign-up (with CAPTCHA + disclaimer/terms acceptance), login,
-  email verification and password reset pages (Supabase Auth)
+  email verification and password reset (Supabase Auth)
 - Disclaimer visible from every case screen
 - Case list (public library, plus own org's cases when
   applicable), then the three-panel play view rebuilt as components
-  from `index.html`: Patient Story, Case Workspace (Clues / Data /
+  from `homepage.html`: Patient Story, Case Workspace (Clues / Data /
   Hypothesis tabs), Decision Panel
 - Save & Exit resumes the same session
 
@@ -497,6 +502,7 @@ the threat model.
 | Hosting | Not needed until a demo is shared outside the team | After Phase 4 |
 | How players join an org | **Join code** issued by the university — works with any email, matching open sign-up. Alternative: auto-join when a verified email matches the university's domain (still no restriction on who can sign up) | Phase 5 |
 | Review of org-only cases | Our admins review all cases for now; a university-side reviewer role could come later | Phase 5 |
+| Styling approach | The landing page prototype uses Tailwind, the game screen uses plain CSS variables. Proposal: Tailwind for both, installed through npm/Vite (the CDN script used in the prototype isn't meant for production) | Phase 0 |
 | Disclaimer & terms wording | Draft in-house, ideally checked by a university partner or legal advisor before any external launch | Phase 4 |
 
 ## 10. Out of scope (for now)
