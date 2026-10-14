@@ -124,12 +124,18 @@ publish. Editing a published case requires unpublishing back to
 ## 7. Phases
 
 Each phase ends with its tests passing and a short demo in the PR.
+Phases 0–5 each carry a **Security** line: checks that belong to
+that phase and are cheaper to do then than to retrofit. Phase 6 is
+a dedicated review that verifies all of them together.
 
 ### Phase 0 — Scaffold
 - npm workspaces, Vite client, Express server with `GET /health`
 - ESLint + Prettier, `.gitignore`, `.env.example`
 - Supabase CLI local stack; README "Getting Started" rewritten to match
 - CI workflow running lint + tests
+
+**Security:** `.env` git-ignored from the first commit; secret
+scanning (gitleaks) and `npm audit` in CI; Dependabot enabled.
 
 **Done when:** `npm run dev` serves the client and `/health` returns
 200; CI is green.
@@ -141,6 +147,9 @@ Each phase ends with its tests passing and a short demo in the PR.
 - Seed: one internal org, one admin, one player, one published case
   built from the prototype's content
 
+**Security:** RLS enabled on every table; the API connects with a
+least-privilege database role, not the Supabase service role.
+
 **Done when:** a fresh database migrates + seeds from one command.
 
 ### Phase 2 — Domain logic (pure functions, no I/O)
@@ -150,6 +159,10 @@ Each phase ends with its tests passing and a short demo in the PR.
   scoring table (values TBD, see §8)
 - `transitionCaseStatus(current, next, role)` — enforces the
   lifecycle in §6
+
+**Security:** the server is the only source of truth for moves and
+score — these functions never trust a client-supplied count or
+score.
 
 **Done when:** unit tests cover every branch of all three.
 
@@ -162,6 +175,12 @@ Each phase ends with its tests passing and a short demo in the PR.
 - `POST /sessions/:id/submission` — locks the session, stores score
 - `GET /me/stats`
 
+**Security:** JWT signature, expiry and audience verified on every
+request; every request body validated against a schema; SQL is
+parameterized only; player responses never include
+`correct_category_id` or results/symptoms the player hasn't
+unlocked yet (answer leakage).
+
 **Done when:** integration tests against local Postgres prove a
 player cannot read or write another player's session.
 
@@ -172,6 +191,9 @@ player cannot read or write another player's session.
   Hypothesis tabs), Decision Panel
 - Save & Exit resumes the same session
 
+**Security:** only the Supabase anon key ships to the browser; no
+`dangerouslySetInnerHTML` on case or note text.
+
 **Done when:** a player can finish the seeded case in the browser.
 
 ### Phase 5 — Authoring & review
@@ -180,10 +202,40 @@ player cannot read or write another player's session.
 - UI: case editor (timeline, symptoms, actions, correct category),
   admin review queue
 
+**Security:** org scope is taken from the authenticated user, never
+from the request body; every case status change records who made
+it and when.
+
 **Done when:** an author in org A cannot see or edit org B's cases
 (integration test), and a new case can go draft → published.
 
-### Phase 6 — End-to-end & hardening
+### Phase 6 — Security review
+A dedicated pass once every endpoint exists, before the app is
+shown to anyone outside the team.
+
+- **Threat model** — a short written review of the main risks:
+  cross-org access, players reading the answer early, tampering with
+  moves or score, double submission, stolen or forged tokens
+- **Authorization matrix test** — every endpoint × every role ×
+  own/other org/other user, with the expected allow/deny, run as
+  integration tests in CI
+- **RLS check** — try direct database access with a player's JWT and
+  confirm it is denied
+- **HTTP hardening** — security headers (`helmet`), CORS allowlist
+  of our own origins only, rate limits on session, action and
+  submission endpoints, request body size limit
+- **Errors and logging** — no stack traces in API responses; tokens
+  and personal data never written to logs
+- **Dependencies and secrets** — no high/critical `npm audit`
+  findings; secret scan clean across full git history
+- **Privacy** — only the trainee data we need is stored; agree a
+  retention period and an account-deletion path with the team
+
+**Done when:** the authorization matrix passes in CI, audit and
+secret scans are clean, and a second team member has reviewed the
+threat model and checklist.
+
+### Phase 7 — End-to-end & polish
 - Playwright smoke test: log in → play case → submit → see score
 - Error states, loading states, basic accessibility pass
 
