@@ -20,6 +20,11 @@ limited number of **moves** on investigations, then submit a
 Our team authors the first cases; university partners author their
 own later, behind a review step.
 
+Anyone can sign up and play the **public** case library. Each
+university can also keep **org-only** cases that only its own
+students see — a partner might contribute some cases to the public
+set and keep others for internal teaching.
+
 ## 2. Architecture
 
 ```
@@ -89,9 +94,9 @@ npm workspaces at the root so `npm install` / `npm test` cover both
 | Table | Key columns |
 |---|---|
 | `organizations` | id, name, type (`internal` / `university`) |
-| `users` | id (= Supabase Auth user id), organization_id, role (`admin` / `author` / `player`) |
+| `users` | id (= Supabase Auth user id), organization_id (nullable — required for `admin`/`author`), role (`admin` / `author` / `player`), accepted_terms_at |
 | `hypothesis_categories` | id, name (shared lookup) |
-| `cases` | id, organization_id, title, status, difficulty, category, correct_category_id, starting_moves |
+| `cases` | id, organization_id (owner), visibility (`public` / `org`), title, status, difficulty, category, correct_category_id, starting_moves |
 | `timeline_events` | case_id, source (patient/nurse/doctor), occurred_at, text |
 | `symptoms` | case_id, name, is_key_symptom, revealed_by (action id, nullable) |
 | `investigation_actions` | case_id, label, cost, result |
@@ -112,10 +117,46 @@ npm workspaces at the root so `npm install` / `npm test` cover both
 |---|---|
 | `admin` | Everything, across all organizations; approves reviews |
 | `author` | Create/edit cases in **their own org** only, while `draft` |
-| `player` | Read `published` cases; read/write **only their own** sessions, notes, submissions |
+| `player` | Play `published` cases that are `public`, or `org` cases owned by **their own** org; read/write **only their own** sessions, notes, submissions |
 
 Enforced in the API (`middleware/`), backed by RLS policies. Instructor
 view is deferred.
+
+**Case visibility:** the owning org always controls its cases.
+`public` cases go into the shared library for every player; `org`
+cases are visible only to players in the owning org. A player with
+no org sees only the public library. An org-only case that a player
+isn't allowed to see returns **404, not 403**, so its existence
+isn't revealed.
+
+### Accounts & authentication
+
+- **Supabase Auth handles credentials.** Passwords go from the
+  browser straight to Supabase and are never seen, stored or logged
+  by our API.
+- **Open sign-up, players only.** Anyone with any email address can
+  register. Email verification and a CAPTCHA are required. A new
+  account is always created as `player` with no org — the role is
+  set by the API, never taken from the request.
+- **Authors and admins are invite-only.** Promoting a user is an
+  admin action and is recorded.
+- **Joining an org** (to see its org-only cases) is a separate step
+  from sign-up — method to be decided, see §8.
+- **Every API request** carries the Supabase access token; the API
+  verifies its signature, expiry, audience and issuer, then loads
+  role and org from our `users` table. Roles are **never** read from
+  Supabase `user_metadata`, which users can edit themselves.
+- **Keys:** only the Supabase URL and anon (publishable) key reach
+  the browser. The service-role key is never shipped to the client.
+  Secrets live in a git-ignored `.env` locally and in GitHub Actions
+  secrets / the host's environment in CI and production.
+
+### Disclaimer
+
+This is an educational simulation, not medical advice. Players must
+accept a disclaimer and terms of use at sign-up (stored as
+`users.accepted_terms_at`), and the disclaimer is visible from every
+case screen.
 
 **Case lifecycle:** `draft → in_review → published`. Only an admin can
 publish. Editing a published case requires unpublishing back to
@@ -142,10 +183,13 @@ scanning (gitleaks) and `npm audit` in CI; Dependabot enabled.
 
 ### Phase 1 — Schema & seed data
 - Migrations for every table in §5, plus the `player_stats` view
-- Constraints: unique `submissions.session_id`, status/role enums,
-  `moves_remaining >= 0`
-- Seed: one internal org, one admin, one player, one published case
-  built from the prototype's content
+- Constraints: unique `submissions.session_id`, status/role/
+  visibility enums, `moves_remaining >= 0`, `organization_id`
+  required when role is `admin` or `author`
+- Seed: one internal org and one university org; one admin; one
+  player with no org and one player in the university org; one
+  published public case built from the prototype's content and one
+  published org-only case
 
 **Security:** RLS enabled on every table; the API connects with a
 least-privilege database role, not the Supabase service role.
@@ -168,7 +212,9 @@ score.
 
 ### Phase 3 — Player API
 - JWT-verification middleware; role/org guard helpers
-- `GET /cases` (published only), `GET /cases/:id`
+- `POST /me` — creates the caller's `users` row on first login
+  (always `player`, records terms acceptance); `GET /me`
+- `GET /cases` (published, filtered by visibility), `GET /cases/:id`
 - `POST /sessions` (start or resume), `GET /sessions/:id`
 - `POST /sessions/:id/actions` — spends a move, returns the result
 - `POST /sessions/:id/notes`
@@ -182,11 +228,15 @@ parameterized only; player responses never include
 unlocked yet (answer leakage).
 
 **Done when:** integration tests against local Postgres prove a
-player cannot read or write another player's session.
+player cannot read or write another player's session, and cannot
+see another org's org-only cases.
 
 ### Phase 4 — Player UI
-- Login page (Supabase Auth)
-- Case list, then the three-panel play view rebuilt as components
+- Sign-up (with CAPTCHA + disclaimer/terms acceptance), login,
+  email verification and password reset pages (Supabase Auth)
+- Disclaimer visible from every case screen
+- Case list (public library, plus own org's cases when
+  applicable), then the three-panel play view rebuilt as components
   from `index.html`: Patient Story, Case Workspace (Clues / Data /
   Hypothesis tabs), Decision Panel
 - Save & Exit resumes the same session
@@ -197,8 +247,11 @@ player cannot read or write another player's session.
 **Done when:** a player can finish the seeded case in the browser.
 
 ### Phase 5 — Authoring & review
-- API: case CRUD for authors (own org, drafts only), submit for
-  review, admin approve/reject/unpublish
+- API: case CRUD for authors (own org, drafts only, choose
+  `public` or `org` visibility), submit for review, admin
+  approve/reject/unpublish
+- Org membership: let players join an org (method per §8);
+  admin-only promotion of a user to `author`
 - UI: case editor (timeline, symptoms, actions, correct category),
   admin review queue
 
@@ -217,8 +270,10 @@ shown to anyone outside the team.
   cross-org access, players reading the answer early, tampering with
   moves or score, double submission, stolen or forged tokens
 - **Authorization matrix test** — every endpoint × every role ×
-  own/other org/other user, with the expected allow/deny, run as
-  integration tests in CI
+  own/other org/no org/other user × public/org-only case, with the
+  expected allow/deny, run as integration tests in CI
+- **Sign-up abuse** — CAPTCHA and email verification on, sign-up
+  can't set its own role or org, rate limits on auth endpoints
 - **RLS check** — try direct database access with a player's JWT and
   confirm it is denied
 - **HTTP hardening** — security headers (`helmet`), CORS allowlist
@@ -249,11 +304,15 @@ threat model and checklist.
 | Scoring values | Confidence × correctness table, e.g. Unsure ±1, Reasonably Confident +2/−2, Certain +3/−4 — placeholder only | Phase 2 |
 | Starting moves per case | Per-case column, default 10 | Phase 1 |
 | Hosting | Not needed until a demo is shared outside the team | After Phase 4 |
+| How players join an org | **Join code** issued by the university — works with any email, matching open sign-up. Alternative: auto-join when a verified email matches the university's domain (still no restriction on who can sign up) | Phase 5 |
+| Review of org-only cases | Our admins review all cases for now; a university-side reviewer role could come later | Phase 5 |
+| Disclaimer & terms wording | Draft in-house, ideally checked by a university partner or legal advisor before any external launch | Phase 4 |
 
 ## 9. Out of scope (for now)
 
 Native / installable app or offline play · multiplayer · payments ·
-instructor grading view · public case authoring · AI questioning tool
+instructor grading view · community case authoring (anyone writing
+cases, as opposed to our team and partners) · AI questioning tool
 (ARIA, FR-10) beyond a stub action.
 
 ## 10. Workflow
