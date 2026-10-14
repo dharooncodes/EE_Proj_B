@@ -1,826 +1,390 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" class="dark">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<style>
-  @import url('https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;600;700&family=DM+Mono:wght@300;400;500&family=DM+Sans:wght@300;400;500&display=swap');
-
-  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
-
-  :root {
-    --bg: #0d0f12;
-    --bg2: #13161b;
-    --bg3: #1a1e25;
-    --panel: #1e232c;
-    --border: #2a303c;
-    --border2: #343d4d;
-    --accent: #4ecdc4;
-    --accent2: #e8b86d;
-    --danger: #e05c5c;
-    --success: #5cb85c;
-    --text: #e8eaf0;
-    --text2: #8a93a8;
-    --text3: #4e5668;
-    --red: #e05c5c;
-    --amber: #e8b86d;
-    --green: #4ecdc4;
-  }
-
-  body {
-    font-family: 'DM Sans', sans-serif;
-    background: var(--bg);
-    color: var(--text);
-    min-height: 100vh;
-    overflow-x: hidden;
-  }
-
-  /* NOISE TEXTURE */
-  body::before {
-    content: '';
-    position: fixed;
-    inset: 0;
-    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)' opacity='0.04'/%3E%3C/svg%3E");
-    pointer-events: none;
-    z-index: 999;
-    opacity: .4;
-  }
-
-  /* HEADER */
-  .header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding: 14px 24px;
-    background: var(--bg2);
-    border-bottom: 1px solid var(--border);
-    position: sticky;
-    top: 0;
-    z-index: 100;
-  }
-
-  .logo {
-    font-family: 'Playfair Display', serif;
-    font-size: 18px;
-    font-weight: 700;
-    letter-spacing: .02em;
-    color: var(--text);
-  }
-
-  .logo span {
-    color: var(--accent);
-  }
-
-  .header-meta {
-    display: flex;
-    align-items: center;
-    gap: 16px;
-  }
-
-  .case-tag {
-    font-family: 'DM Mono', monospace;
-    font-size: 11px;
-    color: var(--text2);
-    background: var(--bg3);
-    border: 1px solid var(--border);
-    padding: 4px 10px;
-    border-radius: 4px;
-    letter-spacing: .08em;
-  }
-
-  .moves-badge {
-    font-family: 'DM Mono', monospace;
-    font-size: 12px;
-    padding: 4px 12px;
-    border-radius: 4px;
-    background: var(--bg3);
-    border: 1px solid var(--amber);
-    color: var(--amber);
-    letter-spacing: .05em;
-  }
-
-  .moves-badge span { font-size: 15px; font-weight: 500; }
-
-  /* LAYOUT */
-  .layout {
-    display: grid;
-    grid-template-columns: 260px 1fr 280px;
-    grid-template-rows: auto 1fr;
-    height: calc(100vh - 53px);
-    gap: 0;
-  }
-
-  /* CASE BRIEF — top banner */
-  .case-brief {
-    grid-column: 1 / -1;
-    background: var(--bg2);
-    border-bottom: 1px solid var(--border);
-    padding: 16px 24px;
-    display: flex;
-    align-items: flex-start;
-    gap: 20px;
-    animation: slideDown .4s ease;
-  }
-
-  @keyframes slideDown {
-    from { opacity: 0; transform: translateY(-8px); }
-    to { opacity: 1; transform: translateY(0); }
-  }
-
-  .severity {
-    flex-shrink: 0;
-    width: 44px;
-    height: 44px;
-    border-radius: 8px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-size: 20px;
-    background: rgba(232, 184, 109, .12);
-    border: 1px solid rgba(232, 184, 109, .3);
-  }
-
-  .brief-content { flex: 1; }
-
-  .brief-title {
-    font-family: 'Playfair Display', serif;
-    font-size: 15px;
-    font-weight: 600;
-    color: var(--text);
-    margin-bottom: 4px;
-  }
-
-  .brief-desc {
-    font-size: 12px;
-    color: var(--text2);
-    line-height: 1.6;
-    max-width: 640px;
-  }
-
-  .brief-tags { margin-top: 8px; display: flex; gap: 6px; flex-wrap: wrap; }
-
-  .btag {
-    font-size: 10px;
-    font-family: 'DM Mono', monospace;
-    padding: 2px 8px;
-    border-radius: 3px;
-    letter-spacing: .06em;
-    text-transform: uppercase;
-  }
-
-  .btag-m { background: rgba(78,205,196,.1); color: var(--accent); border: 1px solid rgba(78,205,196,.2); }
-  .btag-r { background: rgba(224,92,92,.1); color: var(--red); border: 1px solid rgba(224,92,92,.2); }
-  .btag-a { background: rgba(232,184,109,.1); color: var(--amber); border: 1px solid rgba(232,184,109,.2); }
-
-  /* LEFT — investigation actions */
-  .left-panel {
-    background: var(--bg2);
-    border-right: 1px solid var(--border);
-    overflow-y: auto;
-    padding: 16px;
-    animation: fadeIn .5s ease .1s both;
-  }
-
-  @keyframes fadeIn {
-    from { opacity: 0; }
-    to { opacity: 1; }
-  }
-
-  .panel-label {
-    font-family: 'DM Mono', monospace;
-    font-size: 10px;
-    letter-spacing: .1em;
-    text-transform: uppercase;
-    color: var(--text3);
-    margin-bottom: 12px;
-    padding-bottom: 8px;
-    border-bottom: 1px solid var(--border);
-  }
-
-  .action-btn {
-    width: 100%;
-    background: var(--panel);
-    border: 1px solid var(--border);
-    border-radius: 8px;
-    padding: 12px 14px;
-    margin-bottom: 8px;
-    cursor: pointer;
-    transition: all .2s;
-    text-align: left;
-    color: var(--text);
-    position: relative;
-    overflow: hidden;
-  }
-
-  .action-btn::before {
-    content: '';
-    position: absolute;
-    left: 0; top: 0; bottom: 0;
-    width: 3px;
-    background: var(--accent);
-    opacity: 0;
-    transition: opacity .2s;
-  }
-
-  .action-btn:hover { border-color: var(--border2); background: #22283300; transform: translateX(2px); }
-  .action-btn:hover::before { opacity: 1; }
-  .action-btn.used { opacity: .4; cursor: not-allowed; }
-  .action-btn.used::after { content: 'USED'; position: absolute; top: 8px; right: 10px; font-family: 'DM Mono', monospace; font-size: 9px; color: var(--text3); letter-spacing: .08em; }
-
-  .action-icon { font-size: 16px; margin-bottom: 4px; }
-  .action-name { font-size: 13px; font-weight: 500; color: var(--text); margin-bottom: 2px; }
-  .action-cost { font-family: 'DM Mono', monospace; font-size: 10px; color: var(--text3); }
-  .action-cost span { color: var(--amber); }
-
-  .nadia-btn {
-    width: 100%;
-    background: rgba(232,184,109,.06);
-    border: 1px solid rgba(232,184,109,.25);
-    border-radius: 8px;
-    padding: 12px 14px;
-    margin-bottom: 8px;
-    cursor: pointer;
-    transition: all .2s;
-    text-align: left;
-    position: relative;
-  }
-
-  .nadia-btn:hover { background: rgba(232,184,109,.1); border-color: rgba(232,184,109,.4); }
-  .nadia-name { font-size: 12px; font-weight: 500; color: var(--amber); margin-bottom: 2px; }
-  .nadia-sub { font-size: 11px; color: var(--text3); }
-
-  .aria-btn {
-    width: 100%;
-    background: rgba(78,205,196,.05);
-    border: 1px dashed rgba(78,205,196,.25);
-    border-radius: 8px;
-    padding: 12px 14px;
-    cursor: pointer;
-    transition: all .2s;
-    text-align: left;
-  }
-
-  .aria-btn:hover { background: rgba(78,205,196,.1); border-color: rgba(78,205,196,.4); }
-  .aria-name { font-size: 12px; font-weight: 500; color: var(--accent); margin-bottom: 2px; }
-  .aria-sub { font-size: 11px; color: var(--text3); }
-
-  /* CENTRE — evidence board */
-  .centre-panel {
-    overflow-y: auto;
-    padding: 20px;
-    background: var(--bg);
-    animation: fadeIn .5s ease .2s both;
-  }
-
-  .board-label {
-    font-family: 'DM Mono', monospace;
-    font-size: 10px;
-    letter-spacing: .1em;
-    text-transform: uppercase;
-    color: var(--text3);
-    margin-bottom: 16px;
-    display: flex;
-    align-items: center;
-    gap: 8px;
-  }
-
-  .board-label::after {
-    content: '';
-    flex: 1;
-    height: 1px;
-    background: var(--border);
-  }
-
-  .evidence-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
-    gap: 12px;
-    margin-bottom: 20px;
-  }
-
-  .evidence-card {
-    background: var(--panel);
-    border: 1px solid var(--border);
-    border-radius: 10px;
-    padding: 14px;
-    position: relative;
-    transition: all .25s;
-    cursor: default;
-    animation: cardPop .3s ease both;
-  }
-
-  @keyframes cardPop {
-    from { opacity: 0; transform: scale(.95) translateY(6px); }
-    to { opacity: 1; transform: scale(1) translateY(0); }
-  }
-
-  .evidence-card:nth-child(1) { animation-delay: .05s; }
-  .evidence-card:nth-child(2) { animation-delay: .1s; }
-  .evidence-card:nth-child(3) { animation-delay: .15s; }
-
-  .evidence-card:hover { border-color: var(--border2); transform: translateY(-2px); box-shadow: 0 8px 24px rgba(0,0,0,.3); }
-
-  .ev-type {
-    font-family: 'DM Mono', monospace;
-    font-size: 9px;
-    letter-spacing: .1em;
-    text-transform: uppercase;
-    margin-bottom: 8px;
-    display: flex;
-    align-items: center;
-    gap: 6px;
-  }
-
-  .ev-dot { width: 6px; height: 6px; border-radius: 50%; }
-
-  .ev-title {
-    font-size: 13px;
-    font-weight: 500;
-    color: var(--text);
-    margin-bottom: 6px;
-  }
-
-  .ev-body {
-    font-size: 12px;
-    color: var(--text2);
-    line-height: 1.6;
-  }
-
-  .ev-unlock {
-    margin-top: 10px;
-    padding-top: 8px;
-    border-top: 1px solid var(--border);
-    font-size: 11px;
-    color: var(--accent);
-    cursor: pointer;
-    font-family: 'DM Mono', monospace;
-    letter-spacing: .04em;
-    transition: opacity .15s;
-  }
-
-  .ev-unlock:hover { opacity: .7; }
-
-  .evidence-card.locked {
-    opacity: .35;
-    cursor: not-allowed;
-  }
-
-  .evidence-card.locked .ev-title { color: var(--text3); }
-
-  .locked-overlay {
-    position: absolute;
-    inset: 0;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-size: 20px;
-    background: rgba(13,15,18,.4);
-    border-radius: 10px;
-  }
-
-  /* ACCUSATION */
-  .accusation-zone {
-    background: var(--panel);
-    border: 1px solid var(--border);
-    border-radius: 12px;
-    padding: 18px;
-  }
-
-  .acc-title {
-    font-family: 'Playfair Display', serif;
-    font-size: 15px;
-    color: var(--text);
-    margin-bottom: 4px;
-  }
-
-  .acc-sub { font-size: 12px; color: var(--text3); margin-bottom: 14px; }
-
-  .acc-options {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-    margin-bottom: 14px;
-  }
-
-  .acc-opt {
-    padding: 7px 14px;
-    border-radius: 6px;
-    font-size: 12px;
-    border: 1px solid var(--border2);
-    color: var(--text2);
-    cursor: pointer;
-    transition: all .2s;
-    background: var(--bg3);
-  }
-
-  .acc-opt:hover { border-color: var(--accent); color: var(--accent); background: rgba(78,205,196,.06); }
-  .acc-opt.selected { border-color: var(--accent); color: var(--accent); background: rgba(78,205,196,.1); }
-
-  .acc-btn {
-    width: 100%;
-    padding: 11px;
-    border-radius: 8px;
-    background: var(--accent);
-    color: var(--bg);
-    font-size: 13px;
-    font-weight: 500;
-    border: none;
-    cursor: pointer;
-    font-family: 'DM Sans', sans-serif;
-    letter-spacing: .02em;
-    transition: opacity .2s;
-  }
-
-  .acc-btn:hover { opacity: .85; }
-
-  /* RIGHT — patient file */
-  .right-panel {
-    background: var(--bg2);
-    border-left: 1px solid var(--border);
-    overflow-y: auto;
-    padding: 16px;
-    animation: fadeIn .5s ease .3s both;
-  }
-
-  .patient-header {
-    background: var(--panel);
-    border: 1px solid var(--border);
-    border-radius: 10px;
-    padding: 14px;
-    margin-bottom: 14px;
-    text-align: center;
-  }
-
-  .patient-avatar {
-    width: 48px;
-    height: 48px;
-    border-radius: 50%;
-    background: var(--bg3);
-    border: 2px solid var(--border2);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-size: 22px;
-    margin: 0 auto 10px;
-  }
-
-  .patient-name {
-    font-family: 'Playfair Display', serif;
-    font-size: 15px;
-    font-weight: 600;
-    color: var(--text);
-    margin-bottom: 2px;
-  }
-
-  .patient-meta { font-size: 11px; color: var(--text3); margin-bottom: 10px; }
-
-  .vitals { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
-
-  .vital {
-    background: var(--bg3);
-    border-radius: 6px;
-    padding: 7px 8px;
-    text-align: center;
-  }
-
-  .vital-val { font-family: 'DM Mono', monospace; font-size: 13px; font-weight: 500; color: var(--text); }
-  .vital-val.warn { color: var(--amber); }
-  .vital-val.danger { color: var(--red); }
-  .vital-label { font-size: 9px; color: var(--text3); margin-top: 2px; letter-spacing: .05em; text-transform: uppercase; }
-
-  .history-item {
-    background: var(--panel);
-    border: 1px solid var(--border);
-    border-radius: 8px;
-    padding: 10px 12px;
-    margin-bottom: 6px;
-    font-size: 12px;
-    color: var(--text2);
-    line-height: 1.5;
-  }
-
-  .history-item strong { color: var(--text); font-size: 11px; display: block; margin-bottom: 2px; font-family: 'DM Mono', monospace; letter-spacing: .04em; }
-
-  /* NADIA POPUP */
-  .nadia-popup {
-    position: fixed;
-    bottom: 24px;
-    left: 50%;
-    transform: translateX(-50%);
-    background: var(--panel);
-    border: 1px solid rgba(232,184,109,.4);
-    border-radius: 12px;
-    padding: 16px 20px;
-    max-width: 420px;
-    width: 90%;
-    z-index: 200;
-    animation: popUp .3s ease;
-    box-shadow: 0 16px 48px rgba(0,0,0,.6);
-    display: none;
-  }
-
-  .nadia-popup.visible { display: block; }
-
-  @keyframes popUp {
-    from { opacity: 0; transform: translateX(-50%) translateY(16px); }
-    to { opacity: 1; transform: translateX(-50%) translateY(0); }
-  }
-
-  .nadia-popup-name { font-size: 11px; font-family: 'DM Mono', monospace; color: var(--amber); letter-spacing: .08em; margin-bottom: 8px; }
-  .nadia-popup-text { font-size: 13px; color: var(--text2); line-height: 1.6; font-style: italic; }
-  .nadia-close { margin-top: 12px; font-size: 11px; color: var(--text3); cursor: pointer; font-family: 'DM Mono', monospace; text-decoration: underline; }
-  .nadia-close:hover { color: var(--text2); }
-
-  /* SCROLLBAR */
-  ::-webkit-scrollbar { width: 4px; }
-  ::-webkit-scrollbar-track { background: transparent; }
-  ::-webkit-scrollbar-thumb { background: var(--border2); border-radius: 4px; }
-</style>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Diagnosis Unknown - Medicine made easier</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    colors: {
+                        darkbg: '#0b1120',
+                        lightbg: '#f8fafc',
+                        darkpanel: '#1e293b',
+                        lightpanel: '#ffffff',
+                    },
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    }
+                }
+            }
+        }
+    </script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    
+    <style>
+        body {
+            transition: background-color 0.4s ease, color 0.4s ease;
+            overflow: hidden;
+        }
+
+        /* Subtle Background Grid - Adapts to Theme */
+        :root {
+            --grid-color: rgba(0, 0, 0, 0.05);
+        }
+        .dark {
+            --grid-color: rgba(255, 255, 255, 0.03);
+        }
+        
+        .bg-grid {
+            position: absolute;
+            inset: 0;
+            background-image: 
+                linear-gradient(to right, var(--grid-color) 1px, transparent 1px),
+                linear-gradient(to bottom, var(--grid-color) 1px, transparent 1px);
+            background-size: 40px 40px;
+            z-index: 0;
+            transition: background-image 0.4s ease;
+        }
+
+        /* ECG Background Graphic */
+        .ecg-bg {
+            position: absolute;
+            top: 50%;
+            left: 0;
+            width: 100%;
+            transform: translateY(-50%);
+            opacity: 0.25;
+            z-index: 1;
+            pointer-events: none;
+        }
+        
+        .dark .ecg-bg {
+            opacity: 0.15;
+        }
+
+        /* Custom Input Glows & Transitions */
+        .input-themed {
+            transition: all 0.3s ease;
+            outline: none;
+        }
+        
+        /* Purple Glow - Login */
+        .focus-glow-purple:focus {
+            border-color: #a855f7 !important;
+            box-shadow: 0 0 12px rgba(168, 85, 247, 0.4);
+        }
+
+        /* Teal Glow - Register */
+        .focus-glow-teal:focus {
+            border-color: #2dd4bf !important;
+            box-shadow: 0 0 12px rgba(45, 212, 191, 0.4);
+        }
+
+        /* Modal Overlay & Animations */
+        .modal-overlay {
+            backdrop-filter: blur(8px);
+            opacity: 0;
+            visibility: hidden;
+            transition: opacity 0.3s ease, visibility 0.3s ease;
+        }
+        .modal-overlay.active {
+            opacity: 1;
+            visibility: visible;
+        }
+        
+        .modal-content {
+            transform: scale(0.95) translateY(15px);
+            transition: transform 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+        }
+        .modal-overlay.active .modal-content {
+            transform: scale(1) translateY(0);
+        }
+
+        /* Text Glow */
+        .text-glow-cyan {
+            text-shadow: 0 0 15px rgba(45, 212, 191, 0.6);
+        }
+        .dark .text-glow-cyan {
+            text-shadow: 0 0 20px rgba(45, 212, 191, 0.8);
+        }
+
+        /* Animated Toggle Switch */
+        .toggle-switch {
+            width: 50px;
+            height: 26px;
+            border-radius: 9999px;
+            position: relative;
+            cursor: pointer;
+            transition: background-color 0.3s ease;
+        }
+        .toggle-circle {
+            width: 20px;
+            height: 20px;
+            border-radius: 50%;
+            position: absolute;
+            top: 3px;
+            left: 3px;
+            transition: transform 0.3s cubic-bezier(0.4, 0.0, 0.2, 1);
+        }
+        .dark .toggle-circle {
+            transform: translateX(24px);
+        }
+    </style>
 </head>
-<body>
+<body class="bg-lightbg text-slate-800 dark:bg-darkbg dark:text-slate-400 h-screen w-screen relative flex flex-col justify-between font-sans">
 
-<!-- HEADER -->
-<div class="header">
-  <div class="logo">Diagnosis <span>Unknown</span></div>
-  <div class="header-meta">
-    <div class="case-tag">CASE 01 · EP 1</div>
-    <div class="moves-badge"><span id="moveCount">8</span> moves left</div>
-  </div>
-</div>
+    <!-- Background Elements -->
+    <div class="bg-grid"></div>
+    
+    <!-- Animated ECG SVG -->
+    <svg class="ecg-bg text-teal-600 dark:text-teal-400 stroke-current" viewBox="0 0 1000 100" preserveAspectRatio="none">
+        <g>
+            <!-- Native SVG animation for infinite scrolling -->
+            <animateTransform attributeName="transform" type="translate" from="0,0" to="-1000,0" dur="4s" repeatCount="indefinite" />
+            
+            <path d="M0,50 L200,50 L220,20 L240,80 L260,50 L500,50 L520,30 L530,90 L540,10 L550,60 L560,50 L800,50 L820,40 L840,50 L1000,50" 
+                  fill="none" stroke-width="2" stroke-linejoin="round"/>
+            <path d="M1000,50 L1200,50 L1220,20 L1240,80 L1260,50 L1500,50 L1520,30 L1530,90 L1540,10 L1550,60 L1560,50 L1800,50 L1820,40 L1840,50 L2000,50" 
+                  fill="none" stroke-width="2" stroke-linejoin="round"/>
+        </g>
+    </svg>
 
-<!-- LAYOUT -->
-<div class="layout">
+    <!-- Header Section -->
+    <header class="w-full flex items-center justify-between p-6 px-8 md:px-12 relative z-10">
+        <!-- Left: About Us Button -->
+        <button class="px-5 py-2 text-sm font-medium rounded border transition-all duration-300 backdrop-blur-sm
+                       bg-white border-slate-300 text-slate-700 hover:bg-slate-50 hover:border-slate-400 hover:shadow-sm
+                       dark:bg-slate-800 dark:bg-opacity-40 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-opacity-80 dark:hover:text-white">
+            About Us
+        </button>
 
-  <!-- CASE BRIEF -->
-  <div class="case-brief">
-    <div class="severity">🏥</div>
-    <div class="brief-content">
-      <div class="brief-title">The Man Who Couldn't Stop Coughing</div>
-      <div class="brief-desc">Mr. Hargreaves, 67, was admitted this morning after his wife called 999. He's been complaining of fatigue, occasional confusion, and a cough that won't quit — but insists he's "perfectly fine." Started two new medications six weeks ago after a GP visit. Previous doctors have dismissed his symptoms as anxiety.</div>
-      <div class="brief-tags">
-        <span class="btag btag-m">6 weeks onset</span>
-        <span class="btag btag-a">2 new medications</span>
-        <span class="btag btag-r">previously dismissed</span>
-      </div>
-    </div>
-  </div>
+        <!-- Right: Actions & Theme Toggle -->
+        <div class="flex items-center space-x-5 md:space-x-8">
+            <!-- Theme Toggle -->
+            <div class="flex items-center space-x-2">
+                <svg class="w-4 h-4 text-slate-400 dark:text-slate-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z"></path></svg>
+                <div id="themeToggleBtn" class="toggle-switch bg-slate-300 dark:bg-slate-700 shadow-inner">
+                    <div class="toggle-circle bg-white shadow-md"></div>
+                </div>
+                <svg class="w-4 h-4 text-slate-600 dark:text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z"></path></svg>
+            </div>
 
-  <!-- LEFT — actions -->
-  <div class="left-panel">
-    <div class="panel-label">Investigation actions</div>
+            <!-- Status Indicator -->
+            <span class="text-xs font-semibold tracking-wider hidden sm:flex items-center space-x-2">
+                <span class="text-slate-500 dark:text-slate-400">CASE ARCHIVE:</span>
+                <span class="text-teal-600 dark:text-teal-400 flex items-center">
+                    <span class="w-2 h-2 rounded-full bg-teal-500 mr-1.5 animate-pulse"></span> ONLINE
+                </span>
+            </span>
 
-    <button class="action-btn" onclick="useMove(this, 'bloods')">
-      <div class="action-icon">🩸</div>
-      <div class="action-name">Review blood results</div>
-      <div class="action-cost">Costs <span>1 move</span></div>
-    </button>
-
-    <button class="action-btn" onclick="useMove(this, 'drugs')">
-      <div class="action-icon">💊</div>
-      <div class="action-name">Check drug chart</div>
-      <div class="action-cost">Costs <span>1 move</span></div>
-    </button>
-
-    <button class="action-btn used">
-      <div class="action-icon">🫀</div>
-      <div class="action-name">ECG report</div>
-      <div class="action-cost">Costs <span>1 move</span></div>
-    </button>
-
-    <button class="action-btn" onclick="useMove(this, 'interview')">
-      <div class="action-icon">🗣️</div>
-      <div class="action-name">Interview patient</div>
-      <div class="action-cost">Costs <span>1 move</span></div>
-    </button>
-
-    <button class="action-btn" onclick="useMove(this, 'gp')">
-      <div class="action-icon">📋</div>
-      <div class="action-name">Request GP notes</div>
-      <div class="action-cost">Costs <span>1 move</span></div>
-    </button>
-
-    <div style="margin: 14px 0 10px; border-top: 1px solid var(--border); padding-top: 14px;">
-      <div class="panel-label">Assistance</div>
-    </div>
-
-    <button class="nadia-btn" onclick="callNadia()">
-      <div class="nadia-name">Dr. Nadia Chen</div>
-      <div class="nadia-sub">Senior Consultant · 1 hint remaining</div>
-    </button>
-
-    <button class="aria-btn">
-      <div class="aria-name">ARIA</div>
-      <div class="aria-sub">Ask a yes/no question · costs 2 moves</div>
-    </button>
-  </div>
-
-  <!-- CENTRE — evidence + accusation -->
-  <div class="centre-panel">
-    <div class="board-label">Evidence collected</div>
-
-    <div class="evidence-grid" id="evidenceGrid">
-
-      <!-- Pre-loaded: ECG (used action) -->
-      <div class="evidence-card" style="border-color: rgba(78,205,196,.25)">
-        <div class="ev-type"><span class="ev-dot" style="background:var(--accent)"></span><span style="color:var(--accent)">ECG Report</span></div>
-        <div class="ev-title">Abnormal cardiac rhythm</div>
-        <div class="ev-body">Bradycardia noted — heart rate 48bpm. Otherwise no acute ischaemic changes.</div>
-        <div class="ev-unlock" onclick="toggleMedical(this)">+ show medical detail</div>
-      </div>
-
-      <!-- Locked cards -->
-      <div class="evidence-card locked">
-        <div class="locked-overlay">🔒</div>
-        <div class="ev-type"><span class="ev-dot" style="background:var(--text3)"></span><span style="color:var(--text3)">Blood Results</span></div>
-        <div class="ev-title">Not yet reviewed</div>
-        <div class="ev-body">Investigate to unlock this evidence.</div>
-      </div>
-
-      <div class="evidence-card locked">
-        <div class="locked-overlay">🔒</div>
-        <div class="ev-type"><span class="ev-dot" style="background:var(--text3)"></span><span style="color:var(--text3)">Drug Chart</span></div>
-        <div class="ev-title">Not yet reviewed</div>
-        <div class="ev-body">Investigate to unlock this evidence.</div>
-      </div>
-
-    </div>
-
-    <!-- ACCUSATION -->
-    <div class="accusation-zone">
-      <div class="acc-title">Make your accusation</div>
-      <div class="acc-sub">What is causing Mr. Hargreaves' symptoms? Choose when ready — you only get one attempt.</div>
-      <div class="acc-options">
-        <div class="acc-opt" onclick="selectAcc(this)">Drug interaction</div>
-        <div class="acc-opt" onclick="selectAcc(this)">Adverse drug reaction</div>
-        <div class="acc-opt" onclick="selectAcc(this)">Undiagnosed cardiac condition</div>
-        <div class="acc-opt" onclick="selectAcc(this)">Thyroid disorder</div>
-        <div class="acc-opt" onclick="selectAcc(this)">Infectious cause</div>
-        <div class="acc-opt" onclick="selectAcc(this)">Iatrogenic error</div>
-      </div>
-      <button class="acc-btn">Submit accusation →</button>
-    </div>
-  </div>
-
-  <!-- RIGHT — patient file -->
-  <div class="right-panel">
-    <div class="panel-label">Patient file</div>
-
-    <div class="patient-header">
-      <div class="patient-avatar">👴</div>
-      <div class="patient-name">George Hargreaves</div>
-      <div class="patient-meta">67 · Male · Retired teacher</div>
-      <div class="vitals">
-        <div class="vital">
-          <div class="vital-val danger">48</div>
-          <div class="vital-label">HR bpm</div>
+            <!-- Sign In Button -->
+            <button id="openModalBtn" class="px-6 py-2.5 rounded font-semibold text-sm tracking-wide transition-all duration-300
+                           bg-teal-600 text-white hover:bg-teal-700 hover:shadow-lg hover:shadow-teal-600/30
+                           dark:bg-teal-800 dark:text-teal-50 dark:border dark:border-teal-500 dark:hover:bg-teal-700 dark:hover:shadow-[0_0_15px_rgba(20,184,166,0.4)]">
+                REGISTER / SIGN IN
+            </button>
         </div>
-        <div class="vital">
-          <div class="vital-val">142/88</div>
-          <div class="vital-label">BP mmHg</div>
+    </header>
+
+    <!-- Main Hero Section -->
+    <main class="flex-grow flex items-center justify-center relative z-10 pointer-events-none">
+        <div class="flex flex-col items-center transform -translate-y-6">
+            
+            <!-- Stylized Medical Cross / Magnifying Glass Icon -->
+            <div class="relative flex items-center justify-center w-24 h-24 rounded-full border-[3px] mb-6 shadow-xl backdrop-blur-sm transition-all duration-500
+                        bg-white border-slate-200 shadow-teal-500/10
+                        dark:bg-slate-900 dark:bg-opacity-50 dark:border-slate-500 dark:shadow-[0_0_40px_rgba(45,212,191,0.15)]">
+                
+                <svg class="w-10 h-10 text-purple-600 dark:text-purple-400 absolute" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M12 4v16m8-8H4"></path>
+                </svg>
+                <!-- Magnifying Handle Accent -->
+                <div class="absolute -bottom-2 -right-2 w-7 h-7 rounded-full border-[4px] transition-colors duration-500
+                            bg-teal-500 border-white shadow-[0_0_10px_rgba(20,184,166,0.4)]
+                            dark:bg-teal-400 dark:border-[#0b1120] dark:shadow-[0_0_20px_rgba(45,212,191,0.6)]"></div>
+            </div>
+            
+            <!-- Logo Text -->
+            <div class="flex flex-col items-center text-center">
+                <h1 class="text-5xl md:text-7xl font-bold tracking-widest flex flex-col md:flex-row items-center md:space-x-5 mb-2
+                           text-slate-800 dark:text-white drop-shadow-sm dark:drop-shadow-lg transition-colors duration-500">
+                    <span>DIAGNOSIS</span>
+                    <span class="text-teal-600 dark:text-teal-400 text-glow-cyan mt-2 md:mt-0 transition-colors duration-500">UNKNOWN</span>
+                </h1>
+                <span class="text-sm md:text-base tracking-[0.4em] mt-4 uppercase font-semibold
+                             text-slate-500 dark:text-slate-400 transition-colors duration-500">
+                    Testing your clinical Reasoning
+                </span>
+            </div>
         </div>
-        <div class="vital">
-          <div class="vital-val warn">36.2</div>
-          <div class="vital-label">Temp °C</div>
+    </main>
+
+    <!-- Footer Section -->
+    <footer class="w-full flex justify-between items-end p-6 px-8 md:px-12 relative z-10">
+        <!-- Secure Connection -->
+        <div class="flex flex-col space-y-1 text-xs font-mono tracking-widest">
+            <div class="flex items-center space-x-2 text-slate-500 dark:text-slate-500">
+                <svg class="w-3 h-3 text-emerald-500" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M5 9V7a5 5 0 0110 0v2a2 2 0 012 2v5a2 2 0 01-2 2H5a2 2 0 01-2-2v-5a2 2 0 012-2zm8-2v2H7V7a3 3 0 016 0z" clip-rule="evenodd"></path></svg>
+                <span>SECURE CONNECTION: <span class="text-emerald-600 dark:text-emerald-500 font-semibold">ACTIVE</span></span>
+            </div>
+            <span class="text-slate-400 dark:text-slate-600">SYSTEM DB v2.4</span>
         </div>
-        <div class="vital">
-          <div class="vital-val">97%</div>
-          <div class="vital-label">SpO₂</div>
+        
+        <!-- Copyright -->
+        <div class="font-sans text-sm tracking-wide cursor-default transition-colors
+                    text-slate-400 hover:text-slate-600
+                    dark:text-slate-500 dark:hover:text-slate-300">
+            &copy; EmberEngine.gg
         </div>
-      </div>
+    </footer>
+
+    <!-- Full Screen Authentication Modal Overlay -->
+    <div id="authModal" class="fixed inset-0 z-50 flex items-center justify-center modal-overlay bg-slate-900/40 dark:bg-slate-950/80">
+        
+        <!-- Modal Content Container -->
+        <div class="modal-content w-[850px] max-w-[95vw] rounded-2xl flex flex-col overflow-hidden relative shadow-[0_20px_60px_-15px_rgba(0,0,0,0.3)]
+                    bg-white border border-slate-200
+                    dark:bg-darkpanel dark:border-slate-700 dark:shadow-[0_25px_50px_-12px_rgba(0,0,0,0.7)] transition-colors duration-500">
+            
+            <!-- Modal Header / Tabs -->
+            <div class="flex text-lg font-semibold tracking-wide">
+                <div class="w-1/2 text-center py-5 cursor-pointer transition-all duration-300 border-b-[3px]
+                            text-purple-700 border-purple-600 bg-purple-50
+                            dark:text-white dark:border-purple-500 dark:bg-slate-800/60 dark:shadow-[0_2px_15px_-3px_rgba(168,85,247,0.4)]">
+                    Login
+                </div>
+                <div class="w-1/2 text-center py-5 cursor-pointer transition-all duration-300 border-b border-transparent
+                            text-slate-500 bg-slate-50 hover:bg-slate-100 hover:text-slate-700
+                            dark:text-slate-400 dark:bg-slate-800/20 dark:border-b-slate-700 dark:hover:text-slate-300 dark:hover:bg-slate-800/40">
+                    Register
+                </div>
+            </div>
+
+            <!-- Modal Body (Split Content) -->
+            <div class="flex flex-col md:flex-row p-8 md:p-10 relative">
+                
+                <!-- Vertical Divider -->
+                <div class="hidden md:block absolute left-1/2 top-10 bottom-10 w-px transform -translate-x-1/2
+                            bg-slate-200 dark:bg-slate-700 transition-colors duration-500"></div>
+
+                <!-- Left Side: Login -->
+                <div class="w-full md:w-1/2 md:pr-12 flex flex-col space-y-6 mb-10 md:mb-0">
+                    <div class="space-y-2">
+                        <label class="text-sm font-semibold text-slate-700 dark:text-slate-300 transition-colors">Medical Email</label>
+                        <input type="email" placeholder="doctor@hospital.com" 
+                               class="w-full rounded p-3 text-sm border input-themed focus-glow-purple
+                                      bg-slate-50 border-slate-300 text-slate-800 focus:bg-white
+                                      dark:bg-slate-900 dark:border-slate-600 dark:text-slate-200">
+                    </div>
+
+                    <div class="space-y-2 relative">
+                        <div class="flex justify-between items-center">
+                            <label class="text-sm font-semibold text-slate-700 dark:text-slate-300 transition-colors">Password</label>
+                        </div>
+                        <input type="password" placeholder="•••••••••" 
+                               class="w-full rounded p-3 text-sm border input-themed focus-glow-purple
+                                      bg-slate-50 border-slate-300 text-slate-800 focus:bg-white
+                                      dark:bg-slate-900 dark:border-slate-600 dark:text-slate-200">
+                        <a href="#" class="text-xs font-medium absolute -bottom-6 right-0 transition-colors
+                                           text-purple-600 hover:text-purple-800
+                                           dark:text-teal-500 dark:hover:text-teal-400">Forgot Password?</a>
+                    </div>
+
+                    <div class="pt-6">
+                        <button class="w-full rounded p-3.5 font-bold tracking-wide mt-2 transition-all duration-300
+                                       bg-purple-600 text-white hover:bg-purple-700 hover:shadow-lg hover:shadow-purple-600/30
+                                       dark:bg-purple-600 dark:hover:bg-purple-500 dark:hover:shadow-[0_0_20px_rgba(168,85,247,0.5)]">
+                            LOGIN TO PRACTICE
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Right Side: Register -->
+                <div class="w-full md:w-1/2 md:pl-12 flex flex-col space-y-5">
+                    <div class="flex items-center space-x-2 mb-1">
+                        <svg class="w-5 h-5 text-teal-600 dark:text-teal-400 hidden md:block" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 13h6m-3-3v6m5 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
+                        <h3 class="font-bold text-lg hidden md:block text-slate-800 dark:text-white transition-colors">New Case File</h3>
+                    </div>
+                    
+                    <div class="space-y-1.5">
+                        <label class="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">Full Name</label>
+                        <input type="text" class="w-full rounded p-2.5 text-sm border input-themed focus-glow-teal
+                                                  bg-slate-50 border-slate-300 text-slate-800 focus:bg-white
+                                                  dark:bg-slate-900 dark:border-slate-600 dark:text-slate-200" placeholder="Dr. John Doe">
+                    </div>
+
+                    <div class="space-y-1.5">
+                        <label class="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">Professional Email</label>
+                        <input type="email" class="w-full rounded p-2.5 text-sm border input-themed focus-glow-teal
+                                                   bg-slate-50 border-slate-300 text-slate-800 focus:bg-white
+                                                   dark:bg-slate-900 dark:border-slate-600 dark:text-slate-200" placeholder="john@hospital.org">
+                    </div>
+
+                    <div class="space-y-1.5">
+                        <label class="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">Create Password</label>
+                        <input type="password" class="w-full rounded p-2.5 text-sm border input-themed focus-glow-teal
+                                                      bg-slate-50 border-slate-300 text-slate-800 focus:bg-white
+                                                      dark:bg-slate-900 dark:border-slate-600 dark:text-slate-200" placeholder="•••••••••">
+                    </div>
+
+                    <div class="pt-4">
+                        <button class="w-full rounded p-3 font-bold tracking-wide transition-all duration-300
+                                       bg-teal-600 text-white hover:bg-teal-700 hover:shadow-lg hover:shadow-teal-600/30
+                                       dark:bg-teal-800 dark:text-teal-50 dark:border dark:border-teal-500 dark:hover:bg-teal-700 dark:hover:shadow-[0_0_15px_rgba(20,184,166,0.4)]">
+                            CREATE ACCOUNT
+                        </button>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- Close Button -->
+            <button id="closeModalBtn" class="absolute top-4 right-4 rounded-full p-1.5 transition-all
+                                              text-slate-500 hover:bg-slate-100 hover:text-slate-800
+                                              dark:text-slate-400 dark:hover:bg-slate-700 dark:hover:text-white">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+            </button>
+            
+        </div>
     </div>
 
-    <div class="panel-label" style="margin-top:4px">Patient history</div>
+    <!-- Interactive Scripts -->
+    <script>
+        // Modal Logic
+        const openModalBtn = document.getElementById('openModalBtn');
+        const closeModalBtn = document.getElementById('closeModalBtn');
+        const authModal = document.getElementById('authModal');
 
-    <div class="history-item">
-      <strong>Presenting complaint</strong>
-      "Persistent dry cough, fatigue, occasional dizziness. Wife says he's been 'slower than usual' for weeks."
-    </div>
-    <div class="history-item">
-      <strong>Medical history</strong>
-      Hypertension (10 years). Type 2 diabetes. No known allergies on record.
-    </div>
-    <div class="history-item">
-      <strong>Recent history</strong>
-      GP visit 6 weeks ago. Two new medications started — names unknown to patient. "Little white one and a yellow one."
-    </div>
-    <div class="history-item">
-      <strong>Social history</strong>
-      Retired. Lives with wife. Non-smoker. Occasional alcohol. No recent travel.
-    </div>
-    <div class="history-item">
-      <strong>Wife's account</strong>
-      "He keeps forgetting things. And that cough — it started exactly when the new tablets did. Nobody would listen to me."
-    </div>
-  </div>
+        function openModal() { authModal.classList.add('active'); }
+        function closeModal() { authModal.classList.remove('active'); }
 
-</div>
+        openModalBtn.addEventListener('click', openModal);
+        closeModalBtn.addEventListener('click', closeModal);
+        authModal.addEventListener('click', (e) => { if (e.target === authModal) closeModal(); });
+        document.addEventListener('keydown', (e) => { if (e.key === "Escape" && authModal.classList.contains('active')) closeModal(); });
 
-<!-- NADIA POPUP -->
-<div class="nadia-popup" id="nadiaPopup">
-  <div class="nadia-popup-name">DR. NADIA CHEN — Senior Consultant</div>
-  <div class="nadia-popup-text">"His wife noticed the cough started exactly when the new tablets did. That's not a coincidence — that's a timeline. And a bradycardia of 48 with two new cardiac medications? I'd be asking what those tablets actually are before I looked anywhere else."</div>
-  <div class="nadia-close" onclick="closeNadia()">dismiss ↓</div>
-</div>
+        // Theme Toggle Logic
+        const themeToggleBtn = document.getElementById('themeToggleBtn');
+        const htmlElement = document.documentElement;
 
-<script>
-  const clueData = {
-    bloods: {
-      type: 'Blood Results',
-      color: '#e05c5c',
-      title: 'Electrolyte imbalance noted',
-      body: 'Potassium 5.9 mmol/L — mildly elevated. Creatinine 118 μmol/L — slightly raised. Blood glucose within normal range.',
-      medical: 'Hyperkalaemia with mild renal impairment. Consistent with ACE inhibitor or potassium-sparing diuretic use. Glucose unremarkable.'
-    },
-    drugs: {
-      type: 'Drug Chart',
-      color: '#4ecdc4',
-      title: 'Two new medications identified',
-      body: 'Started 6 weeks ago: a blood pressure tablet and a heart rate tablet. Patient unsure of names — wife recalls "one beginning with R and one beginning with B."',
-      medical: 'Ramipril 5mg OD (ACE inhibitor) + Bisoprolol 2.5mg OD (beta-blocker). Both initiated same day at GP review. No documented indication for rate control.'
-    },
-    interview: {
-      type: 'Patient Interview',
-      color: '#9F77DD',
-      title: 'Patient describes symptoms in detail',
-      body: '"The cough came out of nowhere — it\'s this dry, tickly thing. And I feel tired all the time. My heart feels like it\'s going slowly, if that makes sense. The tablets were for my blood pressure apparently."',
-      medical: null
-    },
-    gp: {
-      type: 'GP Notes',
-      color: '#e8b86d',
-      title: 'GP initiated dual therapy 6 weeks ago',
-      body: 'Blood pressure was poorly controlled at 168/96. GP started two new medications. Follow-up not yet scheduled. No allergy documentation updated.',
-      medical: 'Ramipril + Bisoprolol initiated simultaneously — unusual combination for first-line hypertension. No documented renal function check prior to ACE inhibitor initiation.'
-    }
-  };
+        // Check for saved user preference, default to dark
+        const currentTheme = localStorage.getItem('theme') ? localStorage.getItem('theme') : 'dark';
+        if (currentTheme === 'light') {
+            htmlElement.classList.remove('dark');
+        }
 
-  function useMove(btn, type) {
-    if (btn.classList.contains('used')) return;
-    btn.classList.add('used');
-
-    const count = parseInt(document.getElementById('moveCount').textContent);
-    document.getElementById('moveCount').textContent = count - 1;
-
-    const data = clueData[type];
-    if (!data) return;
-
-    const grid = document.getElementById('evidenceGrid');
-    const locked = grid.querySelector('.locked');
-
-    if (locked) {
-      locked.classList.remove('locked');
-      locked.querySelector('.locked-overlay').remove();
-      locked.style.borderColor = `rgba(${hexToRgb(data.color)}, .25)`;
-
-      locked.querySelector('.ev-type').innerHTML = `<span class="ev-dot" style="background:${data.color}"></span><span style="color:${data.color}">${data.type}</span>`;
-      locked.querySelector('.ev-title').textContent = data.title;
-      locked.querySelector('.ev-body').textContent = data.body;
-
-      if (data.medical) {
-        locked.querySelector('.ev-unlock').style.display = 'block';
-        locked.querySelector('.ev-unlock').dataset.medical = data.medical;
-        locked.querySelector('.ev-unlock').dataset.plain = data.body;
-      } else {
-        locked.querySelector('.ev-unlock').style.display = 'none';
-      }
-    }
-  }
-
-  function toggleMedical(el) {
-    const card = el.closest('.evidence-card');
-    const body = card.querySelector('.ev-body');
-    if (el.dataset.showing === 'medical') {
-      body.textContent = el.dataset.plain;
-      el.textContent = '+ show medical detail';
-      el.dataset.showing = '';
-    } else {
-      body.textContent = el.dataset.medical || body.textContent;
-      el.textContent = '− hide medical detail';
-      el.dataset.showing = 'medical';
-      const count = parseInt(document.getElementById('moveCount').textContent);
-      document.getElementById('moveCount').textContent = count - 1;
-    }
-  }
-
-  function selectAcc(el) {
-    document.querySelectorAll('.acc-opt').forEach(o => o.classList.remove('selected'));
-    el.classList.add('selected');
-  }
-
-  function callNadia() {
-    document.getElementById('nadiaPopup').classList.add('visible');
-    const count = parseInt(document.getElementById('moveCount').textContent);
-    document.getElementById('moveCount').textContent = count - 1;
-  }
-
-  function closeNadia() {
-    document.getElementById('nadiaPopup').classList.remove('visible');
-  }
-
-  function hexToRgb(hex) {
-    const r = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(hex);
-    return r ? `${parseInt(r[1],16)}, ${parseInt(r[2],16)}, ${parseInt(r[3],16)}` : '255,255,255';
-  }
-</script>
+        themeToggleBtn.addEventListener('click', () => {
+            htmlElement.classList.toggle('dark');
+            let theme = 'light';
+            if (htmlElement.classList.contains('dark')) {
+                theme = 'dark';
+            }
+            localStorage.setItem('theme', theme);
+        });
+    </script>
 </body>
 </html>

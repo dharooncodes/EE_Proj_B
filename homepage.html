@@ -1,0 +1,827 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;600;700&family=DM+Mono:wght@300;400;500&family=DM+Sans:wght@300;400;500&display=swap');
+
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg: #0d0f12;
+    --bg2: #13161b;
+    --bg3: #1a1e25;
+    --panel: #1e232c;
+    --border: #2a303c;
+    --border2: #343d4d;
+    --accent: #4ecdc4;
+    --accent2: #e8b86d;
+    --danger: #e05c5c;
+    --success: #5cb85c;
+    --text: #e8eaf0;
+    --text2: #8a93a8;
+    --text3: #4e5668;
+    --red: #e05c5c;
+    --amber: #e8b86d;
+    --green: #4ecdc4;
+  }
+
+  body {
+    font-family: 'DM Sans', sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* NOISE TEXTURE */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)' opacity='0.04'/%3E%3C/svg%3E");
+    pointer-events: none;
+    z-index: 999;
+    opacity: .4;
+  }
+
+  /* HEADER */
+  .header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 14px 24px;
+    background: var(--bg2);
+    border-bottom: 1px solid var(--border);
+    position: sticky;
+    top: 0;
+    z-index: 100;
+  }
+
+  .logo {
+    font-family: 'Playfair Display', serif;
+    font-size: 18px;
+    font-weight: 700;
+    letter-spacing: .02em;
+    color: var(--text);
+  }
+
+  .logo span {
+    color: var(--accent);
+  }
+
+  .header-meta {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+  }
+
+  .case-tag {
+    font-family: 'DM Mono', monospace;
+    font-size: 11px;
+    color: var(--text2);
+    background: var(--bg3);
+    border: 1px solid var(--border);
+    padding: 4px 10px;
+    border-radius: 4px;
+    letter-spacing: .08em;
+  }
+
+  .moves-badge {
+    font-family: 'DM Mono', monospace;
+    font-size: 12px;
+    padding: 4px 12px;
+    border-radius: 4px;
+    background: var(--bg3);
+    border: 1px solid var(--amber);
+    color: var(--amber);
+    letter-spacing: .05em;
+  }
+
+  .moves-badge span { font-size: 15px; font-weight: 500; }
+
+  /* LAYOUT */
+  .layout {
+    display: grid;
+    grid-template-columns: 260px 1fr 280px;
+    grid-template-rows: auto 1fr;
+    height: calc(100vh - 53px);
+    gap: 0;
+  }
+
+  /* CASE BRIEF — top banner */
+  .case-brief {
+    grid-column: 1 / -1;
+    background: var(--bg2);
+    border-bottom: 1px solid var(--border);
+    padding: 16px 24px;
+    display: flex;
+    align-items: flex-start;
+    gap: 20px;
+    animation: slideDown .4s ease;
+  }
+
+  @keyframes slideDown {
+    from { opacity: 0; transform: translateY(-8px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  .severity {
+    flex-shrink: 0;
+    width: 44px;
+    height: 44px;
+    border-radius: 8px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 20px;
+    background: rgba(232, 184, 109, .12);
+    border: 1px solid rgba(232, 184, 109, .3);
+  }
+
+  .brief-content { flex: 1; }
+
+  .brief-title {
+    font-family: 'Playfair Display', serif;
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--text);
+    margin-bottom: 4px;
+  }
+
+  .brief-desc {
+    font-size: 12px;
+    color: var(--text2);
+    line-height: 1.6;
+    max-width: 640px;
+  }
+
+  .brief-tags { margin-top: 8px; display: flex; gap: 6px; flex-wrap: wrap; }
+
+  .btag {
+    font-size: 10px;
+    font-family: 'DM Mono', monospace;
+    padding: 2px 8px;
+    border-radius: 3px;
+    letter-spacing: .06em;
+    text-transform: uppercase;
+  }
+
+  .btag-m { background: rgba(78,205,196,.1); color: var(--accent); border: 1px solid rgba(78,205,196,.2); }
+  .btag-r { background: rgba(224,92,92,.1); color: var(--red); border: 1px solid rgba(224,92,92,.2); }
+  .btag-a { background: rgba(232,184,109,.1); color: var(--amber); border: 1px solid rgba(232,184,109,.2); }
+
+  /* LEFT — investigation actions */
+  .left-panel {
+    background: var(--bg2);
+    border-right: 1px solid var(--border);
+    overflow-y: auto;
+    padding: 16px;
+    animation: fadeIn .5s ease .1s both;
+  }
+
+  @keyframes fadeIn {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
+
+  .panel-label {
+    font-family: 'DM Mono', monospace;
+    font-size: 10px;
+    letter-spacing: .1em;
+    text-transform: uppercase;
+    color: var(--text3);
+    margin-bottom: 12px;
+    padding-bottom: 8px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .action-btn {
+    width: 100%;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 12px 14px;
+    margin-bottom: 8px;
+    cursor: pointer;
+    transition: all .2s;
+    text-align: left;
+    color: var(--text);
+    position: relative;
+    overflow: hidden;
+  }
+
+  .action-btn::before {
+    content: '';
+    position: absolute;
+    left: 0; top: 0; bottom: 0;
+    width: 3px;
+    background: var(--accent);
+    opacity: 0;
+    transition: opacity .2s;
+  }
+
+  .action-btn:hover { border-color: var(--border2); background: #22283300; transform: translateX(2px); }
+  .action-btn:hover::before { opacity: 1; }
+  .action-btn.used { opacity: .4; cursor: not-allowed; }
+  .action-btn.used::after { content: 'USED'; position: absolute; top: 8px; right: 10px; font-family: 'DM Mono', monospace; font-size: 9px; color: var(--text3); letter-spacing: .08em; }
+
+  .action-icon { font-size: 16px; margin-bottom: 4px; }
+  .action-name { font-size: 13px; font-weight: 500; color: var(--text); margin-bottom: 2px; }
+  .action-cost { font-family: 'DM Mono', monospace; font-size: 10px; color: var(--text3); }
+  .action-cost span { color: var(--amber); }
+
+  .nadia-btn {
+    width: 100%;
+    background: rgba(232,184,109,.06);
+    border: 1px solid rgba(232,184,109,.25);
+    border-radius: 8px;
+    padding: 12px 14px;
+    margin-bottom: 8px;
+    cursor: pointer;
+    transition: all .2s;
+    text-align: left;
+    position: relative;
+  }
+
+  .nadia-btn:hover { background: rgba(232,184,109,.1); border-color: rgba(232,184,109,.4); }
+  .nadia-name { font-size: 12px; font-weight: 500; color: var(--amber); margin-bottom: 2px; }
+  .nadia-sub { font-size: 11px; color: var(--text3); }
+
+  .aria-btn {
+    width: 100%;
+    background: rgba(78,205,196,.05);
+    border: 1px dashed rgba(78,205,196,.25);
+    border-radius: 8px;
+    padding: 12px 14px;
+    cursor: pointer;
+    transition: all .2s;
+    text-align: left;
+  }
+
+  .aria-btn:hover { background: rgba(78,205,196,.1); border-color: rgba(78,205,196,.4); }
+  .aria-name { font-size: 12px; font-weight: 500; color: var(--accent); margin-bottom: 2px; }
+  .aria-sub { font-size: 11px; color: var(--text3); }
+
+  /* CENTRE — evidence board */
+  .centre-panel {
+    overflow-y: auto;
+    padding: 20px;
+    background: var(--bg);
+    animation: fadeIn .5s ease .2s both;
+  }
+
+  .board-label {
+    font-family: 'DM Mono', monospace;
+    font-size: 10px;
+    letter-spacing: .1em;
+    text-transform: uppercase;
+    color: var(--text3);
+    margin-bottom: 16px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .board-label::after {
+    content: '';
+    flex: 1;
+    height: 1px;
+    background: var(--border);
+  }
+
+  .evidence-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+    gap: 12px;
+    margin-bottom: 20px;
+  }
+
+  .evidence-card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 14px;
+    position: relative;
+    transition: all .25s;
+    cursor: default;
+    animation: cardPop .3s ease both;
+  }
+
+  @keyframes cardPop {
+    from { opacity: 0; transform: scale(.95) translateY(6px); }
+    to { opacity: 1; transform: scale(1) translateY(0); }
+  }
+
+  .evidence-card:nth-child(1) { animation-delay: .05s; }
+  .evidence-card:nth-child(2) { animation-delay: .1s; }
+  .evidence-card:nth-child(3) { animation-delay: .15s; }
+
+  .evidence-card:hover { border-color: var(--border2); transform: translateY(-2px); box-shadow: 0 8px 24px rgba(0,0,0,.3); }
+
+  .ev-type {
+    font-family: 'DM Mono', monospace;
+    font-size: 9px;
+    letter-spacing: .1em;
+    text-transform: uppercase;
+    margin-bottom: 8px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .ev-dot { width: 6px; height: 6px; border-radius: 50%; }
+
+  .ev-title {
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--text);
+    margin-bottom: 6px;
+  }
+
+  .ev-body {
+    font-size: 12px;
+    color: var(--text2);
+    line-height: 1.6;
+  }
+
+  .ev-unlock {
+    margin-top: 10px;
+    padding-top: 8px;
+    border-top: 1px solid var(--border);
+    font-size: 11px;
+    color: var(--accent);
+    cursor: pointer;
+    font-family: 'DM Mono', monospace;
+    letter-spacing: .04em;
+    transition: opacity .15s;
+  }
+
+  .ev-unlock:hover { opacity: .7; }
+
+  .evidence-card.locked {
+    opacity: .35;
+    cursor: not-allowed;
+  }
+
+  .evidence-card.locked .ev-title { color: var(--text3); }
+
+  .locked-overlay {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 20px;
+    background: rgba(13,15,18,.4);
+    border-radius: 10px;
+  }
+
+  /* ACCUSATION */
+  .accusation-zone {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 18px;
+  }
+
+  .acc-title {
+    font-family: 'Playfair Display', serif;
+    font-size: 15px;
+    color: var(--text);
+    margin-bottom: 4px;
+  }
+
+  .acc-sub { font-size: 12px; color: var(--text3); margin-bottom: 14px; }
+
+  .acc-options {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 14px;
+  }
+
+  .acc-opt {
+    padding: 7px 14px;
+    border-radius: 6px;
+    font-size: 12px;
+    border: 1px solid var(--border2);
+    color: var(--text2);
+    cursor: pointer;
+    transition: all .2s;
+    background: var(--bg3);
+  }
+
+  .acc-opt:hover { border-color: var(--accent); color: var(--accent); background: rgba(78,205,196,.06); }
+  .acc-opt.selected { border-color: var(--accent); color: var(--accent); background: rgba(78,205,196,.1); }
+
+  .acc-btn {
+    width: 100%;
+    padding: 11px;
+    border-radius: 8px;
+    background: var(--accent);
+    color: var(--bg);
+    font-size: 13px;
+    font-weight: 500;
+    border: none;
+    cursor: pointer;
+    font-family: 'DM Sans', sans-serif;
+    letter-spacing: .02em;
+    transition: opacity .2s;
+  }
+
+  .acc-btn:hover { opacity: .85; }
+
+  /* RIGHT — patient file */
+  .right-panel {
+    background: var(--bg2);
+    border-left: 1px solid var(--border);
+    overflow-y: auto;
+    padding: 16px;
+    animation: fadeIn .5s ease .3s both;
+  }
+
+  .patient-header {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 14px;
+    margin-bottom: 14px;
+    text-align: center;
+  }
+
+  .patient-avatar {
+    width: 48px;
+    height: 48px;
+    border-radius: 50%;
+    background: var(--bg3);
+    border: 2px solid var(--border2);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 22px;
+    margin: 0 auto 10px;
+  }
+
+  .patient-name {
+    font-family: 'Playfair Display', serif;
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--text);
+    margin-bottom: 2px;
+  }
+
+  .patient-meta { font-size: 11px; color: var(--text3); margin-bottom: 10px; }
+
+  .vitals { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+
+  .vital {
+    background: var(--bg3);
+    border-radius: 6px;
+    padding: 7px 8px;
+    text-align: center;
+  }
+
+  .vital-val { font-family: 'DM Mono', monospace; font-size: 13px; font-weight: 500; color: var(--text); }
+  .vital-val.warn { color: var(--amber); }
+  .vital-val.danger { color: var(--red); }
+  .vital-label { font-size: 9px; color: var(--text3); margin-top: 2px; letter-spacing: .05em; text-transform: uppercase; }
+
+  .history-item {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 10px 12px;
+    margin-bottom: 6px;
+    font-size: 12px;
+    color: var(--text2);
+    line-height: 1.5;
+  }
+
+  .history-item strong { color: var(--text); font-size: 11px; display: block; margin-bottom: 2px; font-family: 'DM Mono', monospace; letter-spacing: .04em; }
+
+  /* NADIA POPUP */
+  .nadia-popup {
+    position: fixed;
+    bottom: 24px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: var(--panel);
+    border: 1px solid rgba(232,184,109,.4);
+    border-radius: 12px;
+    padding: 16px 20px;
+    max-width: 420px;
+    width: 90%;
+    z-index: 200;
+    animation: popUp .3s ease;
+    box-shadow: 0 16px 48px rgba(0,0,0,.6);
+    display: none;
+  }
+
+  .nadia-popup.visible { display: block; }
+
+  @keyframes popUp {
+    from { opacity: 0; transform: translateX(-50%) translateY(16px); }
+    to { opacity: 1; transform: translateX(-50%) translateY(0); }
+  }
+
+  .nadia-popup-name { font-size: 11px; font-family: 'DM Mono', monospace; color: var(--amber); letter-spacing: .08em; margin-bottom: 8px; }
+  .nadia-popup-text { font-size: 13px; color: var(--text2); line-height: 1.6; font-style: italic; }
+  .nadia-close { margin-top: 12px; font-size: 11px; color: var(--text3); cursor: pointer; font-family: 'DM Mono', monospace; text-decoration: underline; }
+  .nadia-close:hover { color: var(--text2); }
+
+  /* SCROLLBAR */
+  ::-webkit-scrollbar { width: 4px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: var(--border2); border-radius: 4px; }
+</style>
+</head>
+<body>
+
+<!-- HEADER -->
+<div class="header">
+  <div class="logo">Diagnosis <span>Unknown</span></div>
+  <div class="header-meta">
+    <div class="case-tag">CASE 01 · EP 1</div>
+    <div class="moves-badge"><span id="moveCount">8</span> moves left</div>
+  </div>
+</div>
+
+<!-- LAYOUT -->
+<div class="layout">
+
+  <!-- CASE BRIEF -->
+  <div class="case-brief">
+    <div class="severity">🏥</div>
+    <div class="brief-content">
+      <div class="brief-title">The Man Who Couldn't Stop Coughing</div>
+      <div class="brief-desc">Mr. Hargreaves, 67, was admitted this morning after his wife called 999. He's been complaining of fatigue, occasional confusion, and a cough that won't quit — but insists he's "perfectly fine." Started two new medications six weeks ago after a GP visit. Previous doctors have dismissed his symptoms as anxiety.</div>
+      <div class="brief-tags">
+        <span class="btag btag-m">6 weeks onset</span>
+        <span class="btag btag-a">2 new medications</span>
+        <span class="btag btag-r">previously dismissed</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- LEFT — actions -->
+  <div class="left-panel">
+    <div class="panel-label">Investigation actions</div>
+
+    <button class="action-btn" onclick="useMove(this, 'bloods')">
+      <div class="action-icon">🩸</div>
+      <div class="action-name">Review blood results</div>
+      <div class="action-cost">Costs <span>1 move</span></div>
+    </button>
+
+    <button class="action-btn" onclick="useMove(this, 'drugs')">
+      <div class="action-icon">💊</div>
+      <div class="action-name">Check drug chart</div>
+      <div class="action-cost">Costs <span>1 move</span></div>
+    </button>
+
+    <button class="action-btn used">
+      <div class="action-icon">🫀</div>
+      <div class="action-name">ECG report</div>
+      <div class="action-cost">Costs <span>1 move</span></div>
+    </button>
+
+    <button class="action-btn" onclick="useMove(this, 'interview')">
+      <div class="action-icon">🗣️</div>
+      <div class="action-name">Interview patient</div>
+      <div class="action-cost">Costs <span>1 move</span></div>
+    </button>
+
+    <button class="action-btn" onclick="useMove(this, 'gp')">
+      <div class="action-icon">📋</div>
+      <div class="action-name">Request GP notes</div>
+      <div class="action-cost">Costs <span>1 move</span></div>
+    </button>
+
+    <div style="margin: 14px 0 10px; border-top: 1px solid var(--border); padding-top: 14px;">
+      <div class="panel-label">Assistance</div>
+    </div>
+
+    <button class="nadia-btn" onclick="callNadia()">
+      <div class="nadia-name">Dr. Nadia Chen</div>
+      <div class="nadia-sub">Senior Consultant · 1 hint remaining</div>
+    </button>
+
+    <button class="aria-btn">
+      <div class="aria-name">ARIA</div>
+      <div class="aria-sub">Ask a yes/no question · costs 2 moves</div>
+    </button>
+  </div>
+
+  <!-- CENTRE — evidence + accusation -->
+  <div class="centre-panel">
+    <div class="board-label">Evidence collected</div>
+
+    <div class="evidence-grid" id="evidenceGrid">
+
+      <!-- Pre-loaded: ECG (used action) -->
+      <div class="evidence-card" style="border-color: rgba(78,205,196,.25)">
+        <div class="ev-type"><span class="ev-dot" style="background:var(--accent)"></span><span style="color:var(--accent)">ECG Report</span></div>
+        <div class="ev-title">Abnormal cardiac rhythm</div>
+        <div class="ev-body">Bradycardia noted — heart rate 48bpm. Otherwise no acute ischaemic changes.</div>
+        <div class="ev-unlock" onclick="toggleMedical(this)">+ show medical detail</div>
+      </div>
+
+      <!-- Locked cards -->
+      <div class="evidence-card locked">
+        <div class="locked-overlay">🔒</div>
+        <div class="ev-type"><span class="ev-dot" style="background:var(--text3)"></span><span style="color:var(--text3)">Blood Results</span></div>
+        <div class="ev-title">Not yet reviewed</div>
+        <div class="ev-body">Investigate to unlock this evidence.</div>
+      </div>
+
+      <div class="evidence-card locked">
+        <div class="locked-overlay">🔒</div>
+        <div class="ev-type"><span class="ev-dot" style="background:var(--text3)"></span><span style="color:var(--text3)">Drug Chart</span></div>
+        <div class="ev-title">Not yet reviewed</div>
+        <div class="ev-body">Investigate to unlock this evidence.</div>
+      </div>
+
+    </div>
+
+    <!-- ACCUSATION -->
+    <div class="accusation-zone">
+      <div class="acc-title">Make your accusation</div>
+      <div class="acc-sub">What is causing Mr. Hargreaves' symptoms? Choose when ready — you only get one attempt.</div>
+      <div class="acc-options">
+        <div class="acc-opt" onclick="selectAcc(this)">Drug interaction</div>
+        <div class="acc-opt" onclick="selectAcc(this)">Adverse drug reaction</div>
+        <div class="acc-opt" onclick="selectAcc(this)">Undiagnosed cardiac condition</div>
+        <div class="acc-opt" onclick="selectAcc(this)">Thyroid disorder</div>
+        <div class="acc-opt" onclick="selectAcc(this)">Infectious cause</div>
+        <div class="acc-opt" onclick="selectAcc(this)">Iatrogenic error</div>
+      </div>
+      <button class="acc-btn">Submit accusation →</button>
+    </div>
+  </div>
+
+  <!-- RIGHT — patient file -->
+  <div class="right-panel">
+    <div class="panel-label">Patient file</div>
+
+    <div class="patient-header">
+      <div class="patient-avatar">👴</div>
+      <div class="patient-name">George Hargreaves</div>
+      <div class="patient-meta">67 · Male · Retired teacher</div>
+      <div class="vitals">
+        <div class="vital">
+          <div class="vital-val danger">48</div>
+          <div class="vital-label">HR bpm</div>
+        </div>
+        <div class="vital">
+          <div class="vital-val">142/88</div>
+          <div class="vital-label">BP mmHg</div>
+        </div>
+        <div class="vital">
+          <div class="vital-val warn">36.2</div>
+          <div class="vital-label">Temp °C</div>
+        </div>
+        <div class="vital">
+          <div class="vital-val">97%</div>
+          <div class="vital-label">SpO₂</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="panel-label" style="margin-top:4px">Patient history</div>
+
+    <div class="history-item">
+      <strong>Presenting complaint</strong>
+      "Persistent dry cough, fatigue, occasional dizziness. Wife says he's been 'slower than usual' for weeks."
+    </div>
+    <div class="history-item">
+      <strong>Medical history</strong>
+      Hypertension (10 years). Type 2 diabetes. No known allergies on record.
+    </div>
+    <div class="history-item">
+      <strong>Recent history</strong>
+      GP visit 6 weeks ago. Two new medications started — names unknown to patient. "Little white one and a yellow one."
+    </div>
+    <div class="history-item">
+      <strong>Social history</strong>
+      Retired. Lives with wife. Non-smoker. Occasional alcohol. No recent travel.
+    </div>
+    <div class="history-item">
+      <strong>Wife's account</strong>
+      "He keeps forgetting things. And that cough — it started exactly when the new tablets did. Nobody would listen to me."
+    </div>
+  </div>
+
+</div>
+
+<!-- NADIA POPUP -->
+<div class="nadia-popup" id="nadiaPopup">
+  <div class="nadia-popup-name">DR. NADIA CHEN — Senior Consultant</div>
+  <div class="nadia-popup-text">"His wife noticed the cough started exactly when the new tablets did. That's not a coincidence — that's a timeline. And a bradycardia of 48 with two new cardiac medications? I'd be asking what those tablets actually are before I looked anywhere else."</div>
+  <div class="nadia-close" onclick="closeNadia()">dismiss ↓</div>
+</div>
+
+<script>
+  const clueData = {
+    bloods: {
+      type: 'Blood Results',
+      color: '#e05c5c',
+      title: 'Electrolyte imbalance noted',
+      body: 'Potassium 5.9 mmol/L — mildly elevated. Creatinine 118 μmol/L — slightly raised. Blood glucose within normal range.',
+      medical: 'Hyperkalaemia with mild renal impairment. Consistent with ACE inhibitor or potassium-sparing diuretic use. Glucose unremarkable.'
+    },
+    drugs: {
+      type: 'Drug Chart',
+      color: '#4ecdc4',
+      title: 'Two new medications identified',
+      body: 'Started 6 weeks ago: a blood pressure tablet and a heart rate tablet. Patient unsure of names — wife recalls "one beginning with R and one beginning with B."',
+      medical: 'Ramipril 5mg OD (ACE inhibitor) + Bisoprolol 2.5mg OD (beta-blocker). Both initiated same day at GP review. No documented indication for rate control.'
+    },
+    interview: {
+      type: 'Patient Interview',
+      color: '#9F77DD',
+      title: 'Patient describes symptoms in detail',
+      body: '"The cough came out of nowhere — it\'s this dry, tickly thing. And I feel tired all the time. My heart feels like it\'s going slowly, if that makes sense. The tablets were for my blood pressure apparently."',
+      medical: null
+    },
+    gp: {
+      type: 'GP Notes',
+      color: '#e8b86d',
+      title: 'GP initiated dual therapy 6 weeks ago',
+      body: 'Blood pressure was poorly controlled at 168/96. GP started two new medications. Follow-up not yet scheduled. No allergy documentation updated.',
+      medical: 'Ramipril + Bisoprolol initiated simultaneously — unusual combination for first-line hypertension. No documented renal function check prior to ACE inhibitor initiation.'
+    }
+  };
+
+  function useMove(btn, type) {
+    if (btn.classList.contains('used')) return;
+    btn.classList.add('used');
+
+    const count = parseInt(document.getElementById('moveCount').textContent);
+    document.getElementById('moveCount').textContent = count - 1;
+
+    const data = clueData[type];
+    if (!data) return;
+
+    const grid = document.getElementById('evidenceGrid');
+    const locked = grid.querySelector('.locked');
+
+    if (locked) {
+      locked.classList.remove('locked');
+      locked.querySelector('.locked-overlay').remove();
+      locked.style.borderColor = `rgba(${hexToRgb(data.color)}, .25)`;
+
+      locked.querySelector('.ev-type').innerHTML = `<span class="ev-dot" style="background:${data.color}"></span><span style="color:${data.color}">${data.type}</span>`;
+      locked.querySelector('.ev-title').textContent = data.title;
+      locked.querySelector('.ev-body').textContent = data.body;
+
+      if (data.medical) {
+        locked.querySelector('.ev-unlock').style.display = 'block';
+        locked.querySelector('.ev-unlock').dataset.medical = data.medical;
+        locked.querySelector('.ev-unlock').dataset.plain = data.body;
+      } else {
+        locked.querySelector('.ev-unlock').style.display = 'none';
+      }
+    }
+  }
+
+  function toggleMedical(el) {
+    const card = el.closest('.evidence-card');
+    const body = card.querySelector('.ev-body');
+    if (el.dataset.showing === 'medical') {
+      body.textContent = el.dataset.plain;
+      el.textContent = '+ show medical detail';
+      el.dataset.showing = '';
+    } else {
+      body.textContent = el.dataset.medical || body.textContent;
+      el.textContent = '− hide medical detail';
+      el.dataset.showing = 'medical';
+      const count = parseInt(document.getElementById('moveCount').textContent);
+      document.getElementById('moveCount').textContent = count - 1;
+    }
+  }
+
+  function selectAcc(el) {
+    document.querySelectorAll('.acc-opt').forEach(o => o.classList.remove('selected'));
+    el.classList.add('selected');
+  }
+
+  function callNadia() {
+    document.getElementById('nadiaPopup').classList.add('visible');
+    const count = parseInt(document.getElementById('moveCount').textContent);
+    document.getElementById('moveCount').textContent = count - 1;
+  }
+
+  function closeNadia() {
+    document.getElementById('nadiaPopup').classList.remove('visible');
+  }
+
+  function hexToRgb(hex) {
+    const r = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(hex);
+    return r ? `${parseInt(r[1],16)}, ${parseInt(r[2],16)}, ${parseInt(r[3],16)}` : '255,255,255';
+  }
+</script>
+</body>
+</html>
+
