@@ -1,0 +1,56 @@
+# Author:      Wajid Ali Saleem Chaudhry
+# Description: CI for every PR and every push to main — formatting,
+#              lint, tests, build, dependency audit (S19) and secret
+#              scanning (S17).
+
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+# Read-only token by default — no job here needs to write to the repo
+permissions:
+  contents: read
+
+jobs:
+  # --- Format, lint, test, build ---
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run format:check
+      - run: npm run lint
+      - run: npm test
+      - run: npm run build
+
+  # --- Known vulnerabilities in dependencies (S19) ---
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      # Fails on high or critical advisories; reads the lockfile only
+      - run: npm audit --audit-level=high
+
+  # --- Leaked secrets anywhere in git history (S17) ---
+  secrets:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # full history, not just the latest commit
+      - uses: gitleaks/gitleaks-action@v3
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # Report in the job log only; PR comments would need write
+          # access to pull requests
+          GITLEAKS_ENABLE_COMMENTS: false

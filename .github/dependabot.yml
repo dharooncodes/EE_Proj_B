@@ -1,0 +1,21 @@
+# Author:      Wajid Ali Saleem Chaudhry
+# Description: Dependabot opens weekly PRs to keep npm packages and
+#              GitHub Actions up to date (S19).
+
+version: 2
+updates:
+  # --- npm (root lockfile covers both workspaces) ---
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      # One PR for all minor/patch bumps; majors get their own PRs
+      minor-and-patch:
+        update-types: [minor, patch]
+
+  # --- GitHub Actions used in .github/workflows ---
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
