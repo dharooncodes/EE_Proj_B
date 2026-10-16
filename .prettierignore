@@ -12,5 +12,5 @@ supabase/.temp/
 *.md
 
 # --- Static HTML prototypes (reference only, owned by the team) ---
-/index.html
-/homepage.html
+# Every .html at the repo root; client/index.html is still formatted
+/*.html
