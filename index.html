@@ -53,11 +53,21 @@
             position: absolute;
             top: 50%;
             left: 0;
-            width: 200%;
+            width: 100%;
             height: 100px;
             transform: translateY(-50%);
             z-index: -1;
             opacity: 0.3;
+            /* Realistically modeled Normal Sinus Rhythm SVG encoded as background */
+            background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='100'%3E%3Cpath d='M 0 50 L 40 50 C 45 50 45 42 50 42 C 55 42 55 50 60 50 L 78 50 L 82 55 L 88 10 L 94 65 L 98 50 L 115 50 C 125 50 130 35 140 35 C 147 35 150 50 155 50 L 300 50' fill='none' stroke='%234fd1c5' stroke-width='2' stroke-linejoin='round' stroke-linecap='round'/%3E%3C/svg%3E");
+            background-repeat: repeat-x;
+            /* CSS Keyframes guarantee smooth infinitely looping animation */
+            animation: ecg-scroll 1.5s linear infinite;
+        }
+
+        @keyframes ecg-scroll {
+            0% { background-position: 0 0; }
+            100% { background-position: -300px 0; }
         }
 
         .modal {
@@ -108,11 +118,7 @@
     <div class="grid-bg"></div>
 
     <!-- ECG Animation -->
-    <svg class="ecg-line" viewBox="0 0 1000 100" preserveAspectRatio="none">
-        <polyline points="0,50 50,50 60,20 70,80 80,40 90,50 200,50 210,20 220,80 230,40 240,50 350,50 360,20 370,80 380,40 390,50 500,50 510,20 520,80 530,40 540,50 650,50 660,20 670,80 680,40 690,50 800,50 810,20 820,80 830,40 840,50 1000,50" 
-                  fill="none" stroke="#4fd1c5" stroke-width="2" />
-        <animateTransform attributeName="transform" type="translate" from="0 0" to="-500 0" dur="5s" repeatCount="indefinite" />
-    </svg>
+    <div class="ecg-line"></div>
 
     <!-- Header -->
     <header class="flex justify-between items-center p-6 w-full absolute top-0 z-10">
