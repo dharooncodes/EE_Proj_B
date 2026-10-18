@@ -7,7 +7,8 @@
     "dev": "node --watch --env-file-if-exists=.env src/server.js",
     "start": "node src/server.js",
     "lint": "eslint .",
-    "test": "vitest run"
+    "test": "vitest run --dir test",
+    "test:db": "vitest run --dir test-db"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
@@ -17,6 +18,7 @@
     "vitest": "^5.0.4"
   },
   "dependencies": {
-    "express": "^5.3.0"
+    "express": "^5.3.0",
+    "pg": "^8.23.1"
   }
 }

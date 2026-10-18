@@ -30,6 +30,21 @@ jobs:
       - run: npm test
       - run: npm run build
 
+  # --- Schema, seed and database security (S9, S11, S18) ---
+  database:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      # Fresh local Supabase in Docker: applies every migration, then
+      # supabase/seed.sql — the same as `npx supabase db reset`
+      - run: npx supabase start
+      - run: npm run test:db -w server
+
   # --- Known vulnerabilities in dependencies (S19) ---
   audit:
     runs-on: ubuntu-latest
