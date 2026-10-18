@@ -62,12 +62,36 @@ npm run dev
 
 Stop the database with `npx supabase stop` when you're done.
 
+### Database
+
+The schema lives in `supabase/migrations/` (plain SQL, applied in
+order) and local sample data in `supabase/seed.sql`. One command
+rebuilds the local database from scratch:
+
+```bash
+npx supabase db reset        # drop, re-apply all migrations, re-seed
+```
+
+Local test accounts (password `diagnosis-local`, local only):
+
+| Email | Role | Organisation |
+|---|---|---|
+| admin@example.com | admin | Diagnosis Unknown |
+| author@example.com | author | Northfield University Medical School |
+| player@example.com | player | none — sees the public library only |
+| student@example.com | player | Northfield — also sees its org-only case |
+
+To add a schema change, create a new migration file
+(`npx supabase migration new <name>`) — never edit one that's already
+on `main`.
+
 ### Scripts (run from the repo root)
 
 | Command | Does |
 |---|---|
 | `npm run dev` | Client and server together, with live reload |
-| `npm test` | All tests (Vitest) |
+| `npm test` | Unit tests (Vitest) — no database needed |
+| `npm run test:db -w server` | Database tests — needs `npx supabase start` |
 | `npm run lint` | ESLint on client and server |
 | `npm run format` | Format everything with Prettier |
 | `npm run format:check` | Check formatting without changing files |
