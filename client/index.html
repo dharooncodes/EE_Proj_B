@@ -1,13 +1,290 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="en">
-  <head>
-    <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>client</title>
-  </head>
-  <body>
-    <div id="root"></div>
-    <script type="module" src="/src/main.jsx"></script>
-  </body>
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Diagnosis Unknown</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        :root {
+            --bg-main: #0d1522;
+            --text-main: #e2e8f0;
+            --text-muted: #9ca3af;
+            --grid-line: rgba(255,255,255,0.05);
+            --modal-bg: #1a2332;
+            --input-bg: #0d1522;
+            --border-color: #374151;
+            --neon-glow: rgba(79, 209, 197, 0.5);
+            --modal-glow: rgba(168, 85, 247, 0.4);
+        }
+
+        .light-mode {
+            --bg-main: #f0f4f8;
+            --text-main: #1a202c;
+            --text-muted: #4a5568;
+            --grid-line: rgba(0,0,0,0.05);
+            --modal-bg: #ffffff;
+            --input-bg: #e2e8f0;
+            --border-color: #cbd5e0;
+            --neon-glow: rgba(79, 209, 197, 0.2);
+            --modal-glow: rgba(168, 85, 247, 0.2);
+        }
+
+        body {
+            background-color: var(--bg-main);
+            color: var(--text-main);
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            overflow: hidden;
+            transition: background-color 0.3s, color 0.3s;
+        }
+
+        .grid-bg {
+            background-image: 
+                linear-gradient(to right, var(--grid-line) 1px, transparent 1px),
+                linear-gradient(to bottom, var(--grid-line) 1px, transparent 1px);
+            background-size: 50px 50px;
+            position: absolute;
+            top: 0; left: 0; right: 0; bottom: 0;
+            z-index: -2;
+            transition: background-image 0.3s;
+        }
+
+        .ecg-line {
+            position: absolute;
+            top: 50%;
+            left: 0;
+            width: 100%;
+            height: 100px;
+            transform: translateY(-50%);
+            z-index: -1;
+            opacity: 0.3;
+            /* Realistically modeled Normal Sinus Rhythm SVG encoded as background */
+            background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='100'%3E%3Cpath d='M 0 50 L 40 50 C 45 50 45 42 50 42 C 55 42 55 50 60 50 L 78 50 L 82 55 L 88 10 L 94 65 L 98 50 L 115 50 C 125 50 130 35 140 35 C 147 35 150 50 155 50 L 300 50' fill='none' stroke='%234fd1c5' stroke-width='2' stroke-linejoin='round' stroke-linecap='round'/%3E%3C/svg%3E");
+            background-repeat: repeat-x;
+            /* CSS Keyframes guarantee smooth infinitely looping animation */
+            animation: ecg-scroll 1.5s linear infinite;
+        }
+
+        @keyframes ecg-scroll {
+            0% { background-position: 0 0; }
+            100% { background-position: -300px 0; }
+        }
+
+        .modal {
+            display: none;
+            background: rgba(0, 0, 0, 0.6);
+            backdrop-filter: blur(5px);
+        }
+        .modal.active {
+            display: flex;
+        }
+
+        .modal-content {
+            background-color: var(--modal-bg);
+            border-color: var(--border-color);
+            box-shadow: 0 0 15px var(--modal-glow);
+            transition: background-color 0.3s, border-color 0.3s, box-shadow 0.3s;
+        }
+
+        .neon-text {
+            color: #4fd1c5;
+            text-shadow: 0 0 5px var(--neon-glow);
+        }
+
+        /* Dynamic Text Colors */
+        .dyn-text { color: var(--text-main); }
+        .dyn-muted { color: var(--text-muted); }
+        .dyn-border { border-color: var(--border-color); }
+        .dyn-input {
+            background-color: var(--input-bg);
+            color: var(--text-main);
+            border-color: var(--border-color);
+        }
+        .dyn-input:focus {
+            border-color: #4fd1c5;
+        }
+        
+        /* Fade animation for tab switching */
+        .fade-in {
+            animation: fadeIn 0.3s ease-in-out;
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(5px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+    </style>
+</head>
+<body class="h-screen w-full relative flex flex-col justify-between">
+    <div class="grid-bg"></div>
+
+    <!-- ECG Animation -->
+    <div class="ecg-line"></div>
+
+    <!-- Header -->
+    <header class="flex justify-between items-center p-6 w-full absolute top-0 z-10">
+        <div class="flex space-x-4 items-center">
+            <a href="about.html" class="dyn-muted hover:text-teal-400 uppercase tracking-wider text-sm font-semibold transition">About Us</a>
+            
+            <button id="themeToggle" class="dyn-muted hover:text-teal-400 ml-4 border dyn-border rounded-full p-2 transition" title="Toggle Light/Dark Mode">
+                <svg id="themeIcon" xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z" />
+                </svg>
+            </button>
+        </div>
+        <div class="flex space-x-4">
+            <span class="dyn-muted text-sm border dyn-border px-4 py-2 rounded uppercase tracking-widest">Case Archive: <span class="text-teal-400">Online</span></span>
+            <button id="loginBtn" class="bg-transparent border border-teal-500 text-teal-500 px-6 py-2 rounded hover:bg-teal-500 hover:text-white transition uppercase tracking-wider text-sm font-semibold">Register / Sign In</button>
+        </div>
+    </header>
+
+    <!-- Center Logo -->
+    <main class="flex-grow flex items-center justify-center mt-20 z-10">
+        <div class="text-center">
+            <div class="flex items-center justify-center space-x-4 mb-2">
+                <div class="w-12 h-12 rounded-full border-2 border-teal-400 flex items-center justify-center">
+                    <span class="text-teal-400 text-2xl font-bold">+</span>
+                </div>
+                <h1 class="text-5xl font-serif dyn-text tracking-wide transition-colors">DIAGNOSIS <span class="neon-text font-sans font-bold">UNKNOWN</span></h1>
+            </div>
+            <p class="dyn-muted tracking-[0.3em] uppercase text-sm transition-colors">Clinical Reasoning Game</p>
+        </div>
+    </main>
+
+    <!-- Footer -->
+    <footer class="p-6 w-full flex justify-end items-center absolute bottom-0 z-10">
+        <div class="dyn-muted text-xs tracking-wider flex items-center transition-colors">
+            &copy; 2026 EmberEngine.gg
+        </div>
+    </footer>
+
+    <!-- Modal (Updated to be single column with tabs) -->
+    <div id="authModal" class="modal fixed inset-0 z-50 items-center justify-center">
+        <div class="modal-content rounded-xl p-8 w-full max-w-md border flex flex-col relative">
+            <button id="closeModalBtn" class="absolute top-4 right-4 dyn-muted hover:text-teal-400 text-2xl transition-colors">&times;</button>
+            
+            <!-- Tabs Navigation -->
+            <div class="flex mb-6 mt-2 border-b dyn-border">
+                <button id="tabLogin" class="w-1/2 py-2 text-center text-purple-400 border-b-2 border-purple-400 font-semibold transition-colors">Login</button>
+                <button id="tabRegister" class="w-1/2 py-2 text-center dyn-muted border-b-2 border-transparent hover:text-teal-400 font-semibold transition-colors">Register</button>
+            </div>
+            
+            <!-- Login Section -->
+            <div id="loginSection" class="fade-in">
+                <form class="space-y-4">
+                    <div>
+                        <label class="block dyn-muted text-sm mb-1 transition-colors">Email</label>
+                        <input type="email" value="doctor@hospital.com" class="w-full dyn-input rounded p-2 outline-none transition-colors border">
+                    </div>
+                    <div>
+                        <div class="flex justify-between">
+                            <label class="block dyn-muted text-sm mb-1 transition-colors">Password</label>
+                            <a href="#" class="text-teal-500 text-xs hover:underline">Forgot Password?</a>
+                        </div>
+                        <input type="password" value="........" class="w-full dyn-input rounded p-2 outline-none transition-colors border">
+                    </div>
+                    <button type="button" class="w-full bg-gradient-to-r from-purple-600 to-purple-400 text-white rounded p-3 font-semibold tracking-wider hover:opacity-90 mt-6 transition shadow-lg">LOGIN TO PRACTICE</button>
+                </form>
+            </div>
+
+            <!-- Register Section -->
+            <div id="registerSection" class="hidden fade-in">
+                <form class="space-y-4">
+                    <div>
+                        <label class="block dyn-muted text-sm mb-1 transition-colors">Full Name</label>
+                        <input type="text" class="w-full dyn-input rounded p-2 outline-none transition-colors border">
+                    </div>
+                    <div>
+                        <label class="block dyn-muted text-sm mb-1 transition-colors">Medical Email</label>
+                        <input type="email" class="w-full dyn-input rounded p-2 outline-none transition-colors border">
+                    </div>
+                    <div>
+                        <label class="block dyn-muted text-sm mb-1 transition-colors">Create Password</label>
+                        <input type="password" class="w-full dyn-input rounded p-2 outline-none transition-colors border">
+                    </div>
+                    <button type="button" class="w-full bg-teal-600 text-white rounded p-3 font-semibold tracking-wider hover:bg-teal-500 mt-6 transition shadow-lg">CREATE ACCOUNT</button>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Modal logic
+        const loginBtn = document.getElementById('loginBtn');
+        const authModal = document.getElementById('authModal');
+        const closeModalBtn = document.getElementById('closeModalBtn');
+        
+        // Tab logic
+        const tabLogin = document.getElementById('tabLogin');
+        const tabRegister = document.getElementById('tabRegister');
+        const loginSection = document.getElementById('loginSection');
+        const registerSection = document.getElementById('registerSection');
+        
+        // Theme logic
+        const themeToggle = document.getElementById('themeToggle');
+        const themeIcon = document.getElementById('themeIcon');
+
+        // Modal Open/Close
+        loginBtn.addEventListener('click', () => {
+            authModal.classList.add('active');
+        });
+
+        closeModalBtn.addEventListener('click', () => {
+            authModal.classList.remove('active');
+        });
+
+        authModal.addEventListener('click', (e) => {
+            if (e.target === authModal) {
+                authModal.classList.remove('active');
+            }
+        });
+
+        // Tab Switching Functionality
+        tabLogin.addEventListener('click', () => {
+            // Show Login
+            loginSection.classList.remove('hidden');
+            registerSection.classList.add('hidden');
+            
+            // Update Tab Styling
+            tabLogin.classList.add('text-purple-400', 'border-purple-400');
+            tabLogin.classList.remove('dyn-muted', 'border-transparent', 'hover:text-teal-400');
+            
+            tabRegister.classList.remove('text-teal-400', 'border-teal-400');
+            tabRegister.classList.add('dyn-muted', 'border-transparent', 'hover:text-teal-400');
+        });
+
+        tabRegister.addEventListener('click', () => {
+            // Show Register
+            registerSection.classList.remove('hidden');
+            loginSection.classList.add('hidden');
+            
+            // Update Tab Styling
+            tabRegister.classList.add('text-teal-400', 'border-teal-400');
+            tabRegister.classList.remove('dyn-muted', 'border-transparent', 'hover:text-teal-400');
+            
+            tabLogin.classList.remove('text-purple-400', 'border-purple-400');
+            tabLogin.classList.add('dyn-muted', 'border-transparent', 'hover:text-teal-400');
+        });
+
+        // Theme Toggle
+        const sunIcon = `<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z" />`;
+        const moonIcon = `<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z" />`;
+
+        if(localStorage.getItem('theme') === 'light') {
+            document.body.classList.add('light-mode');
+            themeIcon.innerHTML = moonIcon;
+        }
+
+        themeToggle.addEventListener('click', () => {
+            document.body.classList.toggle('light-mode');
+            
+            if(document.body.classList.contains('light-mode')) {
+                themeIcon.innerHTML = moonIcon;
+                localStorage.setItem('theme', 'light');
+            } else {
+                themeIcon.innerHTML = sunIcon;
+                localStorage.setItem('theme', 'dark');
+            }
+        });
+    </script>
+</body>
 </html>
