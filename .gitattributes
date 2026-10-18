@@ -1,0 +1,8 @@
+# Author:      Wajid Ali Saleem Chaudhry
+# Description: Store and check out text files with LF line endings on
+#              every OS, so Prettier (endOfLine: lf) and diffs agree.
+
+* text=auto eol=lf
+
+# --- Binary ---
+*.png binary

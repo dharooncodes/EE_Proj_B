@@ -1,0 +1,233 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>About Us - Diagnosis Unknown</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        :root {
+            --bg-main: #0d1522;
+            --text-main: #e2e8f0;
+            --text-muted: #9ca3af;
+            --grid-line: rgba(255,255,255,0.05);
+            --modal-bg: #1a2332;
+            --input-bg: #0d1522;
+            --border-color: #374151;
+            --neon-glow: rgba(79, 209, 197, 0.5);
+            --modal-glow: rgba(168, 85, 247, 0.4);
+        }
+
+        .light-mode {
+            --bg-main: #f0f4f8;
+            --text-main: #1a202c;
+            --text-muted: #4a5568;
+            --grid-line: rgba(0,0,0,0.05);
+            --modal-bg: #ffffff;
+            --input-bg: #e2e8f0;
+            --border-color: #cbd5e0;
+            --neon-glow: rgba(79, 209, 197, 0.2);
+            --modal-glow: rgba(168, 85, 247, 0.2);
+        }
+
+        body {
+            background-color: var(--bg-main);
+            color: var(--text-main);
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            overflow-x: hidden;
+            transition: background-color 0.3s, color 0.3s;
+        }
+
+        .grid-bg {
+            background-image: 
+                linear-gradient(to right, var(--grid-line) 1px, transparent 1px),
+                linear-gradient(to bottom, var(--grid-line) 1px, transparent 1px);
+            background-size: 50px 50px;
+            position: fixed;
+            top: 0; left: 0; right: 0; bottom: 0;
+            z-index: -2;
+            transition: background-image 0.3s;
+        }
+
+        .ecg-line {
+            position: fixed;
+            top: 50%;
+            left: 0;
+            width: 100%;
+            height: 100px;
+            transform: translateY(-50%);
+            z-index: -1;
+            opacity: 0.3;
+            background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='100'%3E%3Cpath d='M 0 50 L 40 50 C 45 50 45 42 50 42 C 55 42 55 50 60 50 L 78 50 L 82 55 L 88 10 L 94 65 L 98 50 L 115 50 C 125 50 130 35 140 35 C 147 35 150 50 155 50 L 300 50' fill='none' stroke='%234fd1c5' stroke-width='2' stroke-linejoin='round' stroke-linecap='round'/%3E%3C/svg%3E");
+            background-repeat: repeat-x;
+            animation: ecg-scroll 1.5s linear infinite;
+        }
+
+        @keyframes ecg-scroll {
+            0% { background-position: 0 0; }
+            100% { background-position: -300px 0; }
+        }
+
+        .modal-content {
+            background-color: var(--modal-bg);
+            border-color: var(--border-color);
+            transition: background-color 0.3s, border-color 0.3s, box-shadow 0.3s, transform 0.3s;
+        }
+        
+        .modal-content:hover {
+            box-shadow: 0 0 15px var(--modal-glow);
+            transform: translateY(-5px);
+        }
+
+        .neon-text {
+            color: #4fd1c5;
+            text-shadow: 0 0 5px var(--neon-glow);
+        }
+
+        /* Dynamic Text Colors */
+        .dyn-text { color: var(--text-main); }
+        .dyn-muted { color: var(--text-muted); }
+        .dyn-border { border-color: var(--border-color); }
+        
+        .img-placeholder {
+            background-color: rgba(0, 0, 0, 0.2);
+            background-size: cover;
+            background-position: center;
+        }
+        .light-mode .img-placeholder {
+            background-color: rgba(0, 0, 0, 0.05);
+        }
+    </style>
+</head>
+<body class="min-h-screen w-full relative flex flex-col justify-between">
+    <div class="grid-bg"></div>
+    
+    <!-- Fixed ECG Background for About Us -->
+    <div class="ecg-line"></div>
+
+    <!-- Header -->
+    <header class="flex justify-between items-center p-6 w-full absolute top-0 z-10">
+        <div class="flex space-x-4 items-center">
+            <a href="index.html" class="dyn-muted hover:text-teal-400 uppercase tracking-wider text-sm font-semibold transition flex items-center">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 mr-1" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18" />
+                </svg>
+                Home
+            </a>
+            <button id="themeToggle" class="dyn-muted hover:text-teal-400 ml-4 border dyn-border rounded-full p-2 transition" title="Toggle Light/Dark Mode">
+                <svg id="themeIcon" xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <!-- Default to Sun icon -->
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z" />
+                </svg>
+            </button>
+        </div>
+        <div class="flex items-center space-x-2">
+            <div class="w-8 h-8 rounded-full border-2 border-teal-400 flex items-center justify-center">
+                <span class="text-teal-400 text-lg font-bold">+</span>
+            </div>
+            <span class="font-serif dyn-text tracking-wide uppercase text-sm hidden md:block">Diagnosis <span class="neon-text font-sans font-bold">Unknown</span></span>
+        </div>
+    </header>
+
+    <!-- Main Content -->
+    <main class="flex-grow flex flex-col items-center mt-28 z-10 px-6 pb-24">
+        <div class="text-center mb-12">
+            <h1 class="text-4xl md:text-5xl font-serif dyn-text tracking-wide transition-colors">THE <span class="neon-text font-sans font-bold">TEAM</span></h1>
+            <p class="dyn-muted tracking-[0.3em] uppercase text-sm mt-3 transition-colors">EmberEngine.gg</p>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8 w-full max-w-6xl">
+            
+            <!-- Member 1 -->
+            <div class="modal-content rounded-xl p-8 border flex flex-col items-center text-center">
+                <div class="w-32 h-32 rounded-full border-2 border-teal-500 mb-5 img-placeholder flex items-center justify-center overflow-hidden">
+                    <svg class="w-12 h-12 dyn-muted opacity-50" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M10 9a3 3 0 100-6 3 3 0 000 6zm-7 9a7 7 0 1114 0H3z" clip-rule="evenodd"></path></svg>
+                </div>
+                <h3 class="text-xl font-bold dyn-text mb-1">Abdulmuez Ashraf</h3>
+                <p class="text-teal-500 text-sm font-semibold tracking-wide uppercase">CEO / Primary Founder</p>
+            </div>
+
+            <!-- Member 2 -->
+            <div class="modal-content rounded-xl p-8 border flex flex-col items-center text-center">
+                <div class="w-32 h-32 rounded-full border-2 border-purple-500 mb-5 img-placeholder flex items-center justify-center overflow-hidden">
+                    <svg class="w-12 h-12 dyn-muted opacity-50" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M10 9a3 3 0 100-6 3 3 0 000 6zm-7 9a7 7 0 1114 0H3z" clip-rule="evenodd"></path></svg>
+                </div>
+                <h3 class="text-xl font-bold dyn-text mb-1">Daniyaal Haroon</h3>
+                <p class="text-purple-500 text-sm font-semibold tracking-wide uppercase">Co-Founder / Lead Front-End Engineer</p>
+            </div>
+
+            <!-- Member 3 -->
+            <div class="modal-content rounded-xl p-8 border flex flex-col items-center text-center">
+                <div class="w-32 h-32 rounded-full border-2 border-purple-500 mb-5 img-placeholder flex items-center justify-center overflow-hidden">
+                    <svg class="w-12 h-12 dyn-muted opacity-50" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M10 9a3 3 0 100-6 3 3 0 000 6zm-7 9a7 7 0 1114 0H3z" clip-rule="evenodd"></path></svg>
+                </div>
+                <h3 class="text-xl font-bold dyn-text mb-1">Azaan Azam</h3>
+                <p class="text-purple-500 text-sm font-semibold tracking-wide uppercase">Co-Founder / Lead Dev</p>
+            </div>
+
+            <!-- Member 4 -->
+            <div class="modal-content rounded-xl p-8 border flex flex-col items-center text-center">
+                <div class="w-32 h-32 rounded-full border-2 border-teal-500 mb-5 img-placeholder flex items-center justify-center overflow-hidden">
+                    <svg class="w-12 h-12 dyn-muted opacity-50" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M10 9a3 3 0 100-6 3 3 0 000 6zm-7 9a7 7 0 1114 0H3z" clip-rule="evenodd"></path></svg>
+                </div>
+                <h3 class="text-xl font-bold dyn-text mb-1">Ali Chaudhry</h3>
+                <p class="text-teal-500 text-sm font-semibold tracking-wide uppercase">Co-Founder / Lead Back-End Engineer</p>
+            </div>
+
+            <!-- Member 5 -->
+            <div class="modal-content rounded-xl p-8 border flex flex-col items-center text-center">
+                <div class="w-32 h-32 rounded-full border-2 border-purple-500 mb-5 img-placeholder flex items-center justify-center overflow-hidden">
+                    <svg class="w-12 h-12 dyn-muted opacity-50" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M10 9a3 3 0 100-6 3 3 0 000 6zm-7 9a7 7 0 1114 0H3z" clip-rule="evenodd"></path></svg>
+                </div>
+                <h3 class="text-xl font-bold dyn-text mb-1">Ethan Ffyfe</h3>
+                <p class="text-purple-500 text-sm font-semibold tracking-wide uppercase">Co-Founder / Games-Tech Head</p>
+            </div>
+
+            <!-- Member 6 -->
+            <div class="modal-content rounded-xl p-8 border flex flex-col items-center text-center">
+                <div class="w-32 h-32 rounded-full border-2 border-teal-500 mb-5 img-placeholder flex items-center justify-center overflow-hidden">
+                    <svg class="w-12 h-12 dyn-muted opacity-50" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M10 9a3 3 0 100-6 3 3 0 000 6zm-7 9a7 7 0 1114 0H3z" clip-rule="evenodd"></path></svg>
+                </div>
+                <h3 class="text-xl font-bold dyn-text mb-1">Robin Callie Pounder</h3>
+                <p class="text-teal-500 text-sm font-semibold tracking-wide uppercase">Co-Founder / Graphic Designer</p>
+            </div>
+
+        </div>
+    </main>
+
+    <!-- Footer -->
+    <footer class="p-6 w-full flex justify-end items-center absolute bottom-0 z-10">
+        <div class="dyn-muted text-xs tracking-wider flex items-center transition-colors">
+            &copy; 2026 EmberEngine.gg
+        </div>
+    </footer>
+
+    <script>
+        const themeToggle = document.getElementById('themeToggle');
+        const themeIcon = document.getElementById('themeIcon');
+
+        // Theme Toggle Logic
+        const sunIcon = `<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z" />`;
+        const moonIcon = `<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z" />`;
+
+        // Check local storage for theme preference
+        if(localStorage.getItem('theme') === 'light') {
+            document.body.classList.add('light-mode');
+            themeIcon.innerHTML = moonIcon;
+        }
+
+        themeToggle.addEventListener('click', () => {
+            document.body.classList.toggle('light-mode');
+            
+            if(document.body.classList.contains('light-mode')) {
+                themeIcon.innerHTML = moonIcon;
+                localStorage.setItem('theme', 'light');
+            } else {
+                themeIcon.innerHTML = sunIcon;
+                localStorage.setItem('theme', 'dark');
+            }
+        });
+    </script>
+</body>
+</html>
