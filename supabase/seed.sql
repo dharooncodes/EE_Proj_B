@@ -194,7 +194,7 @@ insert into investigation_actions (
      || 'function check prior to ACE inhibitor initiation.', 5),
   ('33333333-3333-4333-8333-000000000006',
    '22222222-2222-4222-8222-000000000001', 'consult',
-   'Consult Dr. Nadia Chen', 2, 'Senior consultant''s view',
+   'Consult Dr. Nadia Chen', 0, 'Senior consultant''s view',
    '"His wife noticed the cough started exactly when the new tablets '
      || 'did. That''s not a coincidence — that''s a timeline. And a '
      || 'bradycardia of 48 with two new cardiac medications? I''d be '
