@@ -90,7 +90,7 @@ on `main`.
 | Command | Does |
 |---|---|
 | `npm run dev` | Client and server together, with live reload |
-| `npm test` | Unit tests (Vitest) — no database needed |
+| `npm test` | Unit tests (Vitest) — no database needed; fails below 100% coverage of `server/src/domain` |
 | `npm run test:db -w server` | Database tests — needs `npx supabase start` |
 | `npm run lint` | ESLint on client and server |
 | `npm run format` | Format everything with Prettier |
