@@ -1,0 +1,692 @@
+# Author:      Wajid Ali Saleem Chaudhry
+# Description: Player API integration tests against the local Supabase
+#              stack — profiles, case visibility (S7), own-sessions-
+#              only (S6), no answer leaks (S8), server-side scoring and
+#              row locking under concurrent requests (S10, S11).
+
+import json
+import os
+import re
+import subprocess
+from concurrent.futures import ThreadPoolExecutor
+
+import httpx2
+import psycopg
+import pytest
+from fastapi.testclient import TestClient
+from psycopg.rows import dict_row
+
+from app.auth.tokens import TokenVerifier
+from app.config import load_settings
+from app.db.pool import create_pool
+from app.main import create_app
+from app.services.play import ARIA_STUB_ANSWER
+from tests.helpers import TestIssuer
+from tests_db.helpers import ADMIN_URL, API_URL
+
+SUPABASE_URL = os.environ.get("SUPABASE_URL", "http://127.0.0.1:54321")
+
+# --- Fixtures data ---
+
+# Seed content (supabase/seed.sql)
+NORTHFIELD_ORG_ID = "00000000-0000-4000-8000-000000000002"
+SEED_PLAYER_ID = "11111111-1111-4111-8111-000000000003"
+PUBLIC_CASE_ID = "22222222-2222-4222-8222-000000000001"  # medium
+ORG_CASE_ID = "22222222-2222-4222-8222-000000000002"  # Northfield, easy
+BLOODS_ID = "33333333-3333-4333-8333-000000000001"
+ECG_ID = "33333333-3333-4333-8333-000000000003"
+HINT_ID = "33333333-3333-4333-8333-000000000006"
+ORG_CASE_ACTION_ID = "33333333-3333-4333-8333-000000000011"
+
+# Accounts created for this file only, so it never touches seed rows
+ALICE = "aaaaaaaa-aaaa-4aaa-8aaa-000000000001"  # player, no org
+BOB = "aaaaaaaa-aaaa-4aaa-8aaa-000000000002"  # player, no org
+STUDENT = "aaaaaaaa-aaaa-4aaa-8aaa-000000000003"  # Northfield
+NEWCOMER = "aaaaaaaa-aaaa-4aaa-8aaa-000000000004"  # no profile yet
+TEST_USERS = [ALICE, BOB, STUDENT, NEWCOMER]
+
+# --- Setup ---
+
+
+# Superuser connection that commits each statement (for setup)
+@pytest.fixture(scope="module")
+def admin():
+    with psycopg.connect(
+        ADMIN_URL, autocommit=True, row_factory=dict_row
+    ) as conn:
+        yield conn
+
+
+# Remove this file's accounts; cascades to profiles and sessions
+def remove_test_users(admin):
+    admin.execute("delete from auth.users where id = any(%s)", [TEST_USERS])
+
+
+# This file's four accounts, created once and removed at the end
+@pytest.fixture(scope="module", autouse=True)
+def test_accounts(admin):
+    remove_test_users(admin)
+    admin.execute(
+        """
+        insert into auth.users (id, aud, role, email)
+        select id, 'authenticated', 'authenticated',
+               'api-test-' || ord || '@example.com'
+          from unnest(%s::uuid[]) with ordinality as u (id, ord)
+        """,
+        [TEST_USERS],
+    )
+    admin.execute(
+        """
+        insert into users (id, organization_id, role, accepted_terms_at)
+        values (%s, null, 'player', now()), (%s, null, 'player', now()),
+               (%s, %s, 'player', now())
+        """,
+        [ALICE, BOB, STUDENT, NORTHFIELD_ORG_ID],
+    )
+    yield
+    remove_test_users(admin)
+
+
+# Every test starts with no attempts on record
+@pytest.fixture(autouse=True)
+def no_sessions(admin):
+    admin.execute(
+        "delete from player_sessions where user_id = any(%s)", [TEST_USERS]
+    )
+
+
+# The API's real pool, as the least-privilege role
+@pytest.fixture(scope="module")
+def pool():
+    pool = create_pool(API_URL)
+    yield pool
+    pool.close()
+
+
+# One throwaway signing key for this file
+@pytest.fixture(scope="module")
+def issuer():
+    return TestIssuer()
+
+
+# The app under test, verifying tokens with the test key
+@pytest.fixture(scope="module")
+def client(pool, issuer):
+    with TestClient(create_app(pool, issuer.verifier)) as client:
+        yield client
+
+
+# Category slug -> id
+@pytest.fixture(scope="module")
+def categories(admin):
+    rows = admin.execute("select slug, id::text from hypothesis_categories")
+    return {row["slug"]: row["id"] for row in rows}
+
+
+# --- Helpers ---
+
+
+# Calls the API as one user, each request with a fresh token
+class As:
+    # Remember who is calling
+    def __init__(self, client, issuer, user_id):
+        self.client = client
+        self.issuer = issuer
+        self.user_id = user_id
+
+    # GET path as this user
+    def get(self, path):
+        return self.client.get(path, headers=self.issuer.auth(self.user_id))
+
+    # POST body to path as this user
+    def post(self, path, body=None):
+        return self.client.post(
+            path, json=body, headers=self.issuer.auth(self.user_id)
+        )
+
+
+# as_(ALICE).get("/cases")
+@pytest.fixture
+def as_(client, issuer):
+    return lambda user_id: As(client, issuer, user_id)
+
+
+# Start (or resume) user_id's attempt at a case; returns the session
+@pytest.fixture
+def start(as_):
+    # Start the attempt and check it worked
+    def start(user_id, case_id=PUBLIC_CASE_ID):
+        res = as_(user_id).post("/sessions", {"caseId": case_id})
+        assert res.status_code in (200, 201), res.text
+        return res.json()
+
+    return start
+
+
+# Submit a diagnosis by category slug
+@pytest.fixture
+def submit(as_, categories):
+    # POST the submission for this session
+    def submit(user_id, session_id, slug, confidence):
+        return as_(user_id).post(
+            f"/sessions/{session_id}/submission",
+            {
+                "hypothesisCategoryId": categories[slug],
+                "confidence": confidence,
+            },
+        )
+
+    return submit
+
+
+# (status, error code) of a response
+def error_of(res):
+    return res.status_code, res.json()["error"]["code"]
+
+
+# --- Profiles (S3, S4) ---
+
+
+# Nothing works before the profile exists
+def test_needs_profile(as_):
+    assert error_of(as_(NEWCOMER).get("/cases")) == (403, "PROFILE_REQUIRED")
+
+
+# Sign-up creates a player with no org, whatever the body asks for
+def test_create_profile_is_always_player(as_, admin):
+    res = as_(NEWCOMER).post(
+        "/me",
+        {
+            "acceptedTerms": True,
+            "role": "admin",
+            "organizationId": NORTHFIELD_ORG_ID,
+        },
+    )
+    assert res.status_code == 201
+    body = res.json()
+    assert (body["id"], body["role"], body["organizationId"]) == (
+        NEWCOMER,
+        "player",
+        None,
+    )
+    assert body["acceptedTermsAt"]
+
+    again = as_(NEWCOMER).post("/me", {"acceptedTerms": True})
+    assert again.status_code == 200
+    assert as_(NEWCOMER).get("/me").json()["role"] == "player"
+
+    admin.execute("delete from users where id = %s", [NEWCOMER])
+
+
+# The terms must be accepted
+def test_profile_needs_terms(as_):
+    res = as_(NEWCOMER).post("/me", {"acceptedTerms": False})
+    assert error_of(res) == (400, "INVALID_INPUT")
+
+
+# A token for a deleted account cannot create a profile
+def test_profile_for_missing_account(as_):
+    ghost = "aaaaaaaa-aaaa-4aaa-8aaa-0000000000ff"
+    res = as_(ghost).post("/me", {"acceptedTerms": True})
+    assert res.status_code == 401
+
+
+# The role comes from our table, not the token
+def test_role_from_table_not_token(client, issuer):
+    headers = issuer.auth(ALICE, claims={"user_metadata": {"role": "admin"}})
+    assert client.get("/me", headers=headers).json()["role"] == "player"
+
+
+# --- Case visibility (S7) and answer secrecy (S8) ---
+
+
+# Outsiders see only the public library
+def test_outsider_sees_public_only(as_):
+    ids = [c["id"] for c in as_(ALICE).get("/cases").json()]
+    assert ids == [PUBLIC_CASE_ID]
+
+
+# Org members also see their org's cases
+def test_member_sees_org_cases(as_):
+    ids = {c["id"] for c in as_(STUDENT).get("/cases").json()}
+    assert ids == {PUBLIC_CASE_ID, ORG_CASE_ID}
+
+
+# Another org's case is a 404, identical to a missing one
+def test_hidden_case_is_404(as_):
+    missing = "22222222-2222-4222-8222-0000000000ff"
+    hidden = as_(ALICE).get(f"/cases/{ORG_CASE_ID}")
+    absent = as_(ALICE).get(f"/cases/{missing}")
+    assert hidden.status_code == 404
+    assert hidden.json() == absent.json()
+
+    play = as_(ALICE).post("/sessions", {"caseId": ORG_CASE_ID})
+    assert play.status_code == 404
+
+
+# Org members can open and play their org's case
+def test_member_plays_org_case(as_, start):
+    assert as_(STUDENT).get(f"/cases/{ORG_CASE_ID}").status_code == 200
+    assert start(STUDENT, ORG_CASE_ID)["startingPoints"] == 500  # easy
+
+
+# The briefing has no answer and no locked results
+def test_briefing_has_no_answer(as_, categories):
+    res = as_(ALICE).get(f"/cases/{PUBLIC_CASE_ID}")
+    body = res.json()
+    assert res.status_code == 200
+    assert len(body["actions"]) == 6
+    assert body["actions"][0] == {
+        "id": BLOODS_ID,
+        "kind": "investigation",
+        "label": "Review blood results",
+        "cost": 1,
+    }
+    assert categories["adverse-drug-reaction"] not in res.text
+    assert "correctCategory" not in res.text
+    assert "Potassium 5.9" not in res.text
+    names = [s["name"] for s in body["symptoms"]]
+    assert "Bradycardia (HR 48)" not in names
+
+
+# The answer options are listed
+def test_lists_categories(as_):
+    assert len(as_(ALICE).get("/hypothesis-categories").json()) == 8
+
+
+# --- Own sessions only (S6) ---
+
+
+# One player cannot read or change another's session
+def test_sessions_are_private(as_, start, submit):
+    session = start(ALICE)
+    path = f"/sessions/{session['id']}"
+    missing = as_(BOB).get("/sessions/aaaaaaaa-aaaa-4aaa-8aaa-0000000000ee")
+
+    read = as_(BOB).get(path)
+    assert read.status_code == 404
+    assert read.json() == missing.json()
+
+    bob = as_(BOB)
+    writes = [
+        bob.post(f"{path}/actions", {"actionId": ECG_ID}),
+        bob.post(f"{path}/questions", {"body": "Fever?"}),
+        bob.post(f"{path}/notes", {"body": "mine now"}),
+        submit(BOB, session["id"], "adverse-drug-reaction", "certain"),
+        bob.post(f"{path}/reveal"),
+    ]
+    assert [res.status_code for res in writes] == [404] * 5
+
+    # Nothing Bob tried changed Alice's attempt
+    after = as_(ALICE).get(path).json()
+    assert after["movesRemaining"] == 10
+    assert after["pointsRemaining"] == 1000
+    assert after["status"] == "in_progress"
+    assert after["actions"] == after["questions"] == after["notes"] == []
+    assert after["submission"] is None
+
+
+# The attempt list holds only the caller's own sessions, newest first
+def test_lists_own_sessions(as_, start):
+    assert as_(ALICE).get("/sessions").json() == []
+    session = start(ALICE)
+
+    listed = as_(ALICE).get("/sessions")
+    assert listed.status_code == 200
+    [row] = listed.json()
+    assert row["id"] == session["id"]
+    assert (row["caseId"], row["attempt"]) == (PUBLIC_CASE_ID, 1)
+    assert (row["status"], row["movesRemaining"]) == ("in_progress", 10)
+    assert "actions" not in row  # a summary, not the full view
+    assert as_(BOB).get("/sessions").json() == []
+
+
+# Leaving the org stops play on its case; history stays readable
+def test_play_stops_when_case_hidden(as_, start, submit, admin):
+    session = start(STUDENT, ORG_CASE_ID)
+    path = f"/sessions/{session['id']}"
+    admin.execute(
+        "update users set organization_id = null where id = %s", [STUDENT]
+    )
+    try:
+        student = as_(STUDENT)
+        writes = [
+            student.post(f"{path}/actions", {"actionId": ORG_CASE_ACTION_ID}),
+            student.post(f"{path}/questions", {"body": "Still here?"}),
+            student.post(f"{path}/notes", {"body": "Still here?"}),
+            submit(STUDENT, session["id"], "infection", "certain"),
+        ]
+        assert [res.status_code for res in writes] == [404] * 4
+        assert student.get(path).status_code == 200
+    finally:
+        admin.execute(
+            "update users set organization_id = %s where id = %s",
+            [NORTHFIELD_ORG_ID, STUDENT],
+        )
+
+
+# A malformed session id is simply not found
+def test_malformed_session_id(as_):
+    assert as_(ALICE).get("/sessions/not-a-uuid").status_code == 404
+
+
+# --- Playing a case (S8, S10, S11) ---
+
+
+# Starting twice resumes the same attempt
+def test_resume_instead_of_restart(as_):
+    first = as_(ALICE).post("/sessions", {"caseId": PUBLIC_CASE_ID})
+    second = as_(ALICE).post("/sessions", {"caseId": PUBLIC_CASE_ID})
+    assert (first.status_code, second.status_code) == (201, 200)
+    assert second.json()["id"] == first.json()["id"]
+    body = first.json()
+    expected = {
+        "attempt": 1,
+        "movesRemaining": 10,
+        "startingPoints": 1000,
+        "pointsRemaining": 1000,
+        "hintLimit": 1,
+        "hintsUsed": 0,
+        "canRetry": False,
+        "canReveal": False,
+        "correctCategory": None,
+    }
+    assert {key: body[key] for key in expected} == expected
+
+
+# Moves are spent on the server; numbers sent by the client are ignored
+def test_spend_move(as_, start):
+    session = start(ALICE)
+    res = as_(ALICE).post(
+        f"/sessions/{session['id']}/actions",
+        {"actionId": ECG_ID, "movesRemaining": 99, "pointsRemaining": 1},
+    )
+    body = res.json()
+    assert res.status_code == 201
+    assert (body["movesRemaining"], body["pointsRemaining"]) == (9, 950)
+    assert "Bradycardia" in body["actions"][0]["resultBody"]
+    assert "Bradycardia (HR 48)" in [s["name"] for s in body["symptoms"]]
+    assert "Potassium 5.9" not in res.text
+
+    again = as_(ALICE).post(
+        f"/sessions/{session['id']}/actions", {"actionId": ECG_ID}
+    )
+    assert error_of(again) == (409, "ALREADY_TAKEN")
+
+
+# A hint is free
+def test_free_hint(as_, start):
+    session = start(ALICE)
+    body = (
+        as_(ALICE)
+        .post(f"/sessions/{session['id']}/actions", {"actionId": HINT_ID})
+        .json()
+    )
+    assert (body["movesRemaining"], body["pointsRemaining"]) == (10, 1000)
+    assert body["hintsUsed"] == 1
+
+
+# Another case's action is not found in this session's case
+def test_other_cases_action(as_, start):
+    session = start(STUDENT)
+    res = as_(STUDENT).post(
+        f"/sessions/{session['id']}/actions",
+        {"actionId": ORG_CASE_ACTION_ID},
+    )
+    assert res.status_code == 404
+
+
+# ARIA questions are charged and answered by the stub
+def test_aria_question(as_, start):
+    session = start(ALICE)
+    res = as_(ALICE).post(
+        f"/sessions/{session['id']}/questions",
+        {"body": "  Is he on an ACE inhibitor?  "},
+    )
+    body = res.json()
+    assert res.status_code == 201
+    assert body["question"]["body"] == "Is he on an ACE inhibitor?"
+    assert body["question"]["answer"] == ARIA_STUB_ANSWER
+    assert body["session"]["movesRemaining"] == 8
+    assert body["session"]["pointsRemaining"] == 850
+
+
+# Notes are kept; empty ones are refused
+def test_notes(as_, start):
+    session = start(ALICE)
+    path = f"/sessions/{session['id']}"
+    note = "Timeline: cough began with new tablets"
+    assert as_(ALICE).post(f"{path}/notes", {"body": note}).status_code == 201
+    notes = as_(ALICE).get(path).json()["notes"]
+    assert [n["body"] for n in notes] == [note]
+    blank = as_(ALICE).post(f"{path}/notes", {"body": "   "})
+    assert blank.status_code == 400
+
+
+# A correct diagnosis is scored on the server
+def test_correct_diagnosis(as_, start, categories):
+    session = start(ALICE)
+    path = f"/sessions/{session['id']}"
+    as_(ALICE).post(f"{path}/actions", {"actionId": ECG_ID})
+    res = as_(ALICE).post(
+        f"{path}/submission",
+        {
+            "hypothesisCategoryId": categories["adverse-drug-reaction"],
+            "confidence": "reasonably_confident",
+            "score": 999999,
+            "isCorrect": True,
+        },
+    )
+    body = res.json()
+    # 950 left + 9 moves x 20 (2% of 1000), x1 confidence
+    assert res.status_code == 201
+    assert (body["isCorrect"], body["score"]) == (True, 1130)
+    after = body["session"]
+    assert after["status"] == "submitted"
+    assert (after["canRetry"], after["canReveal"]) == (False, False)
+    assert after["correctCategory"]["slug"] == "adverse-drug-reaction"
+    assert after["completedAt"]
+
+    assert as_(ALICE).get("/me/stats").json() == {
+        "totalScore": 1130,
+        "currentStreak": 1,
+        "casesCompleted": 1,
+    }
+    replay = as_(ALICE).post("/sessions", {"caseId": PUBLIC_CASE_ID})
+    assert error_of(replay) == (409, "CASE_SOLVED")
+
+
+# A submitted attempt is locked
+def test_locked_after_submission(as_, start, submit):
+    session = start(ALICE)
+    path = f"/sessions/{session['id']}"
+    submit(ALICE, session["id"], "infection", "unsure")
+    after = [
+        submit(ALICE, session["id"], "adverse-drug-reaction", "certain"),
+        as_(ALICE).post(f"{path}/actions", {"actionId": ECG_ID}),
+        as_(ALICE).post(f"{path}/questions", {"body": "Too late?"}),
+    ]
+    assert [error_of(res)[1] for res in after] == ["SESSION_LOCKED"] * 3
+
+
+# After a miss the answer stays secret; the retry starts at 75%
+def test_miss_then_retry(as_, start, submit, categories):
+    first = start(ALICE)
+    miss = submit(ALICE, first["id"], "infection", "unsure").json()
+    assert (miss["isCorrect"], miss["score"]) == (False, 0)
+    assert miss["session"]["canRetry"] is True
+    assert miss["session"]["canReveal"] is True
+    assert miss["session"]["correctCategory"] is None
+    assert categories["adverse-drug-reaction"] not in json.dumps(miss)
+
+    retry = start(ALICE)
+    assert retry["attempt"] == 2
+    assert retry["movesRemaining"] == 10
+    assert retry["startingPoints"] == 750
+    assert retry["actions"] == []
+
+    # The old attempt is no longer the one to retry or reveal from
+    old = as_(ALICE).get(f"/sessions/{first['id']}").json()
+    assert (old["canRetry"], old["canReveal"]) == (False, False)
+
+    # (750 + 10 moves x 15) x 1.2 for "certain"
+    hit = submit(ALICE, retry["id"], "adverse-drug-reaction", "certain")
+    assert hit.json()["score"] == 1080
+
+
+# A confident miss burns a retry
+def test_certain_miss_burns_retry(as_, start, submit):
+    first = start(ALICE)
+    submit(ALICE, first["id"], "infection", "certain")
+    third = start(ALICE)
+    assert (third["attempt"], third["startingPoints"]) == (3, 500)
+    submit(ALICE, third["id"], "infection", "unsure")
+
+    none_left = as_(ALICE).post("/sessions", {"caseId": PUBLIC_CASE_ID})
+    assert error_of(none_left) == (409, "NO_ATTEMPTS_LEFT")
+
+
+# The answer can be revealed only after an attempt ends
+def test_reveal(as_, start, submit):
+    session = start(ALICE)
+    path = f"/sessions/{session['id']}"
+    early = as_(ALICE).post(f"{path}/reveal")
+    assert error_of(early) == (409, "ATTEMPT_IN_PROGRESS")
+
+    submit(ALICE, session["id"], "infection", "unsure")
+    res = as_(ALICE).post(f"{path}/reveal")
+    body = res.json()
+    assert res.status_code == 200
+    assert (body["canRetry"], body["canReveal"]) == (False, False)
+    assert body["correctCategory"]["slug"] == "adverse-drug-reaction"
+    assert body["revealedAt"]
+
+    replay = as_(ALICE).post("/sessions", {"caseId": PUBLIC_CASE_ID})
+    assert error_of(replay)[1] == "SOLUTION_REVEALED"
+
+
+# Only the latest attempt can be revealed
+def test_reveal_only_latest(as_, start, submit):
+    first = start(ALICE)
+    submit(ALICE, first["id"], "infection", "unsure")
+    second = start(ALICE)
+    submit(ALICE, second["id"], "infection", "unsure")
+    res = as_(ALICE).post(f"/sessions/{first['id']}/reveal")
+    assert error_of(res) == (409, "NOT_LATEST_ATTEMPT")
+
+
+# An unknown category id is refused
+def test_unknown_category(as_, start):
+    session = start(ALICE)
+    res = as_(ALICE).post(
+        f"/sessions/{session['id']}/submission",
+        {
+            "hypothesisCategoryId": "aaaaaaaa-aaaa-4aaa-8aaa-0000000000cc",
+            "confidence": "unsure",
+        },
+    )
+    assert error_of(res) == (400, "INVALID_INPUT")
+
+
+# --- Concurrency: the row lock is what keeps these honest ---
+
+
+# Run calls at the same time on separate threads; returns results
+def at_once(*calls):
+    with ThreadPoolExecutor(max_workers=len(calls)) as pool:
+        return list(pool.map(lambda call: call(), calls))
+
+
+# Eight questions at once can never spend more than 10 moves
+def test_never_overspends(as_, start):
+    session = start(ALICE)
+    path = f"/sessions/{session['id']}/questions"
+    alice = as_(ALICE)
+    # 10 moves buy five 2-move questions; eight arrive together
+    replies = at_once(
+        *[
+            lambda i=i: alice.post(path, {"body": f"Question {i}"})
+            for i in range(8)
+        ]
+    )
+    statuses = sorted(res.status_code for res in replies)
+    assert statuses == [201] * 5 + [409] * 3
+
+    view = alice.get(f"/sessions/{session['id']}").json()
+    assert (view["movesRemaining"], view["pointsRemaining"]) == (0, 250)
+    assert len(view["questions"]) == 5
+
+
+# Three submissions at once: exactly one is accepted
+def test_one_of_simultaneous_submissions(start, submit):
+    session = start(ALICE)
+    sid = session["id"]
+    replies = at_once(
+        lambda: submit(ALICE, sid, "adverse-drug-reaction", "certain"),
+        lambda: submit(ALICE, sid, "adverse-drug-reaction", "unsure"),
+        lambda: submit(ALICE, sid, "infection", "certain"),
+    )
+    assert sorted(res.status_code for res in replies) == [201, 409, 409]
+
+
+# Five starts at once open exactly one attempt
+def test_one_of_simultaneous_starts(as_):
+    alice = as_(ALICE)
+    replies = at_once(
+        *[
+            lambda: alice.post("/sessions", {"caseId": PUBLIC_CASE_ID})
+            for _ in range(5)
+        ]
+    )
+    assert [res.status_code for res in replies].count(201) == 1
+    assert len({res.json()["id"] for res in replies}) == 1
+
+
+# --- A real Supabase token, checked against the live key set (S2) ---
+
+
+# Public anon key of the local stack (needed to call Supabase Auth)
+def local_anon_key():
+    if key := os.environ.get("SUPABASE_ANON_KEY"):
+        return key
+    status = subprocess.run(
+        "npx supabase status -o env",
+        shell=True,
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout
+    return re.search(r'^ANON_KEY="?([^"\n]+)"?$', status, re.M).group(1)
+
+
+# Log in to the local Supabase as the seed player; returns the token
+def real_login_token():
+    res = httpx2.post(
+        f"{SUPABASE_URL}/auth/v1/token?grant_type=password",
+        headers={"apikey": local_anon_key()},
+        json={
+            "email": "player@example.com",
+            "password": "diagnosis-local",  # gitleaks:allow
+        },
+        timeout=30,
+    )
+    res.raise_for_status()
+    return res.json()["access_token"]
+
+
+# A token Supabase itself issued passes; one changed character fails
+def test_real_supabase_token(pool):
+    settings = load_settings(
+        {"SUPABASE_URL": SUPABASE_URL, "DATABASE_URL": API_URL}
+    )
+    live = TestClient(create_app(pool, TokenVerifier(settings.auth)))
+    token = real_login_token()
+    me = live.get("/me", headers={"Authorization": f"Bearer {token}"})
+    assert me.status_code == 200
+    assert me.json()["id"] == SEED_PLAYER_ID
+    assert me.json()["role"] == "player"
+
+    flipped = "B" if token[-2] == "A" else "A"
+    tampered = token[:-2] + flipped + token[-1]
+    bad = live.get("/me", headers={"Authorization": f"Bearer {tampered}"})
+    assert bad.status_code == 401

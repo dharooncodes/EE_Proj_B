@@ -3,18 +3,20 @@
   "private": true,
   "description": "Clinical reasoning game for medical trainees",
   "workspaces": [
-    "client",
-    "server"
+    "client"
   ],
   "scripts": {
     "dev": "concurrently -n client,server -c cyan,magenta \"npm:dev:*\"",
     "dev:client": "npm run dev -w client",
-    "dev:server": "npm run dev -w server",
+    "dev:server": "uv run --directory server python -m app",
     "build": "npm run build -w client",
-    "lint": "npm run lint --workspaces --if-present",
-    "format": "prettier --write .",
+    "ruff": "uv run --directory server ruff",
+    "lint": "npm run lint -w client && npm run lint:server",
+    "lint:server": "npm run ruff -- check . && npm run ruff -- format --diff .",
+    "format": "prettier --write . && npm run ruff -- format .",
     "format:check": "prettier --check .",
-    "test": "npm test --workspaces --if-present"
+    "test": "uv run --directory server pytest --cov",
+    "test:db": "uv run --directory server pytest tests_db"
   },
   "engines": {
     "node": ">=20"

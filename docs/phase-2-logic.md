@@ -4,6 +4,10 @@
 **Plan reference:** [BUILD_PLAN.md](../BUILD_PLAN.md) §5, §6, §8 Phase 2,
 §9 (scoring values)
 
+> **2026-10-20:** the server was rebuilt in Python (BUILD_PLAN §9).
+> The rules below are unchanged; this note now uses the Python file
+> and function names. The JavaScript originals are in git history.
+
 This note explains the game rules Phase 2 wrote down in code: how a
 case is scored, what a move costs, when a player can retry, and who can
 move a case through review. Nothing calls these rules yet — the Player
@@ -13,16 +17,16 @@ API (Phase 3) and the authoring tools (Phase 5) will.
 
 ## TL;DR
 
-- All the rules live in **`server/src/domain/`** as plain functions:
+- All the rules live in **`server/app/domain/`** as plain functions:
   no database, no network, same answer every time. That makes them
   easy to test completely.
 - Every number (points, costs, percentages) is in **one file**,
-  `rules.js`, so rebalancing the game is a one-line change.
-- **87 unit tests** cover every branch; `npm test` now **fails** if
-  coverage of `src/domain` drops below 100%.
+  `rules.py`, so rebalancing the game is a one-line change.
+- **86 unit tests** cover every branch; `npm test` now **fails** if
+  branch coverage of `app/domain` drops below 100%.
 - One migration adds what the rules need to store: retries, the
   points pool, free hints, ARIA questions, university admins and a
-  log of every case status change. **27 database tests** check it.
+  log of every case status change. Database tests check it.
 
 ---
 
@@ -31,7 +35,7 @@ API (Phase 3) and the authoring tools (Phase 5) will.
 ```bash
 npm test                    # unit tests + coverage report
 npx supabase db reset       # apply the new migration (Docker running)
-npm run test:db -w server   # the 27 database tests
+npm run test:db             # the database (and, since Phase 3, API) tests
 ```
 
 ---
@@ -101,15 +105,21 @@ answer. Each allowed change returns the row to save in
 
 | File | What it decides |
 |---|---|
-| `rules.js` | Every game-balance number |
-| `errors.js` | `DomainError` with a stable `code` (e.g. `NOT_ENOUGH_MOVES`) for Phase 3 to turn into HTTP responses |
-| `scoring.js` | `startingPoints`, `scoreSubmission` |
-| `moves.js` | `spendMove`, `askQuestion`, `revealedSymptoms` |
-| `attempts.js` | `nextAttempt`, `revealSolution` |
-| `caseStatus.js` | `transitionCaseStatus` |
+| `rules.py` | Every game-balance number |
+| `errors.py` | `DomainError` with a stable `code` (e.g. `NOT_ENOUGH_MOVES`) for Phase 3 to turn into HTTP responses |
+| `models.py` | Frozen dataclasses the rules work on: `Session`, `Action`, `AttemptRecord`, … |
+| `scoring.py` | `starting_points`, `score_submission` |
+| `moves.py` | `spend_move`, `ask_question`, `revealed_symptoms` |
+| `attempts.py` | `next_attempt`, `reveal_solution` |
+| `case_status.py` | `transition_case_status` |
 
-Functions never change what they're given; they return a new session
-object, and the API saves it.
+Functions never change what they're given; the dataclasses are frozen,
+so a rule returns a new `Session` and the API saves it.
+
+**Rounding:** a deduction is rounded half **up** (18.75 → 19, 12.5 →
+13). Python's built-in `round()` sends halves to the nearest *even*
+number (12.5 → 12), so `percent_of` uses integer maths instead:
+`(points * percent + 50) // 100`.
 
 ## 6. Database changes
 

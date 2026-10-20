@@ -1,0 +1,227 @@
+# Author:      Wajid Ali Saleem Chaudhry
+# Description: Request and response shapes. Requests are validated
+#              here (S13); responses list every field that may leave
+#              the server, so nothing else can leak (S8). JSON uses
+#              camelCase to match the React client.
+
+from datetime import datetime
+from typing import Annotated, Literal
+from uuid import UUID
+
+from pydantic import BaseModel, ConfigDict, StringConstraints
+from pydantic.alias_generators import to_camel
+
+
+# snake_case in Python, camelCase on the wire; unknown request keys
+# (a "role", a "score") are ignored
+class ApiModel(BaseModel):
+    model_config = ConfigDict(
+        alias_generator=to_camel, populate_by_name=True, extra="ignore"
+    )
+
+
+# Trimmed free text within the database's length limit
+def text(max_length: int):
+    return Annotated[
+        str,
+        StringConstraints(
+            strip_whitespace=True, min_length=1, max_length=max_length
+        ),
+    ]
+
+
+QuestionText = text(500)
+NoteText = text(5000)
+Confidence = Literal["unsure", "reasonably_confident", "certain"]
+
+# --- Requests ---
+
+
+# Terms must be explicitly accepted (S22); role/org cannot be sent (S4)
+class CreateProfile(ApiModel):
+    accepted_terms: Literal[True]
+
+
+class StartSession(ApiModel):
+    case_id: UUID
+
+
+class TakeAction(ApiModel):
+    action_id: UUID
+
+
+class AskQuestion(ApiModel):
+    body: QuestionText
+
+
+class AddNote(ApiModel):
+    body: NoteText
+
+
+# No score or correctness field: the server works those out (S10)
+class SubmitDiagnosis(ApiModel):
+    hypothesis_category_id: UUID
+    confidence: Confidence
+
+
+# --- Responses: profile ---
+
+
+class Profile(ApiModel):
+    id: UUID
+    role: str
+    organization_id: UUID | None
+    accepted_terms_at: datetime
+
+
+class Stats(ApiModel):
+    total_score: int
+    current_streak: int
+    cases_completed: int
+
+
+# --- Responses: cases ---
+
+
+class Category(ApiModel):
+    id: UUID
+    slug: str
+    name: str
+
+
+class CaseSummary(ApiModel):
+    id: UUID
+    title: str
+    summary: str
+    category: str
+    difficulty: str
+    visibility: str
+    starting_moves: int
+    hint_limit: int
+
+
+class HistoryItem(ApiModel):
+    section: str
+    body: str
+
+
+class VitalSign(ApiModel):
+    label: str
+    value: str
+    unit: str | None
+
+
+class TimelineEvent(ApiModel):
+    source: str
+    story_day: int
+    story_time: str | None
+    body: str
+
+
+# What an action costs — never its result (S8)
+class ActionMenuItem(ApiModel):
+    id: UUID
+    kind: str
+    label: str
+    cost: int
+
+
+class SymptomOut(ApiModel):
+    name: str
+    is_key_symptom: bool
+
+
+class CaseDetail(CaseSummary):
+    patient_name: str
+    patient_age: int
+    patient_sex: str
+    patient_occupation: str | None
+    history: list[HistoryItem]
+    vitals: list[VitalSign]
+    timeline: list[TimelineEvent]
+    actions: list[ActionMenuItem]
+    symptoms: list[SymptomOut]
+
+
+# --- Responses: sessions ---
+
+
+# An action the player has paid for, with its result
+class TakenAction(ActionMenuItem):
+    result_title: str
+    result_body: str
+    result_medical_detail: str | None
+    spent_at: datetime
+
+
+class Question(ApiModel):
+    id: UUID
+    body: str
+    asked_at: datetime
+
+
+class Note(ApiModel):
+    id: UUID
+    body: str
+    created_at: datetime
+
+
+class SubmissionOut(ApiModel):
+    hypothesis_category_id: UUID
+    confidence: Confidence
+    is_correct: bool
+    score: int
+    submitted_at: datetime
+
+
+# One row of the caller's attempt list
+class SessionSummary(ApiModel):
+    id: UUID
+    case_id: UUID
+    attempt: int
+    status: str
+    moves_remaining: int
+    points_remaining: int
+    started_at: datetime
+    completed_at: datetime | None
+
+
+class SessionView(ApiModel):
+    id: UUID
+    case_id: UUID
+    attempt: int
+    status: str
+    moves_remaining: int
+    starting_points: int
+    points_remaining: int
+    revealed_at: datetime | None
+    started_at: datetime
+    completed_at: datetime | None
+    difficulty: str
+    starting_moves: int
+    hint_limit: int
+    hints_used: int
+    actions: list[TakenAction]
+    symptoms: list[SymptomOut]
+    questions: list[Question]
+    notes: list[Note]
+    submission: SubmissionOut | None
+    can_retry: bool
+    can_reveal: bool
+    # Only once the case is solved or revealed (S8)
+    correct_category: Category | None
+
+
+class AnsweredQuestion(Question):
+    answer: str
+
+
+class QuestionResult(ApiModel):
+    question: AnsweredQuestion
+    session: SessionView
+
+
+class SubmissionResult(ApiModel):
+    is_correct: bool
+    score: int
+    session: SessionView

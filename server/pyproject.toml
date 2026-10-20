@@ -1,0 +1,56 @@
+# Author:      Wajid Ali Saleem Chaudhry
+# Description: Python project for the API server — dependencies, and
+#              settings for pytest, coverage and ruff.
+
+[project]
+name = "diagnosis-unknown-api"
+version = "0.0.0"
+description = "Player API for Diagnosis Unknown"
+requires-python = ">=3.13"
+dependencies = [
+    "fastapi>=0.151,<0.152",
+    "uvicorn[standard]>=0.54,<0.55",
+    "psycopg[binary]>=3.3,<3.4",
+    "psycopg-pool>=3.3,<3.4",
+    "pyjwt[crypto]>=2.15,<3",
+]
+
+[dependency-groups]
+dev = [
+    "httpx2>=2.15,<3",
+    "pip-audit>=2.10,<3",
+    "pytest>=9.1,<10",
+    "pytest-cov>=7.1,<8",
+    "ruff>=0.17,<0.18",
+]
+
+# --- Tests ---
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+# Run from server/ so `import app` and `import tests...` resolve
+pythonpath = ["."]
+addopts = "--strict-markers"
+
+[tool.coverage.run]
+# Only the pure game rules must stay fully covered (Phase 2)
+source = ["app/domain"]
+branch = true
+
+[tool.coverage.report]
+fail_under = 100
+show_missing = true
+
+# --- Lint & format ---
+
+[tool.ruff]
+line-length = 80
+target-version = "py313"
+
+[tool.ruff.lint]
+# Errors, pyflakes, imports, bugbear, naming, pyupgrade, simplify
+select = ["E", "F", "I", "B", "N", "UP", "SIM"]
+
+[tool.ruff.lint.flake8-bugbear]
+# FastAPI's Depends(...) in argument defaults is the intended pattern
+extend-immutable-calls = ["fastapi.Depends", "fastapi.Query"]

@@ -1,0 +1,68 @@
+# Author:      Wajid Ali Saleem Chaudhry
+# Description: Supabase access-token verification (S2) — signature
+#              against Supabase's published keys, plus expiry, issuer,
+#              audience and algorithm.
+
+from collections.abc import Callable
+from typing import Any
+from uuid import UUID
+
+import jwt
+
+from app.config import AuthSettings
+
+# Supabase signs user tokens with an ES256 key; anything else
+# (including "none" or a symmetric HS256 forgery) is refused
+ALGORITHMS = ["ES256"]
+
+# Claims a token must carry to be considered at all
+REQUIRED_CLAIMS = ["exp", "iat", "sub", "iss", "aud"]
+
+# Seconds of clock difference tolerated between us and Supabase, so a
+# token issued "just now" by a slightly fast clock is not refused
+CLOCK_LEEWAY_SECONDS = 30
+
+# Given a raw token, return the public key to check its signature with
+type KeyLookup = Callable[[str], Any]
+
+
+# Raised for any token we will not accept — the reason stays internal
+class InvalidTokenError(Exception):
+    pass
+
+
+# Key lookup backed by Supabase's JWKS endpoint, cached for 5 minutes
+def jwks_key_lookup(jwks_url: str) -> KeyLookup:
+    client = jwt.PyJWKClient(jwks_url, cache_keys=True, lifespan=300)
+    return client.get_signing_key_from_jwt
+
+
+# Checks tokens and returns the user id inside them
+class TokenVerifier:
+    # key_lookup is injectable so tests can sign with their own key
+    def __init__(
+        self, settings: AuthSettings, key_lookup: KeyLookup | None = None
+    ):
+        self._settings = settings
+        self._key_lookup = key_lookup or jwks_key_lookup(settings.jwks_url)
+
+    # User id from a valid token; raises InvalidTokenError otherwise. Only
+    # the id is trusted — role and org come from our users table (S3),
+    # never from the token's user-editable user_metadata.
+    def verify(self, token: str) -> UUID:
+        try:
+            claims = jwt.decode(
+                token,
+                self._key_lookup(token),
+                algorithms=ALGORITHMS,
+                audience=self._settings.audience,
+                issuer=self._settings.issuer,
+                leeway=CLOCK_LEEWAY_SECONDS,
+                options={"require": REQUIRED_CLAIMS},
+            )
+            # Guest sessions are not accounts; only a real user may play
+            if claims.get("is_anonymous") is True:
+                raise InvalidTokenError("Anonymous session")
+            return UUID(claims["sub"])
+        except (jwt.PyJWTError, ValueError, TypeError) as error:
+            raise InvalidTokenError(str(error)) from error

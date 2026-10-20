@@ -33,7 +33,7 @@ Browser (React SPA)
   holds a Supabase Auth session (JWT) — nothing else
         │  REST + Authorization: Bearer <jwt>
         ▼
-API server (Node + Express)            <- the code we write
+API server (Python + FastAPI)          <- the code we write
   verifies the JWT on every request
   owns move-spending, scoring, case review workflow,
   authoring CRUD, org-scoped authorization
@@ -50,11 +50,11 @@ The frontend never queries the database directly.
 | Concern | Choice | Notes |
 |---|---|---|
 | Frontend | React + Vite | Plain JS (JSX) |
-| Backend | Node 20+ + Express | |
+| Backend | Python 3.13 + FastAPI | **Decided 2026-10-20** — see §9. uv for packages |
 | Database | Postgres via Supabase | Local dev via Supabase CLI (Docker) |
 | Auth | Supabase Auth | API verifies JWTs; no custom password handling |
-| DB access | `pg` + plain SQL migrations (Supabase CLI) | Decided — see §9 |
-| Unit / integration tests | Vitest + Supertest | |
+| DB access | psycopg 3 + plain SQL migrations (Supabase CLI) | Decided — see §9 |
+| Unit / integration tests | pytest + FastAPI TestClient | |
 | E2E | Playwright | One smoke test |
 | CI | GitHub Actions | Lint + tests on every PR |
 
@@ -67,16 +67,17 @@ EE_Proj_B/
 │       ├── components/     panels, tabs, decision form
 │       ├── pages/          Play, CaseList, Authoring, Login
 │       └── api/            fetch wrappers that attach the JWT
-├── server/
-│   └── src/
-│       ├── domain/         pure logic: scoring, moves, case status
-│       ├── routes/         Express routers
-│       ├── middleware/     auth (JWT), role/org guards, errors
-│       ├── db/             pool, queries
-│       └── app.js          Express app (exported for tests)
-│   ├── migrations/         numbered .sql files
-│   ├── seeds/              one internal org + one sample case
-│   └── test/               unit + integration
+├── server/                 Python (uv project: pyproject.toml, uv.lock)
+│   ├── app/
+│   │   ├── domain/         pure logic: scoring, moves, case status
+│   │   ├── services/       game flows: one locked transaction each
+│   │   ├── api/            FastAPI routers, dependencies, errors
+│   │   ├── auth/           Supabase token verification
+│   │   ├── db/             pool, queries
+│   │   └── main.py         app factory (create_app / build_app)
+│   ├── tests/              unit tests (no database)
+│   └── tests_db/           schema + API tests (local Supabase)
+├── supabase/               migrations, seed.sql, local config
 ├── e2e/                    Playwright smoke test
 ├── .github/workflows/      CI
 ├── index.html              landing page prototype (until Phase 4)
@@ -85,8 +86,9 @@ EE_Proj_B/
 └── BUILD_PLAN.md
 ```
 
-npm workspaces at the root so `npm install` / `npm test` cover both
-`client` and `server`.
+The root `package.json` is an npm workspace for `client` and also
+holds shortcut scripts (`npm run dev`, `npm test`, `npm run lint`)
+that call `uv` for the server, so one set of commands covers both.
 
 ## 5. Data model
 
@@ -385,7 +387,8 @@ done when they're cheapest. Phase 6 then checks all of them
 together.
 
 ### Phase 0 — Scaffold
-- npm workspaces, Vite client, Express server with `GET /health`
+- npm workspaces, Vite client, API server with `GET /health`
+  (built in Express; rebuilt in Python/FastAPI in Phase 3 — §9)
 - ESLint + Prettier, `.gitignore`, `.env.example`
 - Supabase CLI local stack; README "Getting Started" rewritten to match
 - CI workflow running lint + tests
@@ -412,18 +415,18 @@ for the API), S11 (one submission per session constraint).
 **Done when:** a fresh database migrates + seeds from one command.
 
 ### Phase 2 — Domain logic (pure functions, no I/O)
-- `server/src/domain/rules.js` — every game-balance number (§9)
-- `spendMove(session, action, { hintLimit })` — investigations cost
+- `server/app/domain/rules.py` — every game-balance number (§9)
+- `spend_move(session, action, hint_limit=...)` — investigations cost
   moves + 5% of the pool; consults are free hints up to the case's
   limit; rejects if out of moves, already taken, or wrong case; an
   empty pool fails the attempt
-- `askQuestion(session)` — ARIA: 2 moves + 15% of the pool, repeatable
-- `revealedSymptoms(symptoms, takenActionIds)`
-- `startingPoints` / `scoreSubmission` — 0 if wrong; otherwise
+- `ask_question(session)` — ARIA: 2 moves + 15% of the pool, repeatable
+- `revealed_symptoms(symptoms, taken_action_ids)`
+- `starting_points` / `score_submission` — 0 if wrong; otherwise
   remaining pool + 2% of the pool per move left, × confidence
-- `nextAttempt` / `revealSolution` — two retries (75%, then 50% of the
+- `next_attempt` / `reveal_solution` — two retries (75%, then 50% of the
   pool, moves reset); a wrong "certain" burns a retry
-- `transitionCaseStatus(caseRow, next, actor, now)` — enforces §6 and
+- `transition_case_status(case, next, actor, now)` — enforces §6 and
   returns the audit row
 - Migration `20261019120000_game_rules.sql` for the columns and
   tables these rules need (§5)
@@ -432,18 +435,23 @@ for the API), S11 (one submission per session constraint).
 valid status changes allowed, each one recorded).
 
 **Done when:** unit tests cover every branch (`npm test` enforces
-100% coverage of `src/domain`).
+100% branch coverage of `app/domain`).
 
 ### Phase 3 — Player API
 - JWT-verification middleware; role/org guard helpers
 - `POST /me` — creates the caller's `users` row on first login
   (always `player`, records terms acceptance); `GET /me`
-- `GET /cases` (published, filtered by visibility), `GET /cases/:id`
-- `POST /sessions` (start or resume), `GET /sessions/:id`
+- `GET /cases` (published, filtered by visibility), `GET /cases/:id`,
+  `GET /hypothesis-categories`
+- `POST /sessions` (start, resume or retry), `GET /sessions/:id`
 - `POST /sessions/:id/actions` — spends a move, returns the result
+- `POST /sessions/:id/questions` — ARIA (stub answer)
 - `POST /sessions/:id/notes`
 - `POST /sessions/:id/submission` — locks the session, stores score
+- `POST /sessions/:id/reveal` — shows the answer, finishes the case
 - `GET /me/stats`
+- Every move/submission locks the session row (`select … for
+  update`); details in [`docs/phase-3-api.md`](docs/phase-3-api.md)
 
 **Security:** S2 (token checked on every request), S3 (roles from
 our table), S4 (sign-up creates players only), S6 (own progress
@@ -519,8 +527,9 @@ the threat model.
 
 | Decision | Proposal | Needed by |
 |---|---|---|
-| DB access layer | **Decided 2026-10-18:** `pg` + plain SQL migrations, run by the Supabase CLI (`npx supabase db reset`) | Phase 1 |
-| Scoring values | **Decided 2026-10-19:** pool of 500 / 1000 / 1500 by difficulty; investigation 1–2 moves + 5% of the pool, ARIA 2 moves + 15%, 1–2 free hints per case; correct = remaining pool + 2% per move left, × 0.8 / 1 / 1.2 for Unsure / Reasonably Confident / Certain; wrong = 0, then retry at 75% and 50% (a wrong Certain burns a retry) or reveal; an empty pool fails the attempt. Values live in `server/src/domain/rules.js` | Phase 2 |
+| Server language | **Decided 2026-10-20:** Python (FastAPI, psycopg, PyJWT, pydantic; uv for packages) — the language the team is most comfortable with. Replaces Node + Express from the approved plan; the API contract, schema and client are unchanged | Phase 3 |
+| DB access layer | **Decided 2026-10-18:** plain SQL migrations, run by the Supabase CLI (`npx supabase db reset`); queries in plain parameterised SQL (`pg`, now psycopg 3) | Phase 1 |
+| Scoring values | **Decided 2026-10-19:** pool of 500 / 1000 / 1500 by difficulty; investigation 1–2 moves + 5% of the pool, ARIA 2 moves + 15%, 1–2 free hints per case; correct = remaining pool + 2% per move left, × 0.8 / 1 / 1.2 for Unsure / Reasonably Confident / Certain; wrong = 0, then retry at 75% and 50% (a wrong Certain burns a retry) or reveal; an empty pool fails the attempt. Values live in `server/app/domain/rules.py` | Phase 2 |
 | Starting moves per case | **Decided 2026-10-18:** per-case column, default 10 | Phase 1 |
 | Hosting | Not needed until a demo is shared outside the team | After Phase 4 |
 | How players join an org | **Join code** issued by the university — works with any email, matching open sign-up. Alternative: auto-join when a verified email matches the university's domain (still no restriction on who can sign up) | Phase 5 |

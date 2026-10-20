@@ -1,0 +1,356 @@
+# Author:      Wajid Ali Saleem Chaudhry
+# Description: Database tests against the local Supabase stack — seed
+#              data, RLS lockout (S9), API role limits (S18), integrity
+#              and the player_stats view.
+
+import psycopg
+import pytest
+from psycopg import sql
+
+from tests_db.helpers import error_code
+
+# --- Seed IDs (supabase/seed.sql) ---
+
+AUTHOR_ID = "11111111-1111-4111-8111-000000000002"
+PLAYER_ID = "11111111-1111-4111-8111-000000000003"
+PUBLIC_CASE_ID = "22222222-2222-4222-8222-000000000001"
+ORG_CASE_ID = "22222222-2222-4222-8222-000000000002"
+ECG_ACTION_ID = "33333333-3333-4333-8333-000000000003"
+HINT_ACTION_ID = "33333333-3333-4333-8333-000000000006"
+ORG_CASE_ACTION_ID = "33333333-3333-4333-8333-000000000011"
+
+# Postgres error codes the tests assert on
+PERMISSION_DENIED = "42501"
+UNIQUE_VIOLATION = "23505"
+CHECK_VIOLATION = "23514"
+FOREIGN_KEY_VIOLATION = "23503"
+
+# --- Helpers ---
+
+
+# Insert a session for the seed player; returns its id. Defaults to a
+# fresh first attempt on the public (medium, 1000-point) case.
+def insert_session(conn, **fields):
+    row = {
+        "user_id": PLAYER_ID,
+        "case_id": PUBLIC_CASE_ID,
+        "moves_remaining": 10,
+        "starting_points": 1000,
+        "points_remaining": 1000,
+    } | fields
+    query = sql.SQL(
+        "insert into player_sessions ({}) values ({}) returning id"
+    ).format(
+        sql.SQL(", ").join(map(sql.Identifier, row)),
+        sql.SQL(", ").join(map(sql.Placeholder, row)),
+    )
+    return conn.execute(query, row).fetchone()["id"]
+
+
+# SQLSTATE that inserting this session fails with
+def insert_session_error(conn, **fields):
+    try:
+        with conn.transaction():
+            insert_session(conn, **fields)
+    except psycopg.Error as error:
+        return error.sqlstate
+    raise AssertionError("Expected the session insert to fail")
+
+
+# Id of a hypothesis category by slug
+def category_id(conn, slug):
+    return conn.execute(
+        "select id from hypothesis_categories where slug = %s", [slug]
+    ).fetchone()["id"]
+
+
+# Insert an ended attempt, plus its submission unless it failed.
+# submission = (is_correct, score) or None for a failed attempt.
+def end_attempt(conn, answer, submission=None, **fields):
+    status = "submitted" if submission else "failed"
+    session_id = insert_session(conn, status=status, **fields)
+    if submission:
+        is_correct, score = submission
+        conn.execute(
+            """
+            insert into submissions (
+              session_id, hypothesis_category_id, confidence_level,
+              is_correct, score_delta, submitted_at
+            ) values (%s, %s, 'unsure', %s, %s, %s)
+            """,
+            [session_id, answer, is_correct, score, fields["completed_at"]],
+        )
+    return session_id
+
+
+# --- Seed data ---
+
+
+# The seed matches BUILD_PLAN §8 Phase 1
+def test_seed_has_planned_orgs_accounts_and_cases(admin):
+    counts = admin.execute(
+        """
+        select
+          (select count(*) from organizations)::int as orgs,
+          (select count(*) from users)::int as users,
+          (select count(*) from users where role = 'player'
+             and organization_id is null)::int as players_without_org,
+          (select count(*) from cases where status = 'published'
+             and visibility = 'public')::int as public_cases,
+          (select count(*) from cases where status = 'published'
+             and visibility = 'org')::int as org_cases
+        """
+    ).fetchone()
+    assert counts == {
+        "orgs": 2,
+        "users": 4,
+        "players_without_org": 1,
+        "public_cases": 1,
+        "org_cases": 1,
+    }
+
+
+# --- S9: public Supabase roles are locked out ---
+
+
+# The roles behind the public key cannot read anything of ours
+@pytest.mark.parametrize("role", ["anon", "authenticated"])
+@pytest.mark.parametrize(
+    "table",
+    [
+        "cases",
+        "investigation_actions",
+        "users",
+        "submissions",
+        "session_questions",
+        "case_status_changes",
+        "player_stats",
+    ],
+)
+def test_public_roles_read_nothing(admin, role, table):
+    with admin.transaction():
+        admin.execute(sql.SQL("set local role {}").format(sql.Identifier(role)))
+        code = error_code(
+            admin, sql.SQL("select * from {}").format(sql.Identifier(table))
+        )
+        admin.execute("reset role")
+    assert code == PERMISSION_DENIED
+
+
+# --- S18: the API role has only what it needs ---
+
+
+# The API can read case content
+def test_api_reads_cases(api):
+    count = api.execute("select count(*)::int as n from cases").fetchone()
+    assert count["n"] == 2
+
+
+# ...but not Supabase's auth schema (password hashes)
+def test_api_cannot_read_auth_schema(api):
+    assert error_code(api, "select * from auth.users") == PERMISSION_DENIED
+
+
+# Append-only tables cannot be edited or emptied by the API
+@pytest.mark.parametrize(
+    "statement",
+    [
+        "update session_actions set spent_at = now()",
+        "delete from session_actions",
+        "update session_questions set id = id",
+        "delete from session_questions",
+        "update case_status_changes set id = id",
+        "delete from case_status_changes",
+        "update submissions set score_delta = 99",
+        "delete from submissions",
+    ],
+)
+def test_append_only_tables(api, statement):
+    assert error_code(api, statement) == PERMISSION_DENIED
+
+
+# --- Integrity rules enforced by the database ---
+
+
+# Moves can never go negative
+def test_rejects_negative_moves(api):
+    assert insert_session_error(api, moves_remaining=-1) == CHECK_VIOLATION
+
+
+# One in-progress attempt per player per case
+def test_one_in_progress_attempt(api):
+    insert_session(api)
+    # A different attempt number, so only the in-progress rule fires
+    assert insert_session_error(api, attempt=2) == UNIQUE_VIOLATION
+
+
+# Each attempt number once per player per case
+def test_attempt_number_once(api):
+    ended = {"status": "failed", "completed_at": "2026-01-01"}
+    insert_session(api, **ended)
+    assert insert_session_error(api, **ended) == UNIQUE_VIOLATION
+
+
+# Impossible session states are refused
+@pytest.mark.parametrize(
+    "fields",
+    [
+        {"attempt": 4},
+        {"points_remaining": 1001},
+        {"points_remaining": -1},
+        {"status": "failed"},  # ended with no completion time
+        {"revealed_at": "2026-01-01"},  # revealed mid-attempt
+    ],
+    ids=["4th-attempt", "over-pool", "negative-pool", "no-end", "early-reveal"],
+)
+def test_rejects_impossible_sessions(api, fields):
+    assert insert_session_error(api, **fields) == CHECK_VIOLATION
+
+
+# Hints are free; investigations cost 1-2 moves
+@pytest.mark.parametrize(
+    ("action_id", "cost"), [(HINT_ACTION_ID, 1), (ECG_ACTION_ID, 3)]
+)
+def test_action_costs(api, action_id, cost):
+    code = error_code(
+        api,
+        "update investigation_actions set cost = %s where id = %s",
+        [cost, action_id],
+    )
+    assert code == CHECK_VIOLATION
+
+
+# org_admin is a valid role for an org member
+def test_org_admin_role(api):
+    row = api.execute(
+        "update users set role = 'org_admin' where id = %s returning role",
+        [AUTHOR_ID],
+    ).fetchone()
+    assert row["role"] == "org_admin"
+
+
+# One submission per attempt (S11)
+def test_one_submission_per_attempt(api):
+    session_id = insert_session(api)
+    answer = category_id(api, "adverse-drug-reaction")
+    insert = """
+        insert into submissions (
+          session_id, hypothesis_category_id, confidence_level,
+          is_correct, score_delta
+        ) values (%s, %s, 'certain', true, 3)
+    """
+    api.execute(insert, [session_id, answer])
+    assert error_code(api, insert, [session_id, answer]) == UNIQUE_VIOLATION
+
+
+# Each action once per attempt
+def test_action_once_per_attempt(api):
+    session_id = insert_session(api)
+    insert = """
+        insert into session_actions (
+          session_id, case_id, investigation_action_id
+        ) values (%s, %s, %s)
+    """
+    params = [session_id, PUBLIC_CASE_ID, ECG_ACTION_ID]
+    api.execute(insert, params)
+    assert error_code(api, insert, params) == UNIQUE_VIOLATION
+
+
+# A move cannot be spent on another case's action
+def test_action_must_match_session_case(api):
+    session_id = insert_session(api)
+    code = error_code(
+        api,
+        """
+        insert into session_actions (
+          session_id, case_id, investigation_action_id
+        ) values (%s, %s, %s)
+        """,
+        [session_id, ORG_CASE_ID, ORG_CASE_ACTION_ID],
+    )
+    assert code == FOREIGN_KEY_VIOLATION
+
+
+# Authors and admins must belong to an organisation
+def test_staff_need_an_org(api):
+    code = error_code(
+        api,
+        "update users set organization_id = null where id = %s",
+        [AUTHOR_ID],
+    )
+    assert code == CHECK_VIOLATION
+
+
+# A published case must have a correct answer (S12)
+def test_published_case_needs_answer(api):
+    code = error_code(
+        api,
+        "update cases set correct_category_id = null where id = %s",
+        [PUBLIC_CASE_ID],
+    )
+    assert code == CHECK_VIOLATION
+
+
+# --- player_stats view ---
+
+
+# The seed player's stats row (None before any ended attempt)
+def stats_for(conn):
+    return conn.execute(
+        """
+        select total_score, current_streak, cases_completed
+          from player_stats where user_id = %s
+        """,
+        [PLAYER_ID],
+    ).fetchone()
+
+
+# A solved retry counts once, and the streak runs across cases
+def test_stats_count_retry_once_and_streak(api):
+    answer = category_id(api, "adverse-drug-reaction")
+    # Public case: miss, then solved on the retry
+    end_attempt(api, answer, (False, 0), completed_at="2026-01-01")
+    end_attempt(
+        api,
+        answer,
+        (True, 600),
+        attempt=2,
+        starting_points=750,
+        points_remaining=600,
+        completed_at="2026-01-02",
+    )
+    # Org case: solved first time
+    end_attempt(
+        api, answer, (True, 900), case_id=ORG_CASE_ID, completed_at="2026-01-03"
+    )
+    assert stats_for(api) == {
+        "total_score": 1500,
+        "current_streak": 2,
+        "cases_completed": 2,
+    }
+
+
+# A failed attempt breaks the streak; a reveal completes the case
+def test_stats_fail_and_reveal(api):
+    answer = category_id(api, "adverse-drug-reaction")
+    end_attempt(api, answer, (True, 900), completed_at="2026-01-01")
+    # Org case: pool ran out, then the player revealed the answer
+    end_attempt(
+        api,
+        answer,
+        case_id=ORG_CASE_ID,
+        points_remaining=0,
+        completed_at="2026-01-02",
+        revealed_at="2026-01-02",
+    )
+    assert stats_for(api) == {
+        "total_score": 900,
+        "current_streak": 0,
+        "cases_completed": 2,
+    }
+
+
+# Attempts still being played do not count
+def test_stats_ignore_in_progress(api):
+    insert_session(api)
+    assert stats_for(api) is None
