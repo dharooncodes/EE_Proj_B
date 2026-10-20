@@ -95,24 +95,26 @@ npm workspaces at the root so `npm install` / `npm test` cover both
 | Table | Key columns |
 |---|---|
 | `organizations` | id, name, type (`internal` / `university`) |
-| `users` | id (= Supabase Auth user id), organization_id (nullable — required for `admin`/`author`), role (`admin` / `author` / `player`), accepted_terms_at |
+| `users` | id (= Supabase Auth user id), organization_id (nullable — required for every role except `player`), role (`admin` / `org_admin` / `author` / `player`), accepted_terms_at |
 | `hypothesis_categories` | id, slug, name (shared lookup) |
-| `cases` | id, organization_id (owner), created_by, visibility (`public` / `org`, default `org`), title, summary, category, status, difficulty, correct_category_id (required once published), starting_moves (default 10), patient name/age/sex/occupation |
+| `cases` | id, organization_id (owner), created_by, visibility (`public` / `org`, default `org`), title, summary, category, status, difficulty, correct_category_id (required once published), starting_moves (default 10), hint_limit (1–2, default 1), patient name/age/sex/occupation |
 | `patient_history` | case_id, section (e.g. Presenting complaint), body, position — visible from the start |
 | `vital_signs` | case_id, label, value, unit, position — visible from the start |
 | `timeline_events` | case_id, source (patient/nurse/doctor), story_day (1 = admission), story_time, body |
-| `investigation_actions` | case_id, kind (`investigation` / `consult`), label, cost, result_title, result_body, result_medical_detail, position |
+| `investigation_actions` | case_id, kind (`investigation` / `consult`), label, cost (investigation 1–2 moves; consult = free hint, 0), result_title, result_body, result_medical_detail, position |
 | `symptoms` | case_id, name, is_key_symptom, revealed_by_action_id (nullable = known from the start) |
 
 **Player progress**
 
 | Table | Key columns |
 |---|---|
-| `player_sessions` | id, user_id, case_id, status, moves_remaining, started_at, completed_at |
+| `player_sessions` | id, user_id, case_id, attempt (1–3, unique per player + case), status (`in_progress` / `submitted` / `failed`), moves_remaining, starting_points, points_remaining, revealed_at, started_at, completed_at |
 | `session_actions` | session_id, case_id, investigation_action_id, spent_at (append-only; one row per action per attempt) |
+| `session_questions` | session_id, body, asked_at (ARIA questions; append-only, repeatable) |
 | `session_notes` | session_id, body, created_at |
 | `submissions` | session_id (**unique**), hypothesis_category_id, confidence_level, is_correct, score_delta, submitted_at (append-only) |
-| `player_stats` | **view** over `submissions`: total_score, current_streak, cases_completed |
+| `player_stats` | **view** over ended attempts: total_score, current_streak (a miss or a failed attempt resets it), cases_completed (solved or revealed) |
+| `case_status_changes` | case_id, from_status, to_status, changed_by, changed_at (S12 audit; append-only) |
 
 Full definitions, constraints and indexes live in
 [`supabase/migrations/`](supabase/migrations/).
@@ -121,7 +123,8 @@ Full definitions, constraints and indexes live in
 
 | Role | Can |
 |---|---|
-| `admin` | Everything, across all organizations; approves reviews |
+| `admin` | Everything, across all organizations; the only role that can publish to the **public** library |
+| `org_admin` | University admin: in **their own org**, submit, reject, approve (`org`-visibility cases only) and unpublish cases |
 | `author` | Create/edit cases in **their own org** only, while `draft` |
 | `player` | Play `published` cases that are `public`, or `org` cases owned by **their own** org; read/write **only their own** sessions, notes, submissions |
 
@@ -135,9 +138,12 @@ no org sees only the public library. An org-only case that a player
 isn't allowed to see returns **404, not 403**, so its existence
 isn't revealed.
 
-**Case lifecycle:** `draft → in_review → published`. Only an admin can
-publish. Editing a published case requires unpublishing back to
-`draft` first.
+**Case lifecycle:** `draft → in_review → published`. Authors and org
+admins submit for review; an org admin can reject (`in_review →
+draft`), approve their own org's org-only cases, and unpublish
+(`published → draft`, needed before editing). Publishing a `public`
+case needs an internal admin. Review can't be skipped, and every
+change is logged in `case_status_changes`.
 
 ### Accounts & authentication
 
@@ -260,8 +266,9 @@ unfamiliar, see the glossary at the end of this section.
 
 **S12 · Cases are reviewed before trainees see them**
 - *Risk:* a case goes live with a wrong "correct" diagnosis.
-- *We:* draft → in review → published; only an admin can publish,
-  and every status change records who made it and when.
+- *We:* draft → in review → published; only an admin (or, for its
+  own org-only cases, a university's org admin) can publish, and
+  every status change records who made it and when.
 - *Phase:* 2, 5
 
 ### D. Input & web security
@@ -405,17 +412,27 @@ for the API), S11 (one submission per session constraint).
 **Done when:** a fresh database migrates + seeds from one command.
 
 ### Phase 2 — Domain logic (pure functions, no I/O)
-- `spendMove(session, action)` — rejects if not enough moves or the
-  action was already taken; returns the new state
-- `scoreSubmission({ isCorrect, confidence })` — reads from a
-  scoring table (values TBD, see §9)
-- `transitionCaseStatus(current, next, role)` — enforces the
-  lifecycle in §6
+- `server/src/domain/rules.js` — every game-balance number (§9)
+- `spendMove(session, action, { hintLimit })` — investigations cost
+  moves + 5% of the pool; consults are free hints up to the case's
+  limit; rejects if out of moves, already taken, or wrong case; an
+  empty pool fails the attempt
+- `askQuestion(session)` — ARIA: 2 moves + 15% of the pool, repeatable
+- `revealedSymptoms(symptoms, takenActionIds)`
+- `startingPoints` / `scoreSubmission` — 0 if wrong; otherwise
+  remaining pool + 2% of the pool per move left, × confidence
+- `nextAttempt` / `revealSolution` — two retries (75%, then 50% of the
+  pool, moves reset); a wrong "certain" burns a retry
+- `transitionCaseStatus(caseRow, next, actor, now)` — enforces §6 and
+  returns the audit row
+- Migration `20261019120000_game_rules.sql` for the columns and
+  tables these rules need (§5)
 
 **Security:** S10 (server decides moves and score), S12 (only
-valid status changes allowed).
+valid status changes allowed, each one recorded).
 
-**Done when:** unit tests cover every branch of all three.
+**Done when:** unit tests cover every branch (`npm test` enforces
+100% coverage of `src/domain`).
 
 ### Phase 3 — Player API
 - JWT-verification middleware; role/org guard helpers
@@ -503,7 +520,7 @@ the threat model.
 | Decision | Proposal | Needed by |
 |---|---|---|
 | DB access layer | **Decided 2026-10-18:** `pg` + plain SQL migrations, run by the Supabase CLI (`npx supabase db reset`) | Phase 1 |
-| Scoring values | Confidence × correctness table, e.g. Unsure ±1, Reasonably Confident +2/−2, Certain +3/−4 — placeholder only | Phase 2 |
+| Scoring values | **Decided 2026-10-19:** pool of 500 / 1000 / 1500 by difficulty; investigation 1–2 moves + 5% of the pool, ARIA 2 moves + 15%, 1–2 free hints per case; correct = remaining pool + 2% per move left, × 0.8 / 1 / 1.2 for Unsure / Reasonably Confident / Certain; wrong = 0, then retry at 75% and 50% (a wrong Certain burns a retry) or reveal; an empty pool fails the attempt. Values live in `server/src/domain/rules.js` | Phase 2 |
 | Starting moves per case | **Decided 2026-10-18:** per-case column, default 10 | Phase 1 |
 | Hosting | Not needed until a demo is shared outside the team | After Phase 4 |
 | How players join an org | **Join code** issued by the university — works with any email, matching open sign-up. Alternative: auto-join when a verified email matches the university's domain (still no restriction on who can sign up) | Phase 5 |

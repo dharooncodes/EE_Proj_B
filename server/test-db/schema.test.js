@@ -23,6 +23,7 @@ const PLAYER_ID = "11111111-1111-4111-8111-000000000003"
 const PUBLIC_CASE_ID = "22222222-2222-4222-8222-000000000001"
 const ORG_CASE_ID = "22222222-2222-4222-8222-000000000002"
 const ECG_ACTION_ID = "33333333-3333-4333-8333-000000000003"
+const HINT_ACTION_ID = "33333333-3333-4333-8333-000000000006"
 const ORG_CASE_ACTION_ID = "33333333-3333-4333-8333-000000000011"
 
 // Postgres error codes the tests assert on
@@ -66,14 +67,58 @@ async function errorCode(client, sql, params) {
   throw new Error(`Expected query to fail: ${sql}`)
 }
 
-// Start an in-progress session on the public case; returns its id
-async function startSession(client, moves = 10) {
+// Insert a session for the seed player; returns its id. Defaults to a
+// fresh first attempt on the public (medium, 1000-point) case.
+async function insertSession(client, fields = {}) {
+  const row = {
+    user_id: PLAYER_ID,
+    case_id: PUBLIC_CASE_ID,
+    moves_remaining: 10,
+    starting_points: 1000,
+    points_remaining: 1000,
+    ...fields,
+  }
+  const columns = Object.keys(row)
+  const values = columns.map((_, i) => `$${i + 1}`)
   const { rows } = await client.query(
-    `insert into player_sessions (user_id, case_id, moves_remaining)
-     values ($1, $2, $3) returning id`,
-    [PLAYER_ID, PUBLIC_CASE_ID, moves],
+    `insert into player_sessions (${columns.join(", ")})
+     values (${values.join(", ")}) returning id`,
+    Object.values(row),
   )
   return rows[0].id
+}
+
+// Resolve to the Postgres error code inserting this session fails with
+async function insertSessionError(client, fields) {
+  try {
+    await insertSession(client, fields)
+  } catch (error) {
+    return error.code
+  }
+  throw new Error("Expected the session insert to fail")
+}
+
+// Start an in-progress session on the public case; returns its id
+async function startSession(client) {
+  return insertSession(client)
+}
+
+// Insert an ended attempt, plus its submission unless it failed
+async function endAttempt(client, answer, { submission, ...fields }) {
+  const sessionId = await insertSession(client, {
+    status: submission ? "submitted" : "failed",
+    ...fields,
+  })
+  if (submission) {
+    const [isCorrect, delta] = submission
+    await client.query(
+      `insert into submissions (session_id, hypothesis_category_id,
+         confidence_level, is_correct, score_delta, submitted_at)
+       values ($1, $2, 'unsure', $3, $4, $5)`,
+      [sessionId, answer, isCorrect, delta, fields.completed_at],
+    )
+  }
+  return sessionId
 }
 
 // Id of a hypothesis category by slug
@@ -122,6 +167,8 @@ describe("public roles (S9)", () => {
         "investigation_actions",
         "users",
         "submissions",
+        "session_questions",
+        "case_status_changes",
         "player_stats",
       ]
       for (const object of objects) {
@@ -159,6 +206,18 @@ describe("API role (S18)", () => {
     )
   })
 
+  it.each(["session_questions", "case_status_changes"])(
+    "cannot edit or delete %s (append-only)",
+    async (table) => {
+      expect(await errorCode(api, `update ${table} set id = id`)).toBe(
+        PERMISSION_DENIED,
+      )
+      expect(await errorCode(api, `delete from ${table}`)).toBe(
+        PERMISSION_DENIED,
+      )
+    },
+  )
+
   it("cannot edit or delete submissions", async () => {
     expect(
       await errorCode(api, "update submissions set score_delta = 99"),
@@ -174,12 +233,7 @@ describe("API role (S18)", () => {
 describe("integrity", () => {
   it("rejects negative moves remaining", async () => {
     const code = await rolledBack(api, () =>
-      errorCode(
-        api,
-        `insert into player_sessions (user_id, case_id, moves_remaining)
-         values ($1, $2, -1)`,
-        [PLAYER_ID, PUBLIC_CASE_ID],
-      ),
+      insertSessionError(api, { moves_remaining: -1 }),
     )
 
     expect(code).toBe(CHECK_VIOLATION)
@@ -188,15 +242,60 @@ describe("integrity", () => {
   it("allows only one in-progress attempt per player per case", async () => {
     const code = await rolledBack(api, async () => {
       await startSession(api)
-      return errorCode(
-        api,
-        `insert into player_sessions (user_id, case_id, moves_remaining)
-         values ($1, $2, 10)`,
-        [PLAYER_ID, PUBLIC_CASE_ID],
-      )
+      // A different attempt number, so only the in-progress rule fires
+      return insertSessionError(api, { attempt: 2 })
     })
 
     expect(code).toBe(UNIQUE_VIOLATION)
+  })
+
+  it("allows each attempt number once per player per case", async () => {
+    const code = await rolledBack(api, async () => {
+      const ended = { status: "failed", completed_at: "2026-01-01" }
+      await insertSession(api, ended)
+      return insertSessionError(api, ended)
+    })
+
+    expect(code).toBe(UNIQUE_VIOLATION)
+  })
+
+  it.each([
+    ["a fourth attempt", { attempt: 4 }],
+    ["more points left than the pool started with", { points_remaining: 1001 }],
+    ["a negative points pool", { points_remaining: -1 }],
+    ["a failed attempt with no completion time", { status: "failed" }],
+    ["revealing the answer mid-attempt", { revealed_at: "2026-01-01" }],
+  ])("rejects %s", async (_label, fields) => {
+    const code = await rolledBack(api, () => insertSessionError(api, fields))
+
+    expect(code).toBe(CHECK_VIOLATION)
+  })
+
+  it("keeps hints free and investigations at 1–2 moves", async () => {
+    // Separate transactions: one error aborts the rest of a transaction
+    const setCost = (id, cost) =>
+      rolledBack(api, () =>
+        errorCode(
+          api,
+          "update investigation_actions set cost = $2 where id = $1",
+          [id, cost],
+        ),
+      )
+
+    expect(await setCost(HINT_ACTION_ID, 1)).toBe(CHECK_VIOLATION)
+    expect(await setCost(ECG_ACTION_ID, 3)).toBe(CHECK_VIOLATION)
+  })
+
+  it("accepts the university admin role for an org member", async () => {
+    const { rows } = await rolledBack(api, () =>
+      api.query(
+        `update users set role = 'org_admin' where id = $1
+         returning role`,
+        [AUTHOR_ID],
+      ),
+    )
+
+    expect(rows[0].role).toBe("org_admin")
   })
 
   it("blocks a second submission for the same attempt (S11)", async () => {
@@ -267,42 +366,77 @@ describe("integrity", () => {
 // --- player_stats view ---
 
 describe("player_stats", () => {
-  it("sums score, counts completions and the current streak", async () => {
+  // Load the seed player's stats row
+  async function statsFor(client) {
+    const { rows } = await client.query(
+      `select total_score, current_streak, cases_completed
+       from player_stats where user_id = $1`,
+      [PLAYER_ID],
+    )
+    return rows[0]
+  }
+
+  it("counts a solved retry once and streaks across cases", async () => {
     const stats = await rolledBack(api, async () => {
       const answer = await categoryId(api, "adverse-drug-reaction")
-      // Oldest first: correct, wrong, correct, correct → streak of 2
-      const results = [
-        [true, 3, "2026-01-01"],
-        [false, -4, "2026-01-02"],
-        [true, 2, "2026-01-03"],
-        [true, 1, "2026-01-04"],
-      ]
-      for (const [isCorrect, delta, day] of results) {
-        const { rows } = await api.query(
-          `insert into player_sessions (user_id, case_id,
-             moves_remaining, status, completed_at)
-           values ($1, $2, 5, 'submitted', $3) returning id`,
-          [PLAYER_ID, PUBLIC_CASE_ID, day],
-        )
-        await api.query(
-          `insert into submissions (session_id, hypothesis_category_id,
-             confidence_level, is_correct, score_delta, submitted_at)
-           values ($1, $2, 'unsure', $3, $4, $5)`,
-          [rows[0].id, answer, isCorrect, delta, day],
-        )
-      }
-      const { rows } = await api.query(
-        `select total_score, current_streak, cases_completed
-         from player_stats where user_id = $1`,
-        [PLAYER_ID],
-      )
-      return rows[0]
+      // Public case: miss, then solved on the retry
+      await endAttempt(api, answer, {
+        submission: [false, 0],
+        completed_at: "2026-01-01",
+      })
+      await endAttempt(api, answer, {
+        submission: [true, 600],
+        attempt: 2,
+        starting_points: 750,
+        points_remaining: 600,
+        completed_at: "2026-01-02",
+      })
+      // Org case: solved first time
+      await endAttempt(api, answer, {
+        submission: [true, 900],
+        case_id: ORG_CASE_ID,
+        completed_at: "2026-01-03",
+      })
+      return statsFor(api)
     })
 
     expect(stats).toEqual({
-      total_score: 2,
+      total_score: 1500,
       current_streak: 2,
-      cases_completed: 4,
+      cases_completed: 2,
     })
+  })
+
+  it("treats a fail as a miss and a reveal as completed", async () => {
+    const stats = await rolledBack(api, async () => {
+      const answer = await categoryId(api, "adverse-drug-reaction")
+      await endAttempt(api, answer, {
+        submission: [true, 900],
+        completed_at: "2026-01-01",
+      })
+      // Org case: pool ran out, then the player revealed the answer
+      await endAttempt(api, answer, {
+        case_id: ORG_CASE_ID,
+        points_remaining: 0,
+        completed_at: "2026-01-02",
+        revealed_at: "2026-01-02",
+      })
+      return statsFor(api)
+    })
+
+    expect(stats).toEqual({
+      total_score: 900,
+      current_streak: 0,
+      cases_completed: 2,
+    })
+  })
+
+  it("ignores attempts still in progress", async () => {
+    const stats = await rolledBack(api, async () => {
+      await startSession(api)
+      return statsFor(api)
+    })
+
+    expect(stats).toBeUndefined()
   })
 })
