@@ -53,7 +53,7 @@ The frontend never queries the database directly.
 | Backend | Node 20+ + Express | |
 | Database | Postgres via Supabase | Local dev via Supabase CLI (Docker) |
 | Auth | Supabase Auth | API verifies JWTs; no custom password handling |
-| DB access | `pg` + plain SQL migrations | **Proposed** — see §9 |
+| DB access | `pg` + plain SQL migrations (Supabase CLI) | Decided — see §9 |
 | Unit / integration tests | Vitest + Supertest | |
 | E2E | Playwright | One smoke test |
 | CI | GitHub Actions | Lint + tests on every PR |
@@ -96,21 +96,26 @@ npm workspaces at the root so `npm install` / `npm test` cover both
 |---|---|
 | `organizations` | id, name, type (`internal` / `university`) |
 | `users` | id (= Supabase Auth user id), organization_id (nullable — required for `admin`/`author`), role (`admin` / `author` / `player`), accepted_terms_at |
-| `hypothesis_categories` | id, name (shared lookup) |
-| `cases` | id, organization_id (owner), visibility (`public` / `org`), title, status, difficulty, category, correct_category_id, starting_moves |
-| `timeline_events` | case_id, source (patient/nurse/doctor), occurred_at, text |
-| `symptoms` | case_id, name, is_key_symptom, revealed_by (action id, nullable) |
-| `investigation_actions` | case_id, label, cost, result |
+| `hypothesis_categories` | id, slug, name (shared lookup) |
+| `cases` | id, organization_id (owner), created_by, visibility (`public` / `org`, default `org`), title, summary, category, status, difficulty, correct_category_id (required once published), starting_moves (default 10), patient name/age/sex/occupation |
+| `patient_history` | case_id, section (e.g. Presenting complaint), body, position — visible from the start |
+| `vital_signs` | case_id, label, value, unit, position — visible from the start |
+| `timeline_events` | case_id, source (patient/nurse/doctor), story_day (1 = admission), story_time, body |
+| `investigation_actions` | case_id, kind (`investigation` / `consult`), label, cost, result_title, result_body, result_medical_detail, position |
+| `symptoms` | case_id, name, is_key_symptom, revealed_by_action_id (nullable = known from the start) |
 
 **Player progress**
 
 | Table | Key columns |
 |---|---|
 | `player_sessions` | id, user_id, case_id, status, moves_remaining, started_at, completed_at |
-| `session_actions` | session_id, investigation_action_id, spent_at (append-only) |
-| `session_notes` | session_id, text, created_at |
-| `submissions` | session_id (**unique**), hypothesis_category_id, confidence_level, score_delta, submitted_at |
+| `session_actions` | session_id, case_id, investigation_action_id, spent_at (append-only; one row per action per attempt) |
+| `session_notes` | session_id, body, created_at |
+| `submissions` | session_id (**unique**), hypothesis_category_id, confidence_level, is_correct, score_delta, submitted_at (append-only) |
 | `player_stats` | **view** over `submissions`: total_score, current_streak, cases_completed |
+
+Full definitions, constraints and indexes live in
+[`supabase/migrations/`](supabase/migrations/).
 
 ## 6. Access rules
 
@@ -231,8 +236,11 @@ unfamiliar, see the glossary at the end of this section.
 **S9 · The database has its own lock (RLS) as a backup**
 - *Risk:* a bug in our API, or someone using the public Supabase key
   to query the database directly.
-- *We:* Row-Level Security is switched on for every table, so the
-  database itself refuses rows a user shouldn't see.
+- *We:* Row-Level Security is switched on for every table. The roles
+  behind the public key (`anon`, `authenticated`) have no grants and
+  no policies, so they can't read anything at all; only the API's own
+  role has policies. Per-player row rules are enforced in the API
+  (S5–S8), since the API connects as one database role.
 - *Phase:* 1, checked in 6
 
 ### C. Game integrity
@@ -494,13 +502,13 @@ the threat model.
 
 | Decision | Proposal | Needed by |
 |---|---|---|
-| DB access layer | `pg` + plain SQL migrations — keeps queries visible and is closest to the data model. Alternative: Prisma (generated client, less SQL) | Phase 1 |
+| DB access layer | **Decided 2026-10-18:** `pg` + plain SQL migrations, run by the Supabase CLI (`npx supabase db reset`) | Phase 1 |
 | Scoring values | Confidence × correctness table, e.g. Unsure ±1, Reasonably Confident +2/−2, Certain +3/−4 — placeholder only | Phase 2 |
-| Starting moves per case | Per-case column, default 10 | Phase 1 |
+| Starting moves per case | **Decided 2026-10-18:** per-case column, default 10 | Phase 1 |
 | Hosting | Not needed until a demo is shared outside the team | After Phase 4 |
 | How players join an org | **Join code** issued by the university — works with any email, matching open sign-up. Alternative: auto-join when a verified email matches the university's domain (still no restriction on who can sign up) | Phase 5 |
 | Review of org-only cases | Our admins review all cases for now; a university-side reviewer role could come later | Phase 5 |
-| Styling approach | The landing page prototype uses Tailwind, the game screen uses plain CSS variables. Proposal: Tailwind for both, installed through npm/Vite (the CDN script used in the prototype isn't meant for production) | Phase 0 |
+| Styling approach | **Decided 2026-10-14:** Tailwind for both, installed through npm/Vite (not the prototype's CDN script) | Phase 0 |
 | Disclaimer & terms wording | Draft in-house, ideally checked by a university partner or legal advisor before any external launch | Phase 4 |
 
 ## 10. Out of scope (for now)
