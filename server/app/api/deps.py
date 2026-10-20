@@ -67,3 +67,8 @@ def case_id_param(case_id: str) -> UUID:
 # {session_id} from the path
 def session_id_param(session_id: str) -> UUID:
     return _parse_id(session_id, "Session")
+
+
+# {note_id} from the path
+def note_id_param(note_id: str) -> UUID:
+    return _parse_id(note_id, "Note")

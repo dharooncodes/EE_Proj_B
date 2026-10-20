@@ -215,7 +215,7 @@ def insert_own_note(
           join cases c on c.id = ps.case_id
          where ps.id = %(session_id)s and ps.user_id = %(user_id)s
            and {VISIBLE_CASE}
-        returning id, body, created_at
+        returning id, body, created_at, updated_at
         """,
         {
             "session_id": session_id,
@@ -224,6 +224,66 @@ def insert_own_note(
             "body": body,
         },
     ).fetchone()
+
+
+# Rewrite one of the caller's notes on a case they can still see;
+# None if the note, session or case is not theirs to edit (S6, S7)
+def update_own_note(
+    conn: Connection,
+    note_id: UUID,
+    session_id: UUID,
+    user_id: UUID,
+    org_id: UUID | None,
+    body: str,
+) -> dict | None:
+    return conn.execute(
+        f"""
+        update session_notes n
+           set body = %(body)s, updated_at = now()
+          from player_sessions ps
+          join cases c on c.id = ps.case_id
+         where n.id = %(note_id)s and n.session_id = %(session_id)s
+           and ps.id = n.session_id and ps.user_id = %(user_id)s
+           and {VISIBLE_CASE}
+        returning n.id, n.body, n.created_at, n.updated_at
+        """,
+        {
+            "note_id": note_id,
+            "session_id": session_id,
+            "user_id": user_id,
+            "org_id": org_id,
+            "body": body,
+        },
+    ).fetchone()
+
+
+# Remove one of the caller's notes, same rules as editing; False if
+# there was nothing of theirs to delete
+def delete_own_note(
+    conn: Connection,
+    note_id: UUID,
+    session_id: UUID,
+    user_id: UUID,
+    org_id: UUID | None,
+) -> bool:
+    deleted = conn.execute(
+        f"""
+        delete from session_notes n
+         using player_sessions ps
+          join cases c on c.id = ps.case_id
+         where n.id = %(note_id)s and n.session_id = %(session_id)s
+           and ps.id = n.session_id and ps.user_id = %(user_id)s
+           and {VISIBLE_CASE}
+        returning n.id
+        """,
+        {
+            "note_id": note_id,
+            "session_id": session_id,
+            "user_id": user_id,
+            "org_id": org_id,
+        },
+    ).fetchone()
+    return deleted is not None
 
 
 # Store the one submission for this attempt (S11)
@@ -326,7 +386,7 @@ def find_own_session_view(
     )
     notes = rows(
         """
-        select id, body, created_at from session_notes
+        select id, body, created_at, updated_at from session_notes
          where session_id = %(session_id)s order by created_at, id
         """
     )
