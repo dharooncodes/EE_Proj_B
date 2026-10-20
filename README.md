@@ -134,6 +134,4 @@ Each build phase gets its own branch off `main` (e.g.
 teammate has reviewed it. Keep lines within 80 columns and never commit a
 real `.env` file.
 
-## 📄 License
 
-This project is licensed under the MIT License.
