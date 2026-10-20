@@ -135,6 +135,12 @@ def test_bad_token_is_401(client):
     assert call(client, bad) == (401, "UNAUTHENTICATED")
 
 
+# Every 401 names the scheme to retry with (RFC 6750 §3)
+def test_401_names_bearer_scheme(client):
+    res = client.get("/cases")
+    assert res.headers["www-authenticate"] == "Bearer"
+
+
 # A valid token reaches the profile check
 def test_valid_token_reaches_profile_check(client, issuer):
     assert call(client, issuer.auth(USER_ID)) == (403, "PROFILE_REQUIRED")

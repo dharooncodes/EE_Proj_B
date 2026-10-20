@@ -54,18 +54,24 @@ STATUS_CODES = {
 
 
 # The JSON body every error reply uses
-def error_response(status: int, code: str, message: str) -> JSONResponse:
+def error_response(
+    status: int, code: str, message: str, headers: dict | None = None
+) -> JSONResponse:
     return JSONResponse(
-        {"error": {"code": code, "message": message}}, status_code=status
+        {"error": {"code": code, "message": message}},
+        status_code=status,
+        headers=headers,
     )
 
 
 # --- Handlers ---
 
 
-# Our own HTTP errors pass straight through
+# Our own HTTP errors pass straight through. A 401 must name the auth
+# scheme the client should use (RFC 9110 §15.5.2, RFC 6750 §3).
 def _http_error(_request: Request, error: HttpError) -> JSONResponse:
-    return error_response(error.status, error.code, error.message)
+    headers = {"WWW-Authenticate": "Bearer"} if error.status == 401 else None
+    return error_response(error.status, error.code, error.message, headers)
 
 
 # A broken game rule -> 403 / 400 / 409
@@ -89,12 +95,15 @@ def _validation_error(
     return error_response(400, "INVALID_INPUT", f"{field}: {first['msg']}")
 
 
-# Framework errors (unknown route, 405, 413) in our JSON shape
+# Framework errors (unknown route, 405, 413) in our JSON shape. Their
+# headers are kept: a 405 must list the allowed methods (RFC 9110).
 def _starlette_error(
     _request: Request, error: StarletteHTTPException
 ) -> JSONResponse:
     code = STATUS_CODES.get(error.status_code, "HTTP_ERROR")
-    return error_response(error.status_code, code, str(error.detail))
+    return error_response(
+        error.status_code, code, str(error.detail), error.headers
+    )
 
 
 # Register the handlers above on the app

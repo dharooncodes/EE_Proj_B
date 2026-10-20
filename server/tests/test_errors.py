@@ -116,6 +116,7 @@ def test_framework_errors(client):
     )
     wrong = client.delete("/http")
     assert wrong.json()["error"]["code"] == "METHOD_NOT_ALLOWED"
+    assert wrong.headers["allow"] == "GET"
 
 
 # --- Bodies (S13) ---
