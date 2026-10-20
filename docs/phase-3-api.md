@@ -1,6 +1,8 @@
 # Phase 3 — Player API: What Was Done
 
-**Branch:** `feat/phase-3-player-api` · **Date:** 2026-10-20
+**Branch:** `feat/python-server` (first built in Node on
+`feat/phase-3-player-api`, then rebuilt in Python the same day —
+BUILD_PLAN §9) · **Date:** 2026-10-20
 **Plan reference:** [BUILD_PLAN.md](../BUILD_PLAN.md) §6, §7 (S2–S4,
 S6–S8, S10, S11, S13, S14, S20), §8 Phase 3
 
@@ -28,9 +30,12 @@ endpoints, backed by the database.
   length of the transaction, so simultaneous requests can't spend the
   same moves twice or submit twice (S10, S11). There's a test that
   fails if the lock is removed.
-- **113 unit tests** (100% domain coverage still enforced) and
-  **58 database tests**, including **31 end-to-end API tests**
-  against the local Supabase stack.
+- Written in **Python**: FastAPI for the web layer, pydantic for
+  input and output shapes, psycopg 3 for SQL, PyJWT for tokens.
+  Interactive API docs are generated at **`/docs`**.
+- **114 unit tests** (100% branch coverage of the game rules still
+  enforced) and **75 database tests**, including **31 end-to-end API
+  tests** against the local Supabase stack.
 
 ---
 
@@ -38,9 +43,10 @@ endpoints, backed by the database.
 
 ```bash
 npx supabase start                 # Docker Desktop running
+uv sync --directory server         # Python + packages, first time
 cp server/.env.example server/.env # local values work as-is
-npm run dev -w server              # API on http://localhost:3000
-npm run test:db -w server          # 58 database + API tests
+npm run dev:server                 # API on http://localhost:3000
+npm run test:db                    # 75 database + API tests
 ```
 
 To call it by hand, log in through Supabase Auth to get a token:
@@ -53,6 +59,9 @@ curl -s -X POST \
   -d '{"email":"student@example.com","password":"diagnosis-local"}'
 # then: curl localhost:3000/cases -H "Authorization: Bearer <token>"
 ```
+
+Or open http://localhost:3000/docs, click **Authorize**, paste the
+token, and try each endpoint from the browser.
 
 ---
 
@@ -67,15 +76,15 @@ All except `POST /me` also need a profile (see §3).
 | `GET /me` | Caller's id, role, org and terms acceptance |
 | `GET /me/stats` | Total score, current streak, cases completed |
 | `GET /cases` | Case library the caller may play |
-| `GET /cases/:id` | Briefing: patient, history, vitals, story, symptoms known from the start, and the action menu (labels and costs only) |
+| `GET /cases/{id}` | Briefing: patient, history, vitals, story, symptoms known from the start, and the action menu (labels and costs only) |
 | `GET /hypothesis-categories` | The answer options |
 | `POST /sessions` | `{ caseId }` — resume the open attempt (200) or start the next one (201) |
-| `GET /sessions/:id` | Progress, unlocked results and symptoms, questions, notes, submission, `canRetry` / `canReveal` |
-| `POST /sessions/:id/actions` | `{ actionId }` — spend an investigation or a free hint |
-| `POST /sessions/:id/questions` | `{ body }` — ask ARIA (2 moves, −15%); answered by a stub for now |
-| `POST /sessions/:id/notes` | `{ body }` — private note, allowed at any time |
-| `POST /sessions/:id/submission` | `{ hypothesisCategoryId, confidence }` — the one diagnosis for this attempt |
-| `POST /sessions/:id/reveal` | Give up and see the answer; finishes the case |
+| `GET /sessions/{id}` | Progress, unlocked results and symptoms, questions, notes, submission, `canRetry` / `canReveal` |
+| `POST /sessions/{id}/actions` | `{ actionId }` — spend an investigation or a free hint |
+| `POST /sessions/{id}/questions` | `{ body }` — ask ARIA (2 moves, −15%); answered by a stub for now |
+| `POST /sessions/{id}/notes` | `{ body }` — private note, allowed at any time |
+| `POST /sessions/{id}/submission` | `{ hypothesisCategoryId, confidence }` — the one diagnosis for this attempt |
+| `POST /sessions/{id}/reveal` | Give up and see the answer; finishes the case |
 
 A retry is just `POST /sessions` again after a wrong answer: the API
 works out the attempt number, pool and moves.
@@ -104,11 +113,11 @@ browser ──Bearer token──▶ API
 ```
 
 - **Signature:** checked against the public keys Supabase publishes at
-  `/auth/v1/.well-known/jwks.json` (fetched once, then cached by
-  `jose`). Only `ES256` is accepted, so a token signed with a guessed
-  shared secret or `alg: none` is refused.
+  `/auth/v1/.well-known/jwks.json` (fetched by PyJWT's `PyJWKClient`
+  and cached for 5 minutes). Only `ES256` is accepted, so a token
+  signed with a guessed shared secret or `alg: none` is refused.
 - **Claims:** issuer must be our Supabase, audience `authenticated`,
-  not expired, not an anonymous guest.
+  not expired, not an anonymous guest, and the subject must be a UUID.
 - **Only the user id is used.** `user_metadata` is editable by the
   user, so a token saying `"role": "admin"` changes nothing — there's
   a test for exactly that.
@@ -139,9 +148,9 @@ browser ──Bearer token──▶ API
 
   ```
   begin
-    select … from player_sessions where id = $1 and user_id = $2
+    select … from player_sessions where id = … and user_id = …
       for update                       ← other requests wait here
-    domain rule (spendMove / askQuestion / scoreSubmission)
+    domain rule (spend_move / ask_question / score_submission)
     insert into the log; update the session
   commit                               ← lock released
   ```
@@ -150,40 +159,61 @@ browser ──Bearer token──▶ API
   always **before** the session row, so two requests can never wait on
   each other forever (deadlock).
 
+  In code this is `with transaction(pool) as conn:` (in
+  `app/db/pool.py`): psycopg commits when the block ends normally and
+  rolls back if anything inside raises.
+
+  FastAPI runs these plain `def` endpoints on a thread pool, so
+  requests really do run at the same time — which is why the lock
+  matters.
+
 ## 5. Input and errors (S13, S14, S20)
 
-- Every body is checked with a **zod** schema. Unknown keys are
-  dropped, text is trimmed and length-limited, and ids must be UUIDs.
-  A malformed id in the URL is a 404, not a database error.
-- Every query uses `$1`-style parameters — no user text is ever pasted
-  into SQL.
+- Every body is checked with a **pydantic** model
+  (`app/api/schemas.py`). Unknown keys are dropped, text is trimmed and
+  length-limited, and ids must be UUIDs. A malformed id in the URL is
+  a 404, not a database error. Bodies over 100 kB are refused before
+  they are read in full.
+- **Responses are pydantic models too.** Each one lists exactly the
+  fields that may be sent, so a column added to a query later can't
+  leak by accident (S8). They also turn `snake_case` into the
+  `camelCase` the React client expects.
+- Every query uses psycopg parameters (`%(name)s`) — no user text is
+  ever pasted into SQL.
 - Unexpected errors return a generic 500. The log line has the method,
   path and error only — no headers (so no token) and no body (so no
   notes).
 
 ## 6. The files
 
+All under `server/app/`:
+
 | File | Role |
 |---|---|
-| `src/config.js` | Reads `DATABASE_URL`, `SUPABASE_URL`, `PORT`; stops at startup if one is missing |
-| `src/auth/verifyToken.js` | Token check (S2) |
-| `src/middleware/auth.js` | `authenticate` (401) and `loadUser` (role/org from our table) |
-| `src/middleware/validate.js` | zod body validation, UUID path ids |
-| `src/middleware/errors.js` | `HttpError`, domain code → HTTP status, safe 500s |
-| `src/db/*.js` | Parameterised SQL: users, cases, sessions; the pool and `withTransaction` |
-| `src/services/play.js` | Each game flow as one locked transaction calling the domain rules |
-| `src/routes/*.js` | The Express routers |
+| `config.py` | Reads `DATABASE_URL`, `SUPABASE_URL`; stops at startup if one is missing |
+| `auth/tokens.py` | `TokenVerifier` — the token check (S2) |
+| `api/deps.py` | FastAPI dependencies: caller's id (401), profile with role/org from our table (403), UUID path ids |
+| `api/schemas.py` | pydantic request and response models |
+| `api/errors.py` | `HttpError`, domain code → HTTP status, body size cap, safe 500s |
+| `api/routes/*.py` | The routers: `me`, `cases`, `sessions` |
+| `services/play.py` | Each game flow as one locked transaction calling the domain rules |
+| `db/*.py` | Parameterised SQL: users, cases, sessions; the pool and `transaction()` |
+| `main.py` | `create_app()` (tests inject a pool and verifier) and `build_app()` (what uvicorn runs) |
+| `__main__.py` | `python -m app` — local dev server with reload |
 
-New dependencies: **`jose`** (token verification) and **`zod`**
-(validation). Both are MIT-licensed, have no dependencies of their
-own and are actively maintained.
+Packages (in `server/pyproject.toml`, pinned in `uv.lock`):
+**FastAPI** + **uvicorn**, **psycopg 3** + **psycopg-pool**,
+**PyJWT[crypto]**; for development **pytest**, **pytest-cov**,
+**ruff**, **httpx2** (FastAPI's test client) and **pip-audit**. All
+are MIT/BSD/Apache-licensed except psycopg (LGPL-3.0 — fine for use
+as an unmodified library). CI runs `pip-audit` alongside `npm audit`.
 
 ## 7. Tests
 
 | Suite | Where | Needs |
 |---|---|---|
-| Token checks, error mapping, validation | `server/test/` | nothing — part of `npm test` |
-| API end to end | `server/test-db/api.test.js` | `npx supabase start` |
+| Game rules, token checks, error mapping, validation (114) | `server/tests/` | nothing — `npm test` |
+| Schema (44) and API end to end (31) | `server/tests_db/` | `npx supabase start`, then `npm run test:db` |
 
 The API tests sign tokens with their own throwaway ES256 key, so they
 can make expired, forged or wrong-audience tokens. One test also logs
@@ -196,7 +226,8 @@ They prove the Phase 3 "done when": a player can't read or write
 another player's session, and can't see another org's org-only
 cases. They also cover scoring, retries, a "certain" miss burning a
 retry, reveal rules, and three races (eight ARIA questions at once,
-three submissions at once, five starts at once).
+three submissions at once, five starts at once). With the
+`for update` removed, the race tests fail — checked by hand.
 
 ## 8. Decisions and what's left
 

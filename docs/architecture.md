@@ -225,80 +225,85 @@ classDiagram
 
 ---
 
-## 3. Application layer (planned, Phases 2–3)
+## 3. Application layer (Python, built in Phases 2–3)
 
 ```mermaid
 classDiagram
     direction TB
 
-    class createApp {
-        <<module app.js>>
-        +createApp() Express
+    class main {
+        <<module app/main.py>>
+        +create_app(pool, verifier) FastAPI
+        +build_app() FastAPI
     }
-    class auth {
-        <<module middleware/auth.js>>
-        +requireAuth(req, res, next)
-        +requireRole(roles)
+    class deps {
+        <<module app/api/deps.py>>
+        +current_user_id(request) UUID
+        +current_user() Actor
     }
     class routes {
-        <<module routes/>>
-        +listCases()
-        +getCase()
-        +startOrResumeSession()
-        +spendMoveOnAction()
-        +submitDiagnosis()
-        +getMyStats()
+        <<package app/api/routes>>
+        +me: create_profile, read_profile, read_stats
+        +cases: list_cases, read_case, list_categories
+        +sessions: start, read, actions, questions,
+        notes, submission, reveal
+    }
+    class play {
+        <<module app/services/play.py>>
+        +start_or_resume(pool, user, case_id)
+        +take_action(pool, user, session_id, action_id)
+        +ask_aria(pool, user, session_id, body)
+        +submit_diagnosis(pool, user, session_id, ...)
+        +reveal(pool, user, session_id)
+        +describe_session(pool, session_id, user_id)
     }
     class db {
-        <<module db/>>
-        +pool
-        +getCaseForPlayer(caseId, user)
-        +startOrResumeSession(user, caseId)
-        +recordMove(sessionId, actionId)
-        +recordSubmission(sessionId, answer)
+        <<package app/db>>
+        +transaction(pool)
+        +lock_own_session(conn, ...) FOR UPDATE
+        +parameterised SQL only
     }
-    class moves {
-        <<module domain/moves.js>>
-        +spendMove(session, action, takenIds) Result
-    }
-    class scoring {
-        <<module domain/scoring.js>>
-        +scoreSubmission(isCorrect, confidence) int
-        -SCORE_TABLE
-    }
-    class caseStatus {
-        <<module domain/caseStatus.js>>
-        +transitionCaseStatus(current, next, role) CaseStatus
-        -ALLOWED_TRANSITIONS
+    class domain {
+        <<package app/domain>>
+        +spend_move / ask_question
+        +next_attempt / reveal_solution
+        +score_submission
+        +transition_case_status
     }
 
-    createApp --> auth : mounts
-    createApp --> routes : mounts
-    routes --> auth : guarded by
-    routes --> db : reads and writes
-    routes --> moves : validates a move
-    routes --> scoring : scores an answer
-    routes --> caseStatus : authoring, Phase 5
+    main --> routes : includes
+    routes --> deps : guarded by
+    routes --> play : calls
+    play --> db : one locked transaction
+    play --> domain : asks what is allowed
 ```
 
-### Route ↔ endpoint map
+### Endpoint map
 
 | Route function | Endpoint |
 |---|---|
-| `listCases` | `GET /cases` |
-| `getCase` | `GET /cases/:id` |
-| `startOrResumeSession` | `POST /sessions` |
-| `spendMoveOnAction` | `POST /sessions/:id/actions` |
-| `submitDiagnosis` | `POST /sessions/:id/submission` |
-| `getMyStats` | `GET /me/stats` |
+| `me.create_profile` / `me.read_profile` | `POST /me`, `GET /me` |
+| `me.read_stats` | `GET /me/stats` |
+| `cases.list_cases` / `cases.read_case` | `GET /cases`, `GET /cases/{id}` |
+| `cases.list_categories` | `GET /hypothesis-categories` |
+| `sessions.start_session` | `POST /sessions` |
+| `sessions.read_session` | `GET /sessions/{id}` |
+| `sessions.take_action` | `POST /sessions/{id}/actions` |
+| `sessions.ask_question` | `POST /sessions/{id}/questions` |
+| `sessions.add_note` | `POST /sessions/{id}/notes` |
+| `sessions.submit` | `POST /sessions/{id}/submission` |
+| `sessions.reveal` | `POST /sessions/{id}/reveal` |
 
 ### Why it's split this way
 
-- **`domain/` is pure** — no database, no Express, no network. Given
-  the same input it always returns the same output, so Phase 2 can
-  test every branch cheaply and exhaustively.
-- **`routes/` does the I/O** — checks who's asking (via `auth`), loads
-  data (via `db`), asks `domain/` whether the move or answer is valid,
+- **`domain/` is pure** — no database, no FastAPI, no network. Given
+  the same input it always returns the same output, so every branch
+  is tested cheaply (100% branch coverage is enforced).
+- **`services/play.py` does the I/O** — opens one transaction, locks
+  the session row, asks `domain/` whether the move or answer is valid,
   then writes the result.
+- **`api/` is thin** — validates input with pydantic models, checks
+  who's asking (`deps.py`), calls a service, and returns a response
+  model that lists exactly which fields may leave the server (S8).
 - **`db/` is the only code with SQL** — every query is parameterised
   (S14), and it connects as the limited `api_server` role (S18).

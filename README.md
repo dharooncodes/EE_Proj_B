@@ -30,7 +30,10 @@ medical conclusion.
 
 ### Prerequisites
 
-- **Node.js 20 or newer** (CI uses Node 24)
+- **Node.js 20 or newer** (CI uses Node 24) — the React client and
+  repo tooling
+- **[uv](https://docs.astral.sh/uv/getting-started/installation/)** —
+  installs Python 3.13 and the API server's packages for you
 - **Docker Desktop**, running — needed for the local Supabase database and
   auth stack
 
@@ -39,13 +42,15 @@ medical conclusion.
 ```bash
 git clone https://github.com/dharooncodes/EE_Proj_B.git
 cd EE_Proj_B
-npm install                               # installs client + server
+npm install                               # client + repo tooling
+uv sync --directory server                # Python + server packages
 cp server/.env.example server/.env        # Windows: copy ...
 npx supabase start                        # first run downloads images
 ```
 
-Run `npm install` from the repo root only — it's an npm workspace, so one
-install and one `package-lock.json` cover both `client/` and `server/`.
+Run `npm install` from the repo root only. The API server is a Python
+project in `server/` (`pyproject.toml` + `uv.lock`); `uv sync` creates
+its virtual environment in `server/.venv`.
 
 ### Running
 
@@ -56,7 +61,7 @@ npm run dev
 | What | URL |
 |---|---|
 | Client (React) | http://localhost:5173 |
-| API server (Express) | http://localhost:3000 — try `/health`; the Player API is described in [docs/phase-3-api.md](docs/phase-3-api.md) |
+| API server (FastAPI) | http://localhost:3000 — try `/health`, or `/docs` for interactive API docs; see [docs/phase-3-api.md](docs/phase-3-api.md) |
 | Supabase Studio (database browser) | http://127.0.0.1:54323 |
 | Mailpit (catches local sign-up emails) | http://127.0.0.1:54324 |
 
@@ -90,10 +95,10 @@ on `main`.
 | Command | Does |
 |---|---|
 | `npm run dev` | Client and server together, with live reload |
-| `npm test` | Unit tests (Vitest) — no database needed; fails below 100% coverage of `server/src/domain` |
-| `npm run test:db -w server` | Database and API integration tests — needs `npx supabase start` |
-| `npm run lint` | ESLint on client and server |
-| `npm run format` | Format everything with Prettier |
+| `npm test` | Server unit tests (pytest) — no database needed; fails below 100% coverage of `server/app/domain` |
+| `npm run test:db` | Database and API integration tests — needs `npx supabase start` |
+| `npm run lint` | ESLint on the client, ruff on the server |
+| `npm run format` | Format everything (Prettier + ruff) |
 | `npm run format:check` | Check formatting without changing files |
 | `npm run build` | Production build of the client |
 
@@ -104,7 +109,7 @@ scan on every pull request.
 
 ```
 client/      React app (Vite + Tailwind)
-server/      Express API
+server/      Python API (FastAPI) — app/, tests/, tests_db/
 supabase/    Local Supabase config (auth settings live here)
 index.html   Landing page prototype (reference)
 homepage.html  Game screen prototype (reference)
