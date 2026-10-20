@@ -1,7 +1,7 @@
 # Author:      Wajid Ali Saleem Chaudhry
-# Description: CI for every PR and every push to main — formatting,
-#              lint, tests, build, dependency audit (S19) and secret
-#              scanning (S17).
+# Description: CI for every PR and every push to main — client checks,
+#              Python server lint + tests, database tests, dependency
+#              audit (S19) and secret scanning (S17).
 
 name: CI
 
@@ -15,7 +15,7 @@ permissions:
   contents: read
 
 jobs:
-  # --- Format, lint, test, build ---
+  # --- Client: format, lint, build ---
   checks:
     runs-on: ubuntu-latest
     steps:
@@ -26,9 +26,25 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run format:check
-      - run: npm run lint
-      - run: npm test
+      - run: npm run lint -w client
       - run: npm run build
+
+  # --- Server (Python): lint, format, unit tests + domain coverage ---
+  server:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: server
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10
+        with:
+          working-directory: server
+      # --locked: fail if uv.lock is out of date with pyproject.toml
+      - run: uv sync --locked
+      - run: uv run ruff check .
+      - run: uv run ruff format --diff .
+      - run: uv run pytest --cov
 
   # --- Schema, seed and database security (S9, S11, S18) ---
   database:
@@ -40,10 +56,17 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
+      - uses: astral-sh/setup-uv@v10
+        with:
+          working-directory: server
+      - run: uv sync --locked
+        working-directory: server
       # Fresh local Supabase in Docker: applies every migration, then
       # supabase/seed.sql — the same as `npx supabase db reset`
       - run: npx supabase start
-      - run: npm run test:db -w server
+      # Schema tests plus API tests (incl. a real Supabase login)
+      - run: uv run pytest tests_db
+        working-directory: server
 
   # --- Known vulnerabilities in dependencies (S19) ---
   audit:
@@ -55,6 +78,14 @@ jobs:
           node-version: 24
       # Fails on high or critical advisories; reads the lockfile only
       - run: npm audit --audit-level=high
+      - uses: astral-sh/setup-uv@v10
+        with:
+          working-directory: server
+      # Python packages from server/uv.lock against the PyPI advisory DB
+      - run: uv sync --locked
+        working-directory: server
+      - run: uv run pip-audit --skip-editable
+        working-directory: server
 
   # --- Leaked secrets anywhere in git history (S17) ---
   secrets:
