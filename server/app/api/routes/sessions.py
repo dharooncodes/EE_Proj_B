@@ -8,7 +8,12 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, Response
 from psycopg_pool import ConnectionPool
 
-from app.api.deps import current_user, get_pool, session_id_param
+from app.api.deps import (
+    current_user,
+    get_pool,
+    note_id_param,
+    session_id_param,
+)
 from app.api.errors import not_found
 from app.api.schemas import (
     AddNote,
@@ -22,7 +27,12 @@ from app.api.schemas import (
     SubmitDiagnosis,
     TakeAction,
 )
-from app.db.sessions import insert_own_note, list_own_sessions
+from app.db.sessions import (
+    delete_own_note,
+    insert_own_note,
+    list_own_sessions,
+    update_own_note,
+)
 from app.domain.models import Actor
 from app.services import play
 
@@ -33,6 +43,7 @@ router = APIRouter(prefix="/sessions")
 Player = Depends(current_user)
 Pool = Depends(get_pool)
 SessionId = Depends(session_id_param)
+NoteId = Depends(note_id_param)
 
 
 # Start or resume an attempt at a case (201 new, 200 resumed)
@@ -114,6 +125,46 @@ def add_note(
     if note is None:
         raise not_found("Session")
     return note
+
+
+# Replace a note's text; same visibility rule as adding one
+@router.put("/{session_id}/notes/{note_id}", response_model=Note)
+def edit_note(
+    body: AddNote,
+    user: Actor = Player,
+    session_id: UUID = SessionId,
+    note_id: UUID = NoteId,
+    pool: ConnectionPool = Pool,
+):
+    with pool.connection() as conn:
+        note = update_own_note(
+            conn,
+            note_id,
+            session_id,
+            user.id,
+            user.organization_id,
+            body.body,
+        )
+    if note is None:
+        raise not_found("Note")
+    return note
+
+
+# Remove a note for good (204, no body)
+@router.delete("/{session_id}/notes/{note_id}", status_code=204)
+def delete_note(
+    user: Actor = Player,
+    session_id: UUID = SessionId,
+    note_id: UUID = NoteId,
+    pool: ConnectionPool = Pool,
+):
+    with pool.connection() as conn:
+        deleted = delete_own_note(
+            conn, note_id, session_id, user.id, user.organization_id
+        )
+    if not deleted:
+        raise not_found("Note")
+    return Response(status_code=204)
 
 
 # Submit the diagnosis; ends the attempt and stores its score

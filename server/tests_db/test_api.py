@@ -144,6 +144,16 @@ class As:
             path, json=body, headers=self.issuer.auth(self.user_id)
         )
 
+    # PUT body to path as this user
+    def put(self, path, body=None):
+        return self.client.put(
+            path, json=body, headers=self.issuer.auth(self.user_id)
+        )
+
+    # DELETE path as this user
+    def delete(self, path):
+        return self.client.delete(path, headers=self.issuer.auth(self.user_id))
+
 
 # as_(ALICE).get("/cases")
 @pytest.fixture
@@ -302,6 +312,7 @@ def test_sessions_are_private(as_, start, submit):
     session = start(ALICE)
     path = f"/sessions/{session['id']}"
     missing = as_(BOB).get("/sessions/aaaaaaaa-aaaa-4aaa-8aaa-0000000000ee")
+    note = as_(ALICE).post(f"{path}/notes", {"body": "Alice's"}).json()
 
     read = as_(BOB).get(path)
     assert read.status_code == 404
@@ -312,17 +323,20 @@ def test_sessions_are_private(as_, start, submit):
         bob.post(f"{path}/actions", {"actionId": ECG_ID}),
         bob.post(f"{path}/questions", {"body": "Fever?"}),
         bob.post(f"{path}/notes", {"body": "mine now"}),
+        bob.put(f"{path}/notes/{note['id']}", {"body": "mine now"}),
+        bob.delete(f"{path}/notes/{note['id']}"),
         submit(BOB, session["id"], "adverse-drug-reaction", "certain"),
         bob.post(f"{path}/reveal"),
     ]
-    assert [res.status_code for res in writes] == [404] * 5
+    assert [res.status_code for res in writes] == [404] * 7
 
     # Nothing Bob tried changed Alice's attempt
     after = as_(ALICE).get(path).json()
     assert after["movesRemaining"] == 10
     assert after["pointsRemaining"] == 1000
     assert after["status"] == "in_progress"
-    assert after["actions"] == after["questions"] == after["notes"] == []
+    assert after["actions"] == after["questions"] == []
+    assert [n["body"] for n in after["notes"]] == ["Alice's"]
     assert after["submission"] is None
 
 
@@ -345,6 +359,8 @@ def test_lists_own_sessions(as_, start):
 def test_play_stops_when_case_hidden(as_, start, submit, admin):
     session = start(STUDENT, ORG_CASE_ID)
     path = f"/sessions/{session['id']}"
+    note = as_(STUDENT).post(f"{path}/notes", {"body": "Early"}).json()
+    note_path = f"{path}/notes/{note['id']}"
     admin.execute(
         "update users set organization_id = null where id = %s", [STUDENT]
     )
@@ -354,9 +370,11 @@ def test_play_stops_when_case_hidden(as_, start, submit, admin):
             student.post(f"{path}/actions", {"actionId": ORG_CASE_ACTION_ID}),
             student.post(f"{path}/questions", {"body": "Still here?"}),
             student.post(f"{path}/notes", {"body": "Still here?"}),
+            student.put(note_path, {"body": "Still here?"}),
+            student.delete(note_path),
             submit(STUDENT, session["id"], "infection", "certain"),
         ]
-        assert [res.status_code for res in writes] == [404] * 4
+        assert [res.status_code for res in writes] == [404] * 6
         assert student.get(path).status_code == 200
     finally:
         admin.execute(
@@ -461,6 +479,48 @@ def test_notes(as_, start):
     assert [n["body"] for n in notes] == [note]
     blank = as_(ALICE).post(f"{path}/notes", {"body": "   "})
     assert blank.status_code == 400
+
+
+# A note can be rewritten (stamping updatedAt) and then deleted
+def test_edit_and_delete_note(as_, start):
+    session = start(ALICE)
+    path = f"/sessions/{session['id']}"
+    alice = as_(ALICE)
+    created = alice.post(f"{path}/notes", {"body": "First thought"}).json()
+    assert created["updatedAt"] is None
+    note_path = f"{path}/notes/{created['id']}"
+
+    edited = alice.put(note_path, {"body": "  Second thought  "})
+    body = edited.json()
+    assert edited.status_code == 200
+    assert (body["id"], body["body"]) == (created["id"], "Second thought")
+    assert body["createdAt"] == created["createdAt"]
+    assert body["updatedAt"] >= body["createdAt"]
+    assert alice.get(path).json()["notes"] == [body]
+
+    assert alice.put(note_path, {"body": ""}).status_code == 400
+    deleted = alice.delete(note_path)
+    assert (deleted.status_code, deleted.content) == (204, b"")
+    assert alice.get(path).json()["notes"] == []
+    assert error_of(alice.delete(note_path)) == (404, "NOT_FOUND")
+    malformed = alice.put(f"{path}/notes/not-a-uuid", {"body": "x"})
+    assert malformed.status_code == 404
+
+
+# Another player's note can't be reached through your own session
+def test_note_must_match_session(as_, start):
+    alices = start(ALICE)
+    note = (
+        as_(ALICE)
+        .post(f"/sessions/{alices['id']}/notes", {"body": "Mine"})
+        .json()
+    )
+    bobs = start(BOB)
+    wrong = f"/sessions/{bobs['id']}/notes/{note['id']}"
+    assert as_(BOB).put(wrong, {"body": "Taken"}).status_code == 404
+    assert as_(BOB).delete(wrong).status_code == 404
+    notes = as_(ALICE).get(f"/sessions/{alices['id']}").json()["notes"]
+    assert [n["body"] for n in notes] == ["Mine"]
 
 
 # A correct diagnosis is scored on the server

@@ -160,10 +160,12 @@ class Question(ApiModel):
     asked_at: datetime
 
 
+# updated_at stays null until the note is first edited
 class Note(ApiModel):
     id: UUID
     body: str
     created_at: datetime
+    updated_at: datetime | None
 
 
 class SubmissionOut(ApiModel):

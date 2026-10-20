@@ -34,7 +34,7 @@ endpoints, backed by the database.
   input and output shapes, psycopg 3 for SQL, PyJWT for tokens.
   Interactive API docs are generated at **`/docs`**.
 - **115 unit tests** (100% branch coverage of the game rules still
-  enforced) and **76 database tests**, including **32 end-to-end API
+  enforced) and **78 database tests**, including **34 end-to-end API
   tests** against the local Supabase stack.
 
 ---
@@ -46,7 +46,7 @@ npx supabase start                 # Docker Desktop running
 uv sync --directory server         # Python + packages, first time
 cp server/.env.example server/.env # local values work as-is
 npm run dev:server                 # API on http://localhost:3000
-npm run test:db                    # 76 database + API tests
+npm run test:db                    # 78 database + API tests
 ```
 
 To call it by hand, log in through Supabase Auth to get a token:
@@ -84,6 +84,8 @@ All except `POST /me` also need a profile (see §3).
 | `POST /sessions/{id}/actions` | `{ actionId }` — spend an investigation or a free hint (201) |
 | `POST /sessions/{id}/questions` | `{ body }` — ask ARIA (2 moves, −15%); answered by a stub for now |
 | `POST /sessions/{id}/notes` | `{ body }` — private note, allowed after the attempt ends but not once the case is hidden |
+| `PUT /sessions/{id}/notes/{noteId}` | `{ body }` — rewrite a note; sets `updatedAt` (null until first edit) |
+| `DELETE /sessions/{id}/notes/{noteId}` | Delete a note (204) |
 | `POST /sessions/{id}/submission` | `{ hypothesisCategoryId, confidence }` — the one diagnosis for this attempt |
 | `POST /sessions/{id}/reveal` | Give up and see the answer; finishes the case |
 
@@ -134,7 +136,7 @@ browser ──Bearer token──▶ API
   the same 404 as asking for one that doesn't exist.
 - **Visible cases only, all the way through.** The visibility rule is
   checked when an attempt starts **and** on every move, question,
-  note, submission and reveal. If a case is unpublished to fix it, or a
+  note (add, edit, delete), submission and reveal. If a case is unpublished to fix it, or a
   student leaves the university, play stops. Their own history stays
   readable.
 - **Nothing early.** The briefing lists actions without results. A
@@ -215,7 +217,7 @@ as an unmodified library). CI runs `pip-audit` alongside `npm audit`.
 | Suite | Where | Needs |
 |---|---|---|
 | Game rules, token checks, error mapping, validation (114) | `server/tests/` | nothing — `npm test` |
-| Schema (44) and API end to end (32) | `server/tests_db/` | `npx supabase start`, then `npm run test:db` |
+| Schema (44) and API end to end (34) | `server/tests_db/` | `npx supabase start`, then `npm run test:db` |
 
 The API tests sign tokens with their own throwaway ES256 key, so they
 can make expired, forged or wrong-audience tokens. One test also logs
