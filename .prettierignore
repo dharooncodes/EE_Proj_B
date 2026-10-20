@@ -7,6 +7,10 @@ dist/
 coverage/
 package-lock.json
 supabase/.temp/
+# Python virtualenv and caches (vendored .js/.json/.md inside)
+.venv/
+.pytest_cache/
+.ruff_cache/
 
 # --- Docs (hand-formatted; Prettier would re-pad tables) ---
 *.md

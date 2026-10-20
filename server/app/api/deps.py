@@ -1,0 +1,69 @@
+# Author:      Wajid Ali Saleem Chaudhry
+# Description: FastAPI dependencies — the database pool, the caller's
+#              verified identity (S2) and their profile, with role and
+#              org read from our users table, never the token (S3).
+
+import re
+from uuid import UUID
+
+from fastapi import Depends, Request
+from psycopg_pool import ConnectionPool
+
+from app.api.errors import HttpError, not_found
+from app.auth.tokens import InvalidTokenError, TokenVerifier
+from app.db.users import find_user
+from app.domain.models import Actor
+
+# "Bearer <token>"; the scheme name is case-insensitive (RFC 7235)
+BEARER = re.compile(r"^Bearer ([A-Za-z0-9._~+/=-]+)$", re.IGNORECASE)
+
+
+# Pool created at startup (see app.main)
+def get_pool(request: Request) -> ConnectionPool:
+    return request.app.state.pool
+
+
+# The caller's user id from a valid bearer token, else 401 (S2)
+def current_user_id(request: Request) -> UUID:
+    match = BEARER.match(request.headers.get("authorization", ""))
+    if not match:
+        raise HttpError(401, "UNAUTHENTICATED", "Log in first")
+    verifier: TokenVerifier = request.app.state.verifier
+    try:
+        return verifier.verify(match.group(1))
+    except InvalidTokenError:
+        # Same reply for expired, forged or malformed tokens
+        raise HttpError(
+            401, "UNAUTHENTICATED", "Invalid or expired token"
+        ) from None
+
+
+# The caller's profile (an Actor); 403 until POST /me created it
+def current_user(
+    user_id: UUID = Depends(current_user_id),
+    pool: ConnectionPool = Depends(get_pool),
+) -> Actor:
+    with pool.connection() as conn:
+        row = find_user(conn, user_id)
+    if row is None:
+        raise HttpError(403, "PROFILE_REQUIRED", "Create a profile")
+    return Actor(row["id"], row["role"], row["organization_id"])
+
+
+# Text to UUID; anything malformed is simply "not found" (not a 422),
+# so a bad id looks exactly like a missing one
+def _parse_id(raw: str, what: str) -> UUID:
+    try:
+        return UUID(raw)
+    except ValueError:
+        raise not_found(what) from None
+
+
+# {case_id} from the path
+def case_id_param(case_id: str) -> UUID:
+    return _parse_id(case_id, "Case")
+
+
+# {session_id} from the path
+def session_id_param(session_id: str) -> UUID:
+    return _parse_id(session_id, "Session")

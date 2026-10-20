@@ -1,0 +1,61 @@
+# Author:      Wajid Ali Saleem Chaudhry
+# Description: Case lifecycle draft -> in_review -> published (S12).
+#              Decides whether a status change is allowed and returns
+#              the audit row recording who made it and when.
+
+from datetime import datetime
+from types import MappingProxyType
+
+from app.domain.errors import DomainError
+from app.domain.models import Actor, CaseForReview, StatusChange
+
+# Every allowed change and which org-scoped roles may make it. Internal
+# admins may make any of these on any org's case; nothing else exists.
+TRANSITIONS = MappingProxyType(
+    {
+        ("draft", "in_review"): ("author", "org_admin"),  # submit
+        ("in_review", "draft"): ("org_admin",),  # reject
+        ("in_review", "published"): ("org_admin",),  # approve
+        ("published", "draft"): ("org_admin",),  # unpublish to edit
+    }
+)
+
+
+# Raise unless this actor may move this case along this transition
+def _assert_allowed(
+    case: CaseForReview, key: tuple[str, str], actor: Actor
+) -> None:
+    if actor.role == "admin":
+        return
+    if actor.organization_id != case.organization_id:
+        raise DomainError("FORBIDDEN", "Case belongs to another org")
+    if actor.role not in TRANSITIONS[key]:
+        raise DomainError("FORBIDDEN", "Role may not make this change")
+    # A university may approve its own cases, not the shared library's
+    if key == ("in_review", "published") and case.visibility == "public":
+        raise DomainError(
+            "PUBLIC_NEEDS_ADMIN",
+            "Only an internal admin can publish to the public library",
+        )
+
+
+# New status plus audit row, or a DomainError if the change is refused
+def transition_case_status(
+    case: CaseForReview, next_status: str, actor: Actor, now: datetime
+) -> tuple[str, StatusChange]:
+    key = (case.status, next_status)
+    if key not in TRANSITIONS:
+        raise DomainError(
+            "INVALID_TRANSITION", f"Cannot go {case.status}>{next_status}"
+        )
+    _assert_allowed(case, key, actor)
+    if next_status == "published" and not case.correct_category_id:
+        raise DomainError("MISSING_ANSWER", "Set the correct answer first")
+    change = StatusChange(
+        case_id=case.id,
+        from_status=case.status,
+        to_status=next_status,
+        changed_by=actor.id,
+        changed_at=now,
+    )
+    return next_status, change

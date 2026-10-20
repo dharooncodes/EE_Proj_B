@@ -1,0 +1,218 @@
+# Author:      Wajid Ali Saleem Chaudhry
+# Description: Game flows for the Player API. Each one runs in a
+#              single transaction on a locked row, asks the pure domain
+#              rules what is allowed (S10), then writes the result.
+
+from collections.abc import Callable
+from dataclasses import replace
+from uuid import UUID
+
+from psycopg import Connection
+from psycopg_pool import ConnectionPool
+
+from app.api.errors import HttpError, not_found
+from app.db import cases as case_db
+from app.db import sessions as session_db
+from app.db.pool import transaction
+from app.domain.attempts import next_attempt, reveal_solution
+from app.domain.errors import DomainError
+from app.domain.models import Action, Actor, AttemptRecord, Session
+from app.domain.moves import ask_question, spend_move
+from app.domain.scoring import score_submission
+
+# Reply to every ARIA question until the assistant exists (FR-10 is
+# out of scope beyond this stub — BUILD_PLAN §10)
+ARIA_STUB_ANSWER = "ARIA is not available yet. Your question has been logged."
+
+# --- Helpers ---
+
+
+# True when fn() runs without a domain rule refusing it
+def _permits(fn: Callable[[], object]) -> bool:
+    try:
+        fn()
+    except DomainError:
+        return False
+    return True
+
+
+# Attempt rows in the shape next_attempt / reveal_solution expect
+def _attempt_records(rows: list[dict]) -> list[AttemptRecord]:
+    return [
+        AttemptRecord(
+            attempt=row["attempt"],
+            status=row["status"],
+            is_correct=row["is_correct"],
+            confidence=row["confidence"],
+            revealed=row["revealed"],
+        )
+        for row in rows
+    ]
+
+
+# The caller's playable session locked for update, or a 404 (S6, S7)
+def _lock_or_not_found(conn: Connection, session_id: UUID, user: Actor) -> dict:
+    row = session_db.lock_own_session(
+        conn, session_id, user.id, user.organization_id
+    )
+    if row is None:
+        raise not_found("Session")
+    return row
+
+
+# A locked session row as the domain's Session (without taken actions)
+def _as_session(row: dict) -> Session:
+    return Session(
+        case_id=row["case_id"],
+        status=row["status"],
+        moves_remaining=row["moves_remaining"],
+        starting_points=row["starting_points"],
+        points_remaining=row["points_remaining"],
+    )
+
+
+# --- Reads ---
+
+
+# Session as the player may see it: progress, unlocked results, what
+# they can do next, and the answer only once the case is finished
+def describe_session(
+    pool: ConnectionPool, session_id: UUID, user_id: UUID
+) -> dict:
+    with pool.connection() as conn:
+        view = session_db.find_own_session_view(conn, session_id, user_id)
+        if view is None:
+            raise not_found("Session")
+
+        rows = session_db.list_attempts(conn, user_id, view["case_id"])
+        attempts = _attempt_records(rows)
+        is_latest = rows[-1]["id"] == view["id"]
+        finished = any(a.is_correct is True or a.revealed for a in attempts)
+        case_rules = {
+            "difficulty": view["difficulty"],
+            "starting_moves": view["starting_moves"],
+        }
+        return view | {
+            "can_retry": is_latest
+            and _permits(lambda: next_attempt(attempts, **case_rules)),
+            "can_reveal": is_latest
+            and _permits(lambda: reveal_solution(attempts)),
+            # Never sent before the player solves or gives up (S8)
+            "correct_category": session_db.find_correct_category(
+                conn, view["case_id"]
+            )
+            if finished
+            else None,
+        }
+
+
+# --- Writes ---
+
+
+# Resume the open attempt at a case, or start the next one. Returns
+# (session id, whether it was created).
+def start_or_resume(
+    pool: ConnectionPool, user: Actor, case_id: UUID
+) -> tuple[UUID, bool]:
+    with transaction(pool) as conn:
+        # Hidden and missing cases look the same (S7)
+        case = case_db.find_visible_case(conn, case_id, user.organization_id)
+        if case is None:
+            raise not_found("Case")
+
+        session_db.lock_user(conn, user.id)
+        rows = session_db.list_attempts(conn, user.id, case_id)
+        open_attempt = next(
+            (row for row in rows if row["status"] == "in_progress"), None
+        )
+        if open_attempt:
+            return open_attempt["id"], False
+
+        new = next_attempt(
+            _attempt_records(rows),
+            difficulty=case["difficulty"],
+            starting_moves=case["starting_moves"],
+        )
+        return session_db.insert_session(conn, user.id, case_id, new), True
+
+
+# Spend an investigation or a free hint and unlock its result
+def take_action(
+    pool: ConnectionPool, user: Actor, session_id: UUID, action_id: UUID
+) -> None:
+    with transaction(pool) as conn:
+        row = _lock_or_not_found(conn, session_id, user)
+        action = session_db.find_case_action(conn, row["case_id"], action_id)
+        if action is None:
+            raise not_found("Action")
+
+        taken = session_db.find_taken_actions(conn, session_id)
+        session = replace(
+            _as_session(row),
+            taken_action_ids=tuple(a["id"] for a in taken),
+            hints_used=sum(a["kind"] == "consult" for a in taken),
+        )
+        after = spend_move(
+            session, Action(**action), hint_limit=row["hint_limit"]
+        )
+        session_db.record_action(conn, session_id, row["case_id"], action_id)
+        session_db.save_progress(conn, session_id, after)
+
+
+# Ask ARIA a question: costs moves and points, answered by the stub
+def ask_aria(
+    pool: ConnectionPool, user: Actor, session_id: UUID, body: str
+) -> dict:
+    with transaction(pool) as conn:
+        row = _lock_or_not_found(conn, session_id, user)
+        after = ask_question(_as_session(row))
+        question = session_db.record_question(conn, session_id, body)
+        session_db.save_progress(conn, session_id, after)
+        return question | {"answer": ARIA_STUB_ANSWER}
+
+
+# Submit the attempt's one diagnosis (S11); the server alone decides
+# whether it is right and what it scores (S10)
+def submit_diagnosis(
+    pool: ConnectionPool,
+    user: Actor,
+    session_id: UUID,
+    *,
+    category_id: UUID,
+    confidence: str,
+) -> dict:
+    with transaction(pool) as conn:
+        row = _lock_or_not_found(conn, session_id, user)
+        if not session_db.category_exists(conn, category_id):
+            raise HttpError(400, "INVALID_INPUT", "Unknown category")
+
+        session = _as_session(row)
+        is_correct = category_id == row["correct_category_id"]
+        score = score_submission(
+            session, is_correct=is_correct, confidence=confidence
+        )
+        session_db.record_submission(
+            conn,
+            session_id,
+            category_id=category_id,
+            confidence=confidence,
+            is_correct=is_correct,
+            score=score,
+        )
+        session_db.save_progress(
+            conn, session_id, replace(session, status="submitted")
+        )
+        return {"is_correct": is_correct, "score": score}
+
+
+# Give up on the case and see the answer; only from its latest, ended
+# attempt, and it finishes the case for this player
+def reveal(pool: ConnectionPool, user: Actor, session_id: UUID) -> None:
+    with transaction(pool) as conn:
+        # Same lock order as start_or_resume (user first): no deadlocks
+        session_db.lock_user(conn, user.id)
+        row = _lock_or_not_found(conn, session_id, user)
+        rows = session_db.list_attempts(conn, user.id, row["case_id"])
+        if reveal_solution(_attempt_records(rows)) != row["attempt"]:
+            raise DomainError("NOT_LATEST_ATTEMPT", "Reveal the latest try")
+        session_db.mark_revealed(conn, session_id)
