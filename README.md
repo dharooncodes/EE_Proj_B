@@ -56,7 +56,7 @@ npm run dev
 | What | URL |
 |---|---|
 | Client (React) | http://localhost:5173 |
-| API server (Express) | http://localhost:3000 — try `/health` |
+| API server (Express) | http://localhost:3000 — try `/health`; the Player API is described in [docs/phase-3-api.md](docs/phase-3-api.md) |
 | Supabase Studio (database browser) | http://127.0.0.1:54323 |
 | Mailpit (catches local sign-up emails) | http://127.0.0.1:54324 |
 
@@ -91,7 +91,7 @@ on `main`.
 |---|---|
 | `npm run dev` | Client and server together, with live reload |
 | `npm test` | Unit tests (Vitest) — no database needed; fails below 100% coverage of `server/src/domain` |
-| `npm run test:db -w server` | Database tests — needs `npx supabase start` |
+| `npm run test:db -w server` | Database and API integration tests — needs `npx supabase start` |
 | `npm run lint` | ESLint on client and server |
 | `npm run format` | Format everything with Prettier |
 | `npm run format:check` | Check formatting without changing files |

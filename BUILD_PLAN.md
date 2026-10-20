@@ -70,7 +70,9 @@ EE_Proj_B/
 ├── server/
 │   └── src/
 │       ├── domain/         pure logic: scoring, moves, case status
+│       ├── services/       game flows: one locked transaction each
 │       ├── routes/         Express routers
+│       ├── auth/           Supabase token verification
 │       ├── middleware/     auth (JWT), role/org guards, errors
 │       ├── db/             pool, queries
 │       └── app.js          Express app (exported for tests)
@@ -438,12 +440,17 @@ valid status changes allowed, each one recorded).
 - JWT-verification middleware; role/org guard helpers
 - `POST /me` — creates the caller's `users` row on first login
   (always `player`, records terms acceptance); `GET /me`
-- `GET /cases` (published, filtered by visibility), `GET /cases/:id`
-- `POST /sessions` (start or resume), `GET /sessions/:id`
+- `GET /cases` (published, filtered by visibility), `GET /cases/:id`,
+  `GET /hypothesis-categories`
+- `POST /sessions` (start, resume or retry), `GET /sessions/:id`
 - `POST /sessions/:id/actions` — spends a move, returns the result
+- `POST /sessions/:id/questions` — ARIA (stub answer)
 - `POST /sessions/:id/notes`
 - `POST /sessions/:id/submission` — locks the session, stores score
+- `POST /sessions/:id/reveal` — shows the answer, finishes the case
 - `GET /me/stats`
+- Every move/submission locks the session row (`select … for
+  update`); details in [`docs/phase-3-api.md`](docs/phase-3-api.md)
 
 **Security:** S2 (token checked on every request), S3 (roles from
 our table), S4 (sign-up creates players only), S6 (own progress
