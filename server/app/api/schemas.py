@@ -174,6 +174,18 @@ class SubmissionOut(ApiModel):
     submitted_at: datetime
 
 
+# One row of the caller's attempt list
+class SessionSummary(ApiModel):
+    id: UUID
+    case_id: UUID
+    attempt: int
+    status: str
+    moves_remaining: int
+    points_remaining: int
+    started_at: datetime
+    completed_at: datetime | None
+
+
 class SessionView(ApiModel):
     id: UUID
     case_id: UUID

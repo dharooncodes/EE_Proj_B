@@ -326,6 +326,21 @@ def test_sessions_are_private(as_, start, submit):
     assert after["submission"] is None
 
 
+# The attempt list holds only the caller's own sessions, newest first
+def test_lists_own_sessions(as_, start):
+    assert as_(ALICE).get("/sessions").json() == []
+    session = start(ALICE)
+
+    listed = as_(ALICE).get("/sessions")
+    assert listed.status_code == 200
+    [row] = listed.json()
+    assert row["id"] == session["id"]
+    assert (row["caseId"], row["attempt"]) == (PUBLIC_CASE_ID, 1)
+    assert (row["status"], row["movesRemaining"]) == ("in_progress", 10)
+    assert "actions" not in row  # a summary, not the full view
+    assert as_(BOB).get("/sessions").json() == []
+
+
 # Leaving the org stops play on its case; history stays readable
 def test_play_stops_when_case_hidden(as_, start, submit, admin):
     session = start(STUDENT, ORG_CASE_ID)
@@ -338,9 +353,10 @@ def test_play_stops_when_case_hidden(as_, start, submit, admin):
         writes = [
             student.post(f"{path}/actions", {"actionId": ORG_CASE_ACTION_ID}),
             student.post(f"{path}/questions", {"body": "Still here?"}),
+            student.post(f"{path}/notes", {"body": "Still here?"}),
             submit(STUDENT, session["id"], "infection", "certain"),
         ]
-        assert [res.status_code for res in writes] == [404, 404, 404]
+        assert [res.status_code for res in writes] == [404] * 4
         assert student.get(path).status_code == 200
     finally:
         admin.execute(
@@ -386,7 +402,7 @@ def test_spend_move(as_, start):
         {"actionId": ECG_ID, "movesRemaining": 99, "pointsRemaining": 1},
     )
     body = res.json()
-    assert res.status_code == 200
+    assert res.status_code == 201
     assert (body["movesRemaining"], body["pointsRemaining"]) == (9, 950)
     assert "Bradycardia" in body["actions"][0]["resultBody"]
     assert "Bradycardia (HR 48)" in [s["name"] for s in body["symptoms"]]

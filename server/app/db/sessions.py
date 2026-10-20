@@ -52,6 +52,21 @@ def lock_own_session(
 # --- Attempts ---
 
 
+# All of the caller's attempts, newest first. Not filtered by case
+# visibility: a player's own history stays readable.
+def list_own_sessions(conn: Connection, user_id: UUID) -> list[dict]:
+    return conn.execute(
+        """
+        select id, case_id, attempt, status, moves_remaining,
+               points_remaining, started_at, completed_at
+          from player_sessions
+         where user_id = %(user_id)s
+         order by started_at desc, attempt desc
+        """,
+        {"user_id": user_id},
+    ).fetchall()
+
+
 # Every attempt the player has made at a case, oldest first
 def list_attempts(conn: Connection, user_id: UUID, case_id: UUID) -> list[dict]:
     return conn.execute(
@@ -183,18 +198,31 @@ def record_question(conn: Connection, session_id: UUID, body: str) -> dict:
     ).fetchone()
 
 
-# Add a note to the caller's own session; None if it is not theirs
+# Add a note to the caller's own session on a case they can still
+# see; None if it is not theirs or the case is hidden (S6, S7)
 def insert_own_note(
-    conn: Connection, session_id: UUID, user_id: UUID, body: str
+    conn: Connection,
+    session_id: UUID,
+    user_id: UUID,
+    org_id: UUID | None,
+    body: str,
 ) -> dict | None:
     return conn.execute(
-        """
+        f"""
         insert into session_notes (session_id, body)
-        select ps.id, %(body)s from player_sessions ps
+        select ps.id, %(body)s
+          from player_sessions ps
+          join cases c on c.id = ps.case_id
          where ps.id = %(session_id)s and ps.user_id = %(user_id)s
+           and {VISIBLE_CASE}
         returning id, body, created_at
         """,
-        {"session_id": session_id, "user_id": user_id, "body": body},
+        {
+            "session_id": session_id,
+            "user_id": user_id,
+            "org_id": org_id,
+            "body": body,
+        },
     ).fetchone()
 
 

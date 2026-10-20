@@ -15,13 +15,14 @@ from app.api.schemas import (
     AskQuestion,
     Note,
     QuestionResult,
+    SessionSummary,
     SessionView,
     StartSession,
     SubmissionResult,
     SubmitDiagnosis,
     TakeAction,
 )
-from app.db.sessions import insert_own_note
+from app.db.sessions import insert_own_note, list_own_sessions
 from app.domain.models import Actor
 from app.services import play
 
@@ -48,6 +49,13 @@ def start_session(
     return play.describe_session(pool, session_id, user.id)
 
 
+# The caller's own attempts at every case, newest first
+@router.get("", response_model=list[SessionSummary])
+def list_sessions(user: Actor = Player, pool: ConnectionPool = Pool):
+    with pool.connection() as conn:
+        return list_own_sessions(conn, user.id)
+
+
 # Current state of one of the caller's attempts
 @router.get("/{session_id}", response_model=SessionView)
 def read_session(
@@ -58,8 +66,11 @@ def read_session(
     return play.describe_session(pool, session_id, user.id)
 
 
-# Spend a move (or a free hint); the reply includes its result
-@router.post("/{session_id}/actions", response_model=SessionView)
+# Spend a move (or a free hint); 201 as it records a new action. The
+# reply is the whole session, which includes the action's result.
+@router.post(
+    "/{session_id}/actions", response_model=SessionView, status_code=201
+)
 def take_action(
     body: TakeAction,
     user: Actor = Player,
@@ -87,7 +98,8 @@ def ask_question(
     }
 
 
-# Private working notes; allowed at any time, even after the end
+# Private working notes; allowed even after the attempt ends, but not
+# once the case is hidden from the player (same rule as play, S7)
 @router.post("/{session_id}/notes", response_model=Note, status_code=201)
 def add_note(
     body: AddNote,
@@ -96,7 +108,9 @@ def add_note(
     pool: ConnectionPool = Pool,
 ):
     with pool.connection() as conn:
-        note = insert_own_note(conn, session_id, user.id, body.body)
+        note = insert_own_note(
+            conn, session_id, user.id, user.organization_id, body.body
+        )
     if note is None:
         raise not_found("Session")
     return note

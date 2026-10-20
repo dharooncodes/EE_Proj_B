@@ -33,8 +33,8 @@ endpoints, backed by the database.
 - Written in **Python**: FastAPI for the web layer, pydantic for
   input and output shapes, psycopg 3 for SQL, PyJWT for tokens.
   Interactive API docs are generated at **`/docs`**.
-- **114 unit tests** (100% branch coverage of the game rules still
-  enforced) and **75 database tests**, including **31 end-to-end API
+- **115 unit tests** (100% branch coverage of the game rules still
+  enforced) and **76 database tests**, including **32 end-to-end API
   tests** against the local Supabase stack.
 
 ---
@@ -46,7 +46,7 @@ npx supabase start                 # Docker Desktop running
 uv sync --directory server         # Python + packages, first time
 cp server/.env.example server/.env # local values work as-is
 npm run dev:server                 # API on http://localhost:3000
-npm run test:db                    # 75 database + API tests
+npm run test:db                    # 76 database + API tests
 ```
 
 To call it by hand, log in through Supabase Auth to get a token:
@@ -79,10 +79,11 @@ All except `POST /me` also need a profile (see §3).
 | `GET /cases/{id}` | Briefing: patient, history, vitals, story, symptoms known from the start, and the action menu (labels and costs only) |
 | `GET /hypothesis-categories` | The answer options |
 | `POST /sessions` | `{ caseId }` — resume the open attempt (200) or start the next one (201) |
+| `GET /sessions` | The caller's own attempts, newest first (id, case, attempt, status, moves and points left, times) |
 | `GET /sessions/{id}` | Progress, unlocked results and symptoms, questions, notes, submission, `canRetry` / `canReveal` |
-| `POST /sessions/{id}/actions` | `{ actionId }` — spend an investigation or a free hint |
+| `POST /sessions/{id}/actions` | `{ actionId }` — spend an investigation or a free hint (201) |
 | `POST /sessions/{id}/questions` | `{ body }` — ask ARIA (2 moves, −15%); answered by a stub for now |
-| `POST /sessions/{id}/notes` | `{ body }` — private note, allowed at any time |
+| `POST /sessions/{id}/notes` | `{ body }` — private note, allowed after the attempt ends but not once the case is hidden |
 | `POST /sessions/{id}/submission` | `{ hypothesisCategoryId, confidence }` — the one diagnosis for this attempt |
 | `POST /sessions/{id}/reveal` | Give up and see the answer; finishes the case |
 
@@ -94,10 +95,11 @@ Errors always look like `{ "error": { "code", "message" } }`:
 | Status | When |
 |---|---|
 | 400 | Body fails validation (`INVALID_INPUT`), bad JSON |
-| 401 | Missing, expired, forged or wrong-audience token |
+| 401 | Missing, expired, forged or wrong-audience token; sends `WWW-Authenticate: Bearer` |
 | 403 | No profile yet (`PROFILE_REQUIRED`) |
 | 404 | Missing **or not yours / not visible** — deliberately the same |
 | 409 | A game rule said no: `NOT_ENOUGH_MOVES`, `ALREADY_TAKEN`, `NO_HINTS_LEFT`, `SESSION_LOCKED`, `CASE_SOLVED`, `NO_ATTEMPTS_LEFT`, `ATTEMPT_IN_PROGRESS`, `SOLUTION_REVEALED`, `NOT_LATEST_ATTEMPT` |
+| 405 | Wrong method for a known path; `Allow` lists the right ones |
 | 413 | Body over 100 kB |
 | 500 | Anything unexpected — generic message, details only in the server log |
 
@@ -132,7 +134,7 @@ browser ──Bearer token──▶ API
   the same 404 as asking for one that doesn't exist.
 - **Visible cases only, all the way through.** The visibility rule is
   checked when an attempt starts **and** on every move, question,
-  submission and reveal. If a case is unpublished to fix it, or a
+  note, submission and reveal. If a case is unpublished to fix it, or a
   student leaves the university, play stops. Their own history stays
   readable.
 - **Nothing early.** The briefing lists actions without results. A
@@ -213,7 +215,7 @@ as an unmodified library). CI runs `pip-audit` alongside `npm audit`.
 | Suite | Where | Needs |
 |---|---|---|
 | Game rules, token checks, error mapping, validation (114) | `server/tests/` | nothing — `npm test` |
-| Schema (44) and API end to end (31) | `server/tests_db/` | `npx supabase start`, then `npm run test:db` |
+| Schema (44) and API end to end (32) | `server/tests_db/` | `npx supabase start`, then `npm run test:db` |
 
 The API tests sign tokens with their own throwaway ES256 key, so they
 can make expired, forged or wrong-audience tokens. One test also logs
