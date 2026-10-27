@@ -80,8 +80,9 @@ so Mailpit's SMTP port (54325) is exposed.
 ### Database
 
 The schema lives in `supabase/migrations/` (plain SQL, applied in
-order) and local sample data in `supabase/seed.sql`. One command
-rebuilds the local database from scratch:
+order) and local sample data in `supabase/seed.sql`. See
+[supabase/README.md](supabase/README.md) for how the database is meant
+to work. One command rebuilds the local database from scratch:
 
 ```bash
 npx supabase db reset        # drop, re-apply all migrations, re-seed
