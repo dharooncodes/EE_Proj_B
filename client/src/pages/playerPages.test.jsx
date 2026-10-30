@@ -95,10 +95,22 @@ describe("CaseList", () => {
   // A solved case opens its attempt for review, no API write
   it("reviews a solved case", async () => {
     servePlayerApi({
-      sessions: [summary({ id: "s3", status: "submitted", isCorrect: true })],
+      sessions: [
+        summary({ id: "s1", status: "submitted", isCorrect: false, score: 0 }),
+        summary({
+          id: "s3",
+          attempt: 2,
+          status: "submitted",
+          isCorrect: true,
+          score: 750,
+        }),
+      ],
     })
     const { router } = renderRoute("/disciplines/internal-medicine", signedIn)
-    await screen.findByText("Solved")
+    const row = (await screen.findByText("Solved")).closest("li")
+    // Rich row: attempts so far and best score
+    expect(row).toHaveTextContent("Attempts2")
+    expect(row).toHaveTextContent("Best750 pts")
     await userEvent.click(screen.getByRole("button", { name: /Review/ }))
     expect(router.state.location.pathname).toBe("/play/s3")
   })

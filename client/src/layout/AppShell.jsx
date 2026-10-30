@@ -12,7 +12,11 @@ import { ThemeToggle } from "../components/ThemeToggle.jsx"
 // Logo mark + wordmark, linking home
 function Logo() {
   return (
-    <Link to="/" className="flex items-center gap-2">
+    <Link
+      to="/"
+      aria-label="Diagnosis Unknown — home"
+      className="flex items-center gap-2"
+    >
       <span
         aria-hidden="true"
         className="flex h-8 w-8 items-center justify-center rounded-full
@@ -20,7 +24,11 @@ function Logo() {
       >
         +
       </span>
-      <span className="font-serif text-sm uppercase tracking-wide">
+      {/* Wordmark hidden on narrow screens; the mark still links home */}
+      <span
+        aria-hidden="true"
+        className="hidden font-serif text-sm uppercase tracking-wide sm:inline"
+      >
         Diagnosis <span className="neon-text font-sans font-bold">Unknown</span>
       </span>
     </Link>
@@ -35,7 +43,10 @@ const NAV_LINK =
 function NavLinks() {
   const { session } = useAuth()
   return (
-    <nav aria-label="Main" className="flex items-center gap-6">
+    <nav
+      aria-label="Main"
+      className="flex flex-wrap items-center gap-x-6 gap-y-2"
+    >
       {session && (
         <>
           <NavLink to="/disciplines" className={NAV_LINK}>
@@ -103,10 +114,11 @@ export function AppShell() {
         Skip to content
       </a>
       <header
-        className="flex items-center justify-between border-b border-line
-          bg-page/80 px-6 py-4 backdrop-blur-md"
+        className="flex flex-wrap items-center justify-between gap-4
+          border-b border-line bg-page/80 px-4 py-3 backdrop-blur-md
+          sm:px-6 sm:py-4"
       >
-        <div className="flex items-center gap-6">
+        <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
           <Logo />
           <span aria-hidden="true" className="hidden text-muted md:inline">
             |
@@ -124,9 +136,9 @@ export function AppShell() {
       </main>
 
       <footer
-        className="flex items-center justify-between border-t border-line
-          bg-page/80 px-6 py-3 text-xs tracking-wider text-muted
-          backdrop-blur-md"
+        className="flex items-center justify-between gap-4 border-t
+          border-line bg-page/80 px-4 py-3 text-xs tracking-wider
+          text-muted backdrop-blur-md sm:px-6"
       >
         <DisclaimerLink />
         <span>&copy; 2026 EmberEngine.gg</span>

@@ -58,7 +58,7 @@ export function ResultView({ session, categories, retry, reveal }) {
           <strong className="text-accent">
             {session.correctCategory.name}
           </strong>
-          . Open the medical detail on each result in the Data tab to see why.
+          . Open the medical detail on each piece of evidence to see why.
         </p>
       )}
       <div className="flex flex-wrap gap-3">

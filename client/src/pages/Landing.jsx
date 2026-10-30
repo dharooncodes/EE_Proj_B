@@ -1,15 +1,10 @@
 // Author:      Wajid Ali Saleem Chaudhry
-// Description: Landing page hero from index.html, with the way in:
-//              sign in / register, or straight to the cases.
+// Description: Landing page from index.html — the logo and title over
+//              the scrolling heartbeat. Sign-in lives in the header.
 
-import { Link } from "react-router"
 import { useAuth } from "../auth/auth.js"
 
-const CTA =
-  "rounded border px-6 py-2 text-sm font-semibold uppercase " +
-  "tracking-wider transition"
-
-// Title, tagline, the scrolling ECG trace and the call to action
+// Title over the ECG trace
 export function Landing() {
   const { session, expired } = useAuth()
 
@@ -28,38 +23,27 @@ export function Landing() {
           Your session expired. Please sign in again.
         </p>
       )}
-      <h1 className="mb-4 font-serif text-5xl uppercase tracking-wide">
-        Diagnosis <span className="neon-text font-sans font-bold">Unknown</span>
-      </h1>
-      <p className="mb-8 max-w-xl text-sm uppercase tracking-widest text-muted">
-        A clinical reasoning game for medical trainees
-      </p>
-      {session ? (
-        <Link
-          to="/disciplines"
-          className={`${CTA} border-accent text-accent hover:bg-accent
-            hover:text-on-accent`}
+      <h1
+        className="flex flex-wrap items-center justify-center gap-4
+          font-serif text-4xl uppercase tracking-wide sm:text-5xl
+          lg:text-6xl"
+      >
+        <span
+          aria-hidden="true"
+          className="flex h-[1.1em] w-[1.1em] items-center justify-center
+            rounded-full border-2 border-accent font-sans text-[0.6em]
+            font-bold text-accent"
         >
-          Go to cases
-        </Link>
-      ) : (
-        <div className="flex gap-4">
-          <Link
-            to="?auth=login"
-            className={`${CTA} border-accent text-accent hover:bg-accent
-              hover:text-on-accent`}
-          >
-            Sign in
-          </Link>
-          <Link
-            to="?auth=register"
-            className={`${CTA} border-accent-2 text-accent-2
-              hover:bg-accent-2 hover:text-on-accent`}
-          >
-            Register
-          </Link>
-        </div>
-      )}
+          +
+        </span>
+        <span>
+          Diagnosis{" "}
+          <span className="neon-text font-sans font-bold">Unknown</span>
+        </span>
+      </h1>
+      <p className="mt-4 text-sm uppercase tracking-[0.35em] text-muted">
+        Clinical reasoning game
+      </p>
     </section>
   )
 }

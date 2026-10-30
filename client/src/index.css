@@ -20,6 +20,7 @@
   --on-accent: #0d1522;
   --accent-2: #c084fc;
   --danger: #f87171;
+  --warn: #e8b86d;
   --grid-line: rgb(255 255 255 / 0.05);
   --glow: rgb(79 209 197 / 0.5);
   --panel-glow: rgb(168 85 247 / 0.4);
@@ -37,6 +38,7 @@
   --on-accent: #ffffff;
   --accent-2: #7e22ce;
   --danger: #b91c1c;
+  --warn: #92400e;
   --grid-line: rgb(0 0 0 / 0.05);
   --glow: rgb(79 209 197 / 0.2);
   --panel-glow: rgb(168 85 247 / 0.2);
@@ -55,11 +57,18 @@
   --color-on-accent: var(--on-accent);
   --color-accent-2: var(--accent-2);
   --color-danger: var(--danger);
+  --color-warn: var(--warn);
   --font-serif: Georgia, "Times New Roman", serif;
   --font-sans: "Segoe UI", Tahoma, Geneva, Verdana, sans-serif;
 }
 
 /* --- Base --- */
+
+/* Fluid scale: every size is in rem, so the whole UI grows with the
+   screen — 16px at 1280 wide, 20px at 2560 (1440p), capped both ways */
+html {
+  font-size: clamp(15px, calc(12px + 0.3125vw), 22px);
+}
 
 body {
   background-color: var(--page);
@@ -94,18 +103,20 @@ body {
   text-shadow: 0 0 5px var(--glow);
 }
 
-/* Scrolling heartbeat trace behind the landing page */
+/* Scrolling heartbeat trace behind the landing page. Sized in rem
+   (one 300x100 beat = 18.75rem x 6.25rem) so it scales with the UI. */
 .ecg-line {
-  height: 100px;
+  height: 6.25rem;
   opacity: 0.3;
   background-image: url("./assets/ecg.svg");
   background-repeat: repeat-x;
+  background-size: 18.75rem 6.25rem;
   animation: ecg-scroll 1.5s linear infinite;
 }
 
 @keyframes ecg-scroll {
   to {
-    background-position: -300px 0;
+    background-position: -18.75rem 0;
   }
 }
 
@@ -141,5 +152,11 @@ dialog::backdrop {
   *::after {
     animation: none !important;
     transition: none !important;
+  }
+
+  /* The heartbeat is the brand's signature, faint and decorative: keep
+     it moving, but slowly, rather than freezing it into a picture */
+  .ecg-line {
+    animation: ecg-scroll 6s linear infinite !important;
   }
 }

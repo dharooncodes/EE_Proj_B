@@ -77,7 +77,7 @@ function contrast(a, b) {
 
 // Every text colour on every surface it is used on
 const PAIRS = [
-  ...["ink", "muted", "accent", "accent-2", "danger"].flatMap((text) =>
+  ...["ink", "muted", "accent", "accent-2", "danger", "warn"].flatMap((text) =>
     ["page", "panel", "field"].map((bg) => [text, bg]),
   ),
   ["on-accent", "accent"],

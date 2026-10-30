@@ -46,33 +46,30 @@ function capturePost(path, respond, status = 201) {
   return bodies
 }
 
-// The progress bar with this accessible name
-const meter = (name) => screen.getByRole("meter", { name })
+// The moves badge in the play bar, e.g. "9 / 10 moves left"
+const movesBadge = () => screen.getByText(/moves left/)
 
 describe("layout", () => {
-  // Patient Story, Workspace and Decision Panel all render
-  it("shows the three panels", async () => {
+  // Actions left, evidence centre, patient file right (the mockup)
+  it("lays out the three panels", async () => {
     await openPlay()
-    screen.getByText("George Hargreaves")
-    screen.getByText("67 · Male · Retired teacher")
-    screen.getByText("Dry cough.")
-    screen.getByText("Admitted.")
-    expect(meter("Moves left")).toHaveAttribute("value", "10")
-    screen.getByRole("button", { name: /Review blood results/ })
-    screen.getByText(/AI assistant — coming soon/)
-    screen.getByRole("link", { name: "Save & Exit" })
-  })
+    const actions = screen.getByRole("complementary", { name: "Actions" })
+    within(actions).getByRole("button", { name: /Review blood results/ })
+    within(actions).getByText(/AI assistant — coming soon/)
 
-  // Tabs follow the arrow keys
-  it("switches tabs from the keyboard", async () => {
-    await openPlay()
-    const data = screen.getByRole("tab", { name: "Data" })
-    data.focus()
-    await user.keyboard("{ArrowRight}")
-    const clues = screen.getByRole("tab", { name: "Clues (1)" })
-    expect(clues).toHaveFocus()
-    expect(clues).toHaveAttribute("aria-selected", "true")
-    within(screen.getByRole("tabpanel")).getByText("Key symptom")
+    const file = screen.getByRole("complementary", { name: "Patient file" })
+    within(file).getByText("George Hargreaves")
+    within(file).getByText("67 · Male · Retired teacher")
+    within(file).getByText("Dry cough.")
+    within(file).getByText("Admitted.")
+
+    expect(movesBadge()).toHaveTextContent("10 / 10 moves left")
+    screen.getByRole("link", { name: "Save & Exit" })
+    // Every investigation starts as a locked card
+    expect(screen.getAllByText("Not yet reviewed")).toHaveLength(2)
+    expect(screen.getByText("Cough").closest("li")).toHaveTextContent(
+      "Cough (key symptom)",
+    )
   })
 
   it("is accessible", async () => {
@@ -108,7 +105,12 @@ describe("investigating", () => {
     )
     expect(posts).toEqual([{ actionId: BLOODS.id }])
     await screen.findByText("Review blood results result")
-    expect(meter("Moves left")).toHaveAttribute("value", "9")
+    expect(movesBadge()).toHaveTextContent("9 / 10 moves left")
+    // One fewer locked card, and the action is marked used
+    expect(screen.getAllByText("Not yet reviewed")).toHaveLength(1)
+    expect(
+      screen.getByRole("button", { name: /Review blood results/ }),
+    ).toBeDisabled()
 
     await user.click(
       screen.getByRole("button", { name: "+ show medical detail" }),
@@ -176,12 +178,17 @@ describe("investigating", () => {
     const posts = capturePost("/sessions/s1/actions", () =>
       sessionView({ hintsUsed: 1, actions: [taken(CONSULT)] }),
     )
-    const consult = screen.getByRole("button", { name: /Free hint · 1 left/ })
+    const consult = screen.getByRole("button", {
+      name: /1 free hint remaining/,
+    })
     await user.click(consult)
     expect(posts).toEqual([{ actionId: CONSULT.id }])
-    await screen.findByText(/Consulted — see the Data tab/)
+    // The advice pops up, and can be dismissed
+    await screen.findByText(/— senior consultant/)
+    await user.click(screen.getByRole("button", { name: "dismiss ↓" }))
+    expect(screen.queryByText(/— senior consultant/)).toBeNull()
     expect(
-      screen.getByRole("button", { name: /Consult Dr. Nadia Chen/ }),
+      screen.getByRole("button", { name: /Dr. Nadia Chen/ }),
     ).toBeDisabled()
   })
 })
@@ -210,12 +217,15 @@ describe("diagnosis", () => {
       http.get(apiUrl("/sessions"), () => HttpResponse.json([])),
     )
 
-    await user.selectOptions(
-      screen.getByLabelText("What is causing the symptoms?"),
-      "h1",
+    const submitButton = screen.getByRole("button", {
+      name: "Submit accusation →",
+    })
+    expect(submitButton).toBeDisabled() // nothing chosen yet
+    await user.click(
+      screen.getByRole("radio", { name: "Adverse Drug Reaction" }),
     )
     await user.click(screen.getByRole("radio", { name: "Certain" }))
-    await user.click(screen.getByRole("button", { name: "Submit diagnosis" }))
+    await user.click(submitButton)
     const dialog = screen.getByRole("dialog", { name: "Submit diagnosis?" })
     within(dialog).getByText(/Adverse Drug Reaction, certain/)
     await user.click(within(dialog).getByRole("button", { name: "Submit" }))
@@ -228,7 +238,7 @@ describe("diagnosis", () => {
     screen.getByRole("link", { name: "Back to cases" })
     // The form is gone once the attempt has ended
     expect(
-      screen.queryByRole("button", { name: "Submit diagnosis" }),
+      screen.queryByRole("button", { name: "Submit accusation →" }),
     ).toBeNull()
   })
 
@@ -303,12 +313,11 @@ describe("notes", () => {
       createdAt: "2026-10-30T10:10:00Z",
       updatedAt: null,
     }))
-    await user.click(screen.getByRole("tab", { name: "Hypothesis (0)" }))
     await user.type(screen.getByLabelText("New note"), "Check the drugs")
     await user.click(screen.getByRole("button", { name: "Add note" }))
     await screen.findByText("Check the drugs")
     expect(screen.getByLabelText("New note")).toHaveValue("")
-    screen.getByRole("tab", { name: "Hypothesis (1)" })
+    screen.getByRole("heading", { name: "Your notes (1)" })
   })
 
   // A failed save rolls back but keeps the text to try again
@@ -322,12 +331,11 @@ describe("notes", () => {
         ),
       ),
     )
-    await user.click(screen.getByRole("tab", { name: "Hypothesis (0)" }))
     await user.type(screen.getByLabelText("New note"), "Check the drugs")
     await user.click(screen.getByRole("button", { name: "Add note" }))
     await screen.findByText(/Could not save your note/)
     expect(screen.getByLabelText("New note")).toHaveValue("Check the drugs")
-    screen.getByRole("tab", { name: "Hypothesis (0)" })
+    screen.getByRole("heading", { name: "Your notes (0)" })
   })
 })
 
@@ -392,20 +400,16 @@ describe("review fixes", () => {
     capturePost("/sessions/s1/actions", () =>
       sessionView({ movesRemaining: 9, actions: [taken(BLOODS)] }),
     )
-    await user.click(screen.getByRole("tab", { name: "Hypothesis (0)" }))
     await user.type(screen.getByLabelText("New note"), "Hmm")
     await user.click(screen.getByRole("button", { name: "Add note" }))
-    await user.click(screen.getByRole("tab", { name: /Data/ }))
     await user.click(
       screen.getByRole("button", { name: /Review blood results/ }),
     )
     await screen.findByText("Review blood results result")
 
-    await user.click(screen.getByRole("tab", { name: /Hypothesis/ }))
     await screen.findByText(/Could not save your note/)
-    await user.click(screen.getByRole("tab", { name: /Data/ }))
     screen.getByText("Review blood results result")
-    expect(meter("Moves left")).toHaveAttribute("value", "9")
+    expect(movesBadge()).toHaveTextContent("9 / 10 moves left")
   })
 
   // An error from one attempt is gone on the next attempt
@@ -429,7 +433,7 @@ describe("review fixes", () => {
 
     capturePost("/sessions", () => ({ id: "s2" }))
     await user.click(screen.getByRole("button", { name: "Try again" }))
-    await screen.findByText("Attempt 2")
+    await screen.findByText(/Attempt 2/)
     expect(screen.queryByText("Old try")).toBeNull()
   })
 })
