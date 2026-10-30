@@ -2,9 +2,10 @@
 
 **Status:** Approved by the team on 2026-10-14 (PR #1)
 **Requirements:** see [`FNFR.md`](FNFR.md)
-**Visual references:** [`index.html`](index.html) (landing page with
-login/register and light/dark toggle) ·
-[`homepage.html`](homepage.html) (three-panel game screen)
+**Visual references:** the static prototypes `index.html`,
+`homepage.html`, `dashboard.html` and `about_us.html` were rebuilt as
+the React client in Phase 4 and then removed; they remain in git
+history (last present in commit `cd220ee`).
 
 This document is the plan for turning the static prototypes into a
 working web app. Every piece of work should map to a phase below;
@@ -64,9 +65,15 @@ The frontend never queries the database directly.
 EE_Proj_B/
 ├── client/                 React app (Vite)
 │   └── src/
-│       ├── components/     panels, tabs, decision form
-│       ├── pages/          Play, CaseList, Authoring, Login
-│       └── api/            fetch wrappers that attach the JWT
+│       ├── auth/           Supabase Auth session, sign-in modal, guard
+│       ├── components/     shared UI: modal, tabs, chips, CAPTCHA
+│       ├── content/        disclaimer text, team list
+│       ├── layout/         page frame (header, footer)
+│       ├── lib/            api() fetch wrapper, queries, auth client
+│       ├── pages/          one component per route
+│       ├── play/           the three play panels and their API hooks
+│       ├── theme/          light/dark theme
+│       └── test/           test setup, fakes and fixtures
 ├── server/                 Python (uv project: pyproject.toml, uv.lock)
 │   ├── app/
 │   │   ├── domain/         pure logic: scoring, moves, case status
@@ -80,8 +87,6 @@ EE_Proj_B/
 ├── supabase/               migrations, seed.sql, local config
 ├── e2e/                    Playwright smoke test
 ├── .github/workflows/      CI
-├── index.html              landing page prototype (until Phase 4)
-├── homepage.html           game screen prototype (until Phase 4)
 ├── FNFR.md
 └── BUILD_PLAN.md
 ```
@@ -465,6 +470,10 @@ player cannot read or write another player's session, and cannot
 see another org's org-only cases.
 
 ### Phase 4 — Player UI
+
+**Status:** done 2026-10-30 — see
+[`docs/phase-4-ui.md`](docs/phase-4-ui.md).
+
 - Landing page rebuilt from `index.html`, including the light/dark
   theme toggle; its login/register modal wired to Supabase Auth
 - Sign-up (with CAPTCHA + disclaimer/terms acceptance), login,

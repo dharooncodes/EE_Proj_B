@@ -14,7 +14,3 @@ supabase/.temp/
 
 # --- Docs (hand-formatted; Prettier would re-pad tables) ---
 *.md
-
-# --- Static HTML prototypes (reference only, owned by the team) ---
-# Every .html at the repo root; client/index.html is still formatted
-/*.html

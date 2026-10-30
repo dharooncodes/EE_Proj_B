@@ -192,7 +192,13 @@ function RegisterForm() {
         minLength={MIN_PASSWORD}
         autoComplete="new-password"
       />
-      <div className="max-h-32 overflow-y-auto rounded border border-line p-3">
+      {/* Focusable so keyboard users can scroll the full text */}
+      <div
+        role="region"
+        aria-label="Disclaimer and terms"
+        tabIndex={0}
+        className="max-h-32 overflow-y-auto rounded border border-line p-3"
+      >
         <DisclaimerText />
       </div>
       <div className="flex items-start gap-2 text-sm">
