@@ -1,0 +1,153 @@
+// Author:      Wajid Ali Saleem Chaudhry
+// Description: Hypothesis tab — the player's own notes for this
+//              attempt: add, edit and delete.
+
+import { useId, useState } from "react"
+import { useAddNote, useDeleteNote, useEditNote } from "./playApi.js"
+
+const MAX_NOTE = 5000 // matches the API's limit
+
+const FIELD =
+  "w-full rounded border border-line bg-field p-2 text-sm text-ink " +
+  "outline-none focus:border-accent"
+const SMALL_BUTTON =
+  "text-xs uppercase tracking-wider text-muted hover:text-accent " +
+  "disabled:opacity-50"
+
+// One note, viewable or in edit mode
+function NoteItem({ note, sessionId }) {
+  const edit = useEditNote(sessionId)
+  const remove = useDeleteNote(sessionId)
+  const [draft, setDraft] = useState(null) // null = not editing
+  const pending = String(note.id).startsWith("pending-")
+  const label = useId()
+
+  // Save the edit; on failure keep the draft open to try again
+  const save = () => {
+    const body = draft.trim()
+    if (!body) return
+    edit.mutate({ noteId: note.id, body }, { onSuccess: () => setDraft(null) })
+  }
+
+  if (draft !== null) {
+    return (
+      <li className="space-y-2">
+        <label htmlFor={label} className="sr-only">
+          Edit note
+        </label>
+        <textarea
+          id={label}
+          value={draft}
+          maxLength={MAX_NOTE}
+          onChange={(event) => setDraft(event.target.value)}
+          rows={3}
+          className={FIELD}
+        />
+        {edit.isError && (
+          <p role="alert" className="text-xs text-danger">
+            Could not save the change. Please try again.
+          </p>
+        )}
+        <div className="flex gap-4">
+          <button type="button" onClick={save} className={SMALL_BUTTON}>
+            Save
+          </button>
+          <button
+            type="button"
+            onClick={() => setDraft(null)}
+            className={SMALL_BUTTON}
+          >
+            Cancel
+          </button>
+        </div>
+      </li>
+    )
+  }
+
+  return (
+    <li className="rounded border border-line bg-field p-3">
+      <p className="whitespace-pre-wrap text-sm">{note.body}</p>
+      {remove.isError && (
+        <p role="alert" className="mt-1 text-xs text-danger">
+          Could not delete this note. Please try again.
+        </p>
+      )}
+      <div className="mt-2 flex gap-4">
+        <button
+          type="button"
+          disabled={pending}
+          onClick={() => setDraft(note.body)}
+          className={SMALL_BUTTON}
+        >
+          Edit
+        </button>
+        <button
+          type="button"
+          disabled={pending || remove.isPending}
+          onClick={() => remove.mutate(note.id)}
+          className={SMALL_BUTTON}
+        >
+          Delete
+        </button>
+      </div>
+    </li>
+  )
+}
+
+// The note list and a box to add one
+export function NotesPanel({ session }) {
+  const add = useAddNote(session.id)
+  const [text, setText] = useState("")
+  const label = useId()
+
+  // Add the note; the box keeps the text if saving fails
+  const submit = (event) => {
+    event.preventDefault()
+    const body = text.trim()
+    if (!body) return
+    add.mutate(body, { onSuccess: () => setText("") })
+  }
+
+  return (
+    <div className="space-y-4">
+      {session.notes.length === 0 ? (
+        <p className="text-sm text-muted">
+          No notes yet. Jot down what you suspect and why.
+        </p>
+      ) : (
+        <ul className="space-y-3">
+          {session.notes.map((note) => (
+            <NoteItem key={note.id} note={note} sessionId={session.id} />
+          ))}
+        </ul>
+      )}
+      <form onSubmit={submit} className="space-y-2">
+        <label htmlFor={label} className="block text-sm text-muted">
+          New note
+        </label>
+        <textarea
+          id={label}
+          value={text}
+          maxLength={MAX_NOTE}
+          onChange={(event) => setText(event.target.value)}
+          rows={3}
+          className={FIELD}
+        />
+        {add.isError && (
+          <p role="alert" className="text-xs text-danger">
+            Could not save your note. It&apos;s still here — try again.
+          </p>
+        )}
+        <button
+          type="submit"
+          disabled={!text.trim() || add.isPending}
+          className="rounded border border-accent px-4 py-1 text-sm
+            uppercase tracking-wider text-accent hover:bg-accent
+            hover:text-on-accent disabled:opacity-50"
+        >
+          Add note
+        </button>
+      </form>
+    </div>
+  )
+}

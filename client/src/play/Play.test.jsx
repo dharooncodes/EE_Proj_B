@@ -1,0 +1,331 @@
+// Author:      Wajid Ali Saleem Chaudhry
+// Description: Tests for the play view — panels, spending moves,
+//              hints, diagnosis, retry, reveal, notes and failures.
+
+import { screen, waitFor, within } from "@testing-library/react"
+import userEvent from "@testing-library/user-event"
+import { HttpResponse, http } from "msw"
+import { describe, expect, it } from "vitest"
+import { makeSession } from "../test/fakeAuth.js"
+import {
+  BLOODS,
+  CATEGORIES,
+  CONSULT,
+  MRI,
+  servePlay,
+  sessionView,
+  taken,
+} from "../test/playFixtures.js"
+import { a11yViolations, renderRoute } from "../test/render.jsx"
+import { apiUrl, server } from "../test/server.js"
+
+const user = userEvent.setup()
+
+// Open the play view for session s1, signed in
+async function openPlay(session = sessionView()) {
+  servePlay(session)
+  const view = renderRoute(`/play/${session.id}`, {
+    session: makeSession(),
+  })
+  await screen.findByRole("heading", { name: BRIEFING_TITLE })
+  return view
+}
+const BRIEFING_TITLE = "The Man Who Couldn't Stop Coughing"
+
+// Record POST bodies sent to path, answering with respond(body)
+function capturePost(path, respond, status = 201) {
+  const bodies = []
+  server.use(
+    http.post(apiUrl(path), async ({ request }) => {
+      const text = await request.text()
+      const body = text ? JSON.parse(text) : null
+      bodies.push(body)
+      return HttpResponse.json(respond(body), { status })
+    }),
+  )
+  return bodies
+}
+
+const meter = (name) => screen.getByRole("meter", { name })
+
+describe("layout", () => {
+  // Patient Story, Workspace and Decision Panel all render
+  it("shows the three panels", async () => {
+    await openPlay()
+    screen.getByText("George Hargreaves")
+    screen.getByText("67 · Male · Retired teacher")
+    screen.getByText("Dry cough.")
+    screen.getByText("Admitted.")
+    expect(meter("Moves left")).toHaveAttribute("value", "10")
+    screen.getByRole("button", { name: /Review blood results/ })
+    screen.getByText(/AI assistant — coming soon/)
+    screen.getByRole("link", { name: "Save & Exit" })
+  })
+
+  // Tabs follow the arrow keys
+  it("switches tabs from the keyboard", async () => {
+    await openPlay()
+    const data = screen.getByRole("tab", { name: "Data" })
+    data.focus()
+    await user.keyboard("{ArrowRight}")
+    const clues = screen.getByRole("tab", { name: "Clues (1)" })
+    expect(clues).toHaveFocus()
+    expect(clues).toHaveAttribute("aria-selected", "true")
+    within(screen.getByRole("tabpanel")).getByText("Key symptom")
+  })
+
+  it("is accessible", async () => {
+    const { container } = await openPlay()
+    expect(await a11yViolations(container)).toEqual([])
+  })
+
+  // A session the player cannot see is "not found"
+  it("handles a missing attempt", async () => {
+    servePlay()
+    server.use(
+      http.get(apiUrl("/sessions/nope"), () =>
+        HttpResponse.json(
+          { error: { code: "NOT_FOUND", message: "Session not found" } },
+          { status: 404 },
+        ),
+      ),
+    )
+    renderRoute("/play/nope", { session: makeSession() })
+    await screen.findByText(/This attempt doesn't exist/)
+  })
+})
+
+describe("investigating", () => {
+  // The server's session replaces ours: moves and the new result
+  it("spends a move and shows the result", async () => {
+    await openPlay()
+    const posts = capturePost("/sessions/s1/actions", () =>
+      sessionView({ movesRemaining: 9, actions: [taken(BLOODS)] }),
+    )
+    await user.click(
+      screen.getByRole("button", { name: /Review blood results/ }),
+    )
+    expect(posts).toEqual([{ actionId: BLOODS.id }])
+    await screen.findByText("Review blood results result")
+    expect(meter("Moves left")).toHaveAttribute("value", "9")
+
+    await user.click(
+      screen.getByRole("button", { name: "+ show medical detail" }),
+    )
+    screen.getByText("Hyperkalaemia")
+  })
+
+  // Two-move actions ask first; cancelling sends nothing
+  it("confirms costly actions", async () => {
+    await openPlay()
+    const posts = capturePost("/sessions/s1/actions", () => sessionView())
+    await user.click(screen.getByRole("button", { name: /MRI/ }))
+    const dialog = screen.getByRole("dialog", { name: "Spend moves?" })
+    within(dialog).getByText(/costs 2 moves/)
+    await user.click(within(dialog).getByRole("button", { name: "Cancel" }))
+    expect(posts).toEqual([])
+
+    await user.click(screen.getByRole("button", { name: /MRI/ }))
+    await user.click(screen.getByRole("button", { name: "Investigate" }))
+    await waitFor(() => expect(posts).toEqual([{ actionId: MRI.id }]))
+  })
+
+  // Actions the player can't afford are disabled
+  it("disables unaffordable actions", async () => {
+    await openPlay(sessionView({ movesRemaining: 1 }))
+    expect(screen.getByRole("button", { name: /MRI/ })).toBeDisabled()
+    expect(
+      screen.getByRole("button", { name: /Review blood results/ }),
+    ).toBeEnabled()
+  })
+
+  // A refusal shows the server's reason and reloads the session
+  it("reports a refused move", async () => {
+    await openPlay()
+    let reloads = 0
+    server.use(
+      http.post(apiUrl("/sessions/s1/actions"), () =>
+        HttpResponse.json(
+          {
+            error: {
+              code: "NOT_ENOUGH_MOVES",
+              message: "Not enough moves left",
+            },
+          },
+          { status: 409 },
+        ),
+      ),
+      http.get(apiUrl("/sessions/s1"), () => {
+        reloads += 1
+        return HttpResponse.json(sessionView())
+      }),
+    )
+    await user.click(
+      screen.getByRole("button", { name: /Review blood results/ }),
+    )
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Not enough moves left",
+    )
+    await waitFor(() => expect(reloads).toBeGreaterThan(0))
+  })
+
+  // The consultant is a free hint, used once
+  it("uses a free hint", async () => {
+    await openPlay()
+    const posts = capturePost("/sessions/s1/actions", () =>
+      sessionView({ hintsUsed: 1, actions: [taken(CONSULT)] }),
+    )
+    const consult = screen.getByRole("button", { name: /Free hint · 1 left/ })
+    await user.click(consult)
+    expect(posts).toEqual([{ actionId: CONSULT.id }])
+    await screen.findByText(/Consulted — see the Data tab/)
+    expect(
+      screen.getByRole("button", { name: /Consult Dr. Nadia Chen/ }),
+    ).toBeDisabled()
+  })
+})
+
+describe("diagnosis", () => {
+  // Pick a category and confidence, confirm, then see the result
+  it("submits and shows a correct result", async () => {
+    await openPlay()
+    const posts = capturePost("/sessions/s1/submission", () => ({
+      isCorrect: true,
+      score: 1080,
+      session: sessionView({
+        status: "submitted",
+        submission: {
+          hypothesisCategoryId: "h1",
+          confidence: "certain",
+          isCorrect: true,
+          score: 1080,
+          submittedAt: "2026-10-30T10:20:00Z",
+        },
+        correctCategory: CATEGORIES[0],
+      }),
+    }))
+    server.use(
+      http.get(apiUrl("/me/stats"), () => HttpResponse.json({})),
+      http.get(apiUrl("/sessions"), () => HttpResponse.json([])),
+    )
+
+    await user.selectOptions(
+      screen.getByLabelText("What is causing the symptoms?"),
+      "h1",
+    )
+    await user.click(screen.getByRole("radio", { name: "Certain" }))
+    await user.click(screen.getByRole("button", { name: "Submit diagnosis" }))
+    const dialog = screen.getByRole("dialog", { name: "Submit diagnosis?" })
+    within(dialog).getByText(/Adverse Drug Reaction, certain/)
+    await user.click(within(dialog).getByRole("button", { name: "Submit" }))
+
+    expect(posts).toEqual([
+      { hypothesisCategoryId: "h1", confidence: "certain" },
+    ])
+    await screen.findByRole("heading", { name: "Correct diagnosis" })
+    screen.getByText("You scored 1080 points.")
+    screen.getByRole("link", { name: "Back to cases" })
+    // The form is gone once the attempt has ended
+    expect(
+      screen.queryByRole("button", { name: "Submit diagnosis" }),
+    ).toBeNull()
+  })
+
+  // A miss offers a retry, which opens the next attempt
+  it("retries after a miss", async () => {
+    const { router } = await openPlay(
+      sessionView({
+        status: "submitted",
+        submission: {
+          hypothesisCategoryId: "h2",
+          confidence: "unsure",
+          isCorrect: false,
+          score: 0,
+          submittedAt: "2026-10-30T10:20:00Z",
+        },
+        canRetry: true,
+        canReveal: true,
+      }),
+    )
+    screen.getByText("Infection isn't the cause. No points this time.")
+    const posts = capturePost("/sessions", () => ({ id: "s2" }))
+    server.use(http.get(apiUrl("/sessions"), () => HttpResponse.json([])))
+    await user.click(screen.getByRole("button", { name: "Try again" }))
+    expect(posts).toEqual([{ caseId: "c1" }])
+    await waitFor(() => expect(router.state.location.pathname).toBe("/play/s2"))
+  })
+
+  // Revealing asks first, then shows the answer
+  it("reveals the answer", async () => {
+    await openPlay(
+      sessionView({
+        status: "submitted",
+        submission: {
+          hypothesisCategoryId: "h2",
+          confidence: "unsure",
+          isCorrect: false,
+          score: 0,
+          submittedAt: "2026-10-30T10:20:00Z",
+        },
+        canReveal: true,
+      }),
+    )
+    const posts = capturePost(
+      "/sessions/s1/reveal",
+      () =>
+        sessionView({
+          status: "submitted",
+          revealedAt: "2026-10-30T10:25:00Z",
+          correctCategory: CATEGORIES[0],
+        }),
+      200,
+    )
+    server.use(
+      http.get(apiUrl("/me/stats"), () => HttpResponse.json({})),
+      http.get(apiUrl("/sessions"), () => HttpResponse.json([])),
+    )
+    await user.click(screen.getByRole("button", { name: "Reveal answer" }))
+    await user.click(screen.getByRole("button", { name: "Reveal" }))
+    expect(posts).toEqual([null])
+    await screen.findByRole("heading", { name: "Answer revealed" })
+    screen.getByText("Adverse Drug Reaction")
+  })
+})
+
+describe("notes", () => {
+  // Shown at once, then replaced by the saved note
+  it("adds a note", async () => {
+    await openPlay()
+    capturePost("/sessions/s1/notes", (body) => ({
+      id: "n1",
+      body: body.body,
+      createdAt: "2026-10-30T10:10:00Z",
+      updatedAt: null,
+    }))
+    await user.click(screen.getByRole("tab", { name: "Hypothesis (0)" }))
+    await user.type(screen.getByLabelText("New note"), "Check the drugs")
+    await user.click(screen.getByRole("button", { name: "Add note" }))
+    await screen.findByText("Check the drugs")
+    expect(screen.getByLabelText("New note")).toHaveValue("")
+    screen.getByRole("tab", { name: "Hypothesis (1)" })
+  })
+
+  // A failed save rolls back but keeps the text to try again
+  it("keeps the text when saving fails", async () => {
+    await openPlay()
+    server.use(
+      http.post(apiUrl("/sessions/s1/notes"), () =>
+        HttpResponse.json(
+          { error: { code: "INTERNAL", message: "x" } },
+          { status: 500 },
+        ),
+      ),
+    )
+    await user.click(screen.getByRole("tab", { name: "Hypothesis (0)" }))
+    await user.type(screen.getByLabelText("New note"), "Check the drugs")
+    await user.click(screen.getByRole("button", { name: "Add note" }))
+    await screen.findByText(/Could not save your note/)
+    expect(screen.getByLabelText("New note")).toHaveValue("Check the drugs")
+    screen.getByRole("tab", { name: "Hypothesis (0)" })
+  })
+})
