@@ -828,3 +828,18 @@ def test_real_supabase_token(pool):
     bad = live.get("/me", headers={"Authorization": f"Bearer {tampered}"})
     assert bad.status_code == 401
 
+
+# A connection that died while idle is replaced, not handed out
+def test_pool_replaces_dead_connection(admin):
+    pool = create_pool(API_URL)
+    try:
+        pool.wait()  # one idle connection, so it is the one reused
+        query = "select pg_backend_pid() as pid"
+        with pool.connection() as conn:
+            dead = conn.execute(query).fetchone()["pid"]
+        # Wait (up to 5 s) until the server has really dropped it
+        admin.execute("select pg_terminate_backend(%s, 5000)", [dead])
+        with pool.connection() as conn:
+            assert conn.execute(query).fetchone()["pid"] != dead
+    finally:
+        pool.close()
