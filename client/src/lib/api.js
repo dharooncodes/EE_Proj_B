@@ -1,0 +1,66 @@
+// Author:      Wajid Ali Saleem Chaudhry
+// Description: Fetch wrapper for our API — adds the caller's token,
+//              sends/parses JSON and turns error bodies into ApiError.
+
+const BASE_URL = import.meta.env.VITE_API_URL ?? "/api"
+
+// --- Errors ---
+
+// A non-2xx response; code is the API's error code (e.g. NOT_FOUND)
+export class ApiError extends Error {
+  // Keep the HTTP status and machine-readable code for callers
+  constructor(status, code, message) {
+    super(message)
+    this.name = "ApiError"
+    this.status = status
+    this.code = code
+  }
+}
+
+// --- Configuration ---
+
+// Set by the auth layer: where the token comes from and what to do
+// when the API says it is no longer valid
+let getToken = async () => null
+let onUnauthorized = () => {}
+
+// Wire the token source and the 401 handler (called once at start-up)
+export function configureApi(options) {
+  getToken = options.getToken ?? getToken
+  onUnauthorized = options.onUnauthorized ?? onUnauthorized
+}
+
+// --- Requests ---
+
+// Parse an error body; falls back to a generic code for non-JSON
+async function toApiError(res) {
+  const body = await res.json().catch(() => null)
+  const error = body?.error
+  return new ApiError(
+    res.status,
+    error?.code ?? "UNKNOWN",
+    error?.message ?? `Request failed (${res.status})`,
+  )
+}
+
+// Call the API: api("/cases") or api("/sessions", { method, body }).
+// Resolves to the parsed JSON (null for 204); throws ApiError.
+export async function api(path, { method = "GET", body } = {}) {
+  const headers = { Accept: "application/json" }
+  const token = await getToken()
+  if (token) headers.Authorization = `Bearer ${token}`
+  if (body !== undefined) headers["Content-Type"] = "application/json"
+
+  const res = await fetch(BASE_URL + path, {
+    method,
+    headers,
+    body: body === undefined ? undefined : JSON.stringify(body),
+  })
+
+  if (!res.ok) {
+    const error = await toApiError(res)
+    if (res.status === 401) onUnauthorized(error)
+    throw error
+  }
+  return res.status === 204 ? null : res.json()
+}

@@ -27,6 +27,7 @@ jobs:
       - run: npm ci
       - run: npm run format:check
       - run: npm run lint -w client
+      - run: npm test -w client
       - run: npm run build
 
   # --- Server (Python): lint, format, unit tests + domain coverage ---
