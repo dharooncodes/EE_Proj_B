@@ -26,6 +26,9 @@ from tests_db.helpers import ADMIN_URL, API_URL
 
 SUPABASE_URL = os.environ.get("SUPABASE_URL", "http://127.0.0.1:54321")
 
+# Cloudflare's dummy token, accepted by the test secret in config.toml
+TURNSTILE_TEST_TOKEN = "XXXX.DUMMY.TOKEN.XXXX"
+
 # --- Fixtures data ---
 
 # Seed content (supabase/seed.sql)
@@ -775,6 +778,8 @@ def real_login_token():
         json={
             "email": "player@example.com",
             "password": "diagnosis-local",  # gitleaks:allow
+            # CAPTCHA is on (S4); the local test secret accepts this
+            "gotrue_meta_security": {"captcha_token": TURNSTILE_TEST_TOKEN},
         },
         timeout=30,
     )

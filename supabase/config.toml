@@ -177,13 +177,17 @@ enabled = true
 # The base URL of your website. Used as an allow-list for redirects and for
 # constructing URLs used
 # in emails.
-site_url = "http://127.0.0.1:3000"
+# The player SPA (Vite dev server); email links land here
+site_url = "http://localhost:5173"
 # The public URL that Auth serves on. Defaults to the API external URL with
 # `/auth/v1` appended.
 # external_url = ""
 # A list of *exact* URLs that auth providers are permitted to redirect to post
 # authentication.
-additional_redirect_urls = ["https://127.0.0.1:3000"]
+additional_redirect_urls = [
+  "http://localhost:5173/**",
+  "http://127.0.0.1:5173/**",
+]
 # How long tokens are valid for, in seconds. Defaults to 3600 (1 hour), maximum
 # 604,800 (1 week).
 jwt_expiry = 3600
@@ -245,10 +249,13 @@ token_verifications = 30
 web3 = 30
 
 # Configure one of the supported captcha providers: `hcaptcha`, `turnstile`.
-# [auth.captcha]
-# enabled = true
-# provider = "hcaptcha"
-# secret = ""
+# Turnstile on sign-up, sign-in and password reset (S4). This is
+# Cloudflare's published always-pass TEST secret (not a credential);
+# production sets its real secret in the hosted dashboard only.
+[auth.captcha]
+enabled = true
+provider = "turnstile"
+secret = "1x0000000000000000000000000000000AA" # gitleaks:allow
 
 [auth.email]
 # Allow/disallow new user signups via email to your project.

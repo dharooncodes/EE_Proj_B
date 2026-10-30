@@ -1,8 +1,11 @@
 // Author:      Wajid Ali Saleem Chaudhry
 // Description: Page frame shared by every route — header with logo,
-//              About and theme toggle; footer with the disclaimer.
+//              About, sign-in/out and theme toggle; footer with the
+//              disclaimer; the sign-in modal.
 
-import { Link, Outlet } from "react-router"
+import { Link, Outlet, useLocation } from "react-router"
+import { useAuth } from "../auth/auth.js"
+import { AuthModal } from "../auth/AuthModal.jsx"
 import { DisclaimerLink } from "../components/Disclaimer.jsx"
 import { ThemeToggle } from "../components/ThemeToggle.jsx"
 
@@ -24,8 +27,40 @@ function Logo() {
   )
 }
 
-// Header, routed page, footer; actions = extra header controls
-export function AppShell({ actions = null }) {
+// Sign Out when signed in, else open the sign-in modal on this page
+function AccountButton() {
+  const { ready, session, signOut } = useAuth()
+  const location = useLocation()
+  const style =
+    "rounded border px-4 py-2 text-sm font-semibold uppercase " +
+    "tracking-wider transition"
+
+  if (!ready) return null
+  if (session) {
+    return (
+      <button
+        type="button"
+        onClick={signOut}
+        className={`${style} border-accent-2 text-accent-2
+          hover:bg-accent-2 hover:text-on-accent`}
+      >
+        Sign Out
+      </button>
+    )
+  }
+  return (
+    <Link
+      to={{ pathname: location.pathname, search: "?auth=login" }}
+      className={`${style} border-accent text-accent hover:bg-accent
+        hover:text-on-accent`}
+    >
+      Register / Sign In
+    </Link>
+  )
+}
+
+// Header, routed page, footer
+export function AppShell() {
   return (
     <div className="grid-bg flex min-h-screen flex-col">
       <a
@@ -53,7 +88,7 @@ export function AppShell({ actions = null }) {
           </Link>
         </div>
         <div className="flex items-center gap-4">
-          {actions}
+          <AccountButton />
           <ThemeToggle />
         </div>
       </header>
@@ -70,6 +105,7 @@ export function AppShell({ actions = null }) {
         <DisclaimerLink />
         <span>&copy; 2026 EmberEngine.gg</span>
       </footer>
+      <AuthModal />
     </div>
   )
 }

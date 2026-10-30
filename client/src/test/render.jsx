@@ -6,17 +6,23 @@ import { QueryClientProvider } from "@tanstack/react-query"
 import { render } from "@testing-library/react"
 import axe from "axe-core"
 import { RouterProvider, createMemoryRouter } from "react-router"
+import { AuthProvider } from "../auth/AuthProvider.jsx"
 import { createQueryClient } from "../lib/queryClient.js"
 import { routes } from "../routes.jsx"
 import { ThemeProvider } from "../theme/ThemeProvider.jsx"
+import { fakeAuth } from "./fakeAuth.js"
 
-// Render the app at path; returns RTL's result plus the router
-export function renderRoute(path = "/") {
+// Render the app at path (signed in if session is given); returns
+// RTL's result plus the router
+export function renderRoute(path = "/", { session = null } = {}) {
+  fakeAuth.session = session
   const router = createMemoryRouter(routes, { initialEntries: [path] })
   const result = render(
     <ThemeProvider>
       <QueryClientProvider client={createQueryClient()}>
-        <RouterProvider router={router} />
+        <AuthProvider>
+          <RouterProvider router={router} />
+        </AuthProvider>
       </QueryClientProvider>
     </ThemeProvider>,
   )

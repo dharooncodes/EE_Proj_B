@@ -81,6 +81,7 @@ const PAIRS = [
     ["page", "panel", "field"].map((bg) => [text, bg]),
   ),
   ["on-accent", "accent"],
+  ["on-accent", "accent-2"],
 ]
 
 describe.each([":root", ":root.light"])("%s contrast", (selector) => {

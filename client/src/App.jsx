@@ -1,10 +1,11 @@
 // Author:      Wajid Ali Saleem Chaudhry
 // Description: Root component — app-wide providers (theme, server
-//              data) around the router.
+//              data, auth) around the router.
 
 import { QueryClientProvider } from "@tanstack/react-query"
 import { useState } from "react"
 import { RouterProvider, createBrowserRouter } from "react-router"
+import { AuthProvider } from "./auth/AuthProvider.jsx"
 import { createQueryClient } from "./lib/queryClient.js"
 import { routes } from "./routes.jsx"
 import { ThemeProvider } from "./theme/ThemeProvider.jsx"
@@ -18,7 +19,9 @@ function App() {
   return (
     <ThemeProvider>
       <QueryClientProvider client={queryClient}>
-        <RouterProvider router={router} />
+        <AuthProvider>
+          <RouterProvider router={router} />
+        </AuthProvider>
       </QueryClientProvider>
     </ThemeProvider>
   )

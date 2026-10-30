@@ -1,0 +1,334 @@
+// Author:      Wajid Ali Saleem Chaudhry
+// Description: Sign-in / register / forgot-password modal from the
+//              landing mockup, opened by ?auth= in the URL (S1, S4).
+
+import { useId, useState } from "react"
+import { useNavigate, useSearchParams } from "react-router"
+import { DisclaimerText } from "../components/Disclaimer.jsx"
+import { Modal } from "../components/Modal.jsx"
+import { Turnstile } from "../components/Turnstile.jsx"
+import { authClient } from "../lib/authClient.js"
+import { AUTH_VIEWS, authErrorMessage, safeNext } from "./auth.js"
+
+const MIN_PASSWORD = 8 // matches supabase/config.toml
+const TITLES = {
+  login: "Sign in",
+  register: "Register",
+  forgot: "Reset password",
+}
+
+// --- Shared form pieces ---
+
+const INPUT =
+  "w-full rounded border border-line bg-field p-2 text-ink outline-none " +
+  "focus:border-accent"
+const BUTTON =
+  "w-full rounded bg-accent py-2 font-semibold uppercase " +
+  "tracking-wider text-on-accent transition hover:opacity-90 " +
+  "disabled:cursor-not-allowed disabled:opacity-50"
+
+// Labelled input
+function Field({ label, ...props }) {
+  const id = useId()
+  return (
+    <div>
+      <label htmlFor={id} className="mb-1 block text-sm text-muted">
+        {label}
+      </label>
+      <input id={id} className={INPUT} required {...props} />
+    </div>
+  )
+}
+
+// Error or success line under a form, announced to screen readers
+function Status({ error, notice }) {
+  if (error) {
+    return (
+      <p role="alert" className="text-sm text-danger">
+        {error}
+      </p>
+    )
+  }
+  if (notice) {
+    return (
+      <p role="status" className="text-sm text-accent">
+        {notice}
+      </p>
+    )
+  }
+  return null
+}
+
+// Run an auth call; returns the Supabase error, or a thrown one
+async function attempt(call) {
+  try {
+    const { error } = await call()
+    return error
+  } catch (error) {
+    return error
+  }
+}
+
+// One form's submit state: busy flag, messages and a fresh CAPTCHA
+// per attempt (tokens are single-use)
+function useAuthForm() {
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState(null)
+  const [notice, setNotice] = useState(null)
+  const [captcha, setCaptcha] = useState(null)
+  const [captchaKey, setCaptchaKey] = useState(0)
+
+  // Run call(captchaToken); on success onDone, else show the error
+  const run = async (call, onDone) => {
+    setBusy(true)
+    setError(null)
+    const failure = await attempt(() => call(captcha))
+    setBusy(false)
+    setCaptcha(null)
+    setCaptchaKey((key) => key + 1)
+    if (failure) setError(authErrorMessage(failure))
+    else onDone()
+  }
+
+  const widget = (
+    <Turnstile
+      key={captchaKey}
+      onToken={setCaptcha}
+      onError={() => setError(authErrorMessage({ code: "captcha_failed" }))}
+    />
+  )
+  return { busy, error, notice, setNotice, captcha, run, widget }
+}
+
+// --- Views ---
+
+// Email + password sign-in; goes to ?next= on success
+function LoginForm({ onForgot }) {
+  const navigate = useNavigate()
+  const [params] = useSearchParams()
+  const form = useAuthForm()
+
+  // Sign in, then leave the modal for the requested page
+  const submit = (event) => {
+    event.preventDefault()
+    const data = new FormData(event.currentTarget)
+    form.run(
+      (captchaToken) =>
+        authClient.signInWithPassword({
+          email: data.get("email"),
+          password: data.get("password"),
+          options: { captchaToken },
+        }),
+      () => navigate(safeNext(params.get("next")), { replace: true }),
+    )
+  }
+
+  return (
+    <form onSubmit={submit} className="space-y-4">
+      <Field label="Email" name="email" type="email" autoComplete="email" />
+      <Field
+        label="Password"
+        name="password"
+        type="password"
+        autoComplete="current-password"
+      />
+      {form.widget}
+      <Status error={form.error} />
+      <button
+        type="submit"
+        className={BUTTON}
+        disabled={form.busy || !form.captcha}
+      >
+        {form.busy ? "Signing in…" : "Sign in"}
+      </button>
+      <button
+        type="button"
+        onClick={onForgot}
+        className="w-full text-sm text-muted hover:text-accent"
+      >
+        Forgot password?
+      </button>
+    </form>
+  )
+}
+
+// Sign-up with CAPTCHA and disclaimer acceptance (S4, S22)
+function RegisterForm() {
+  const form = useAuthForm()
+  const [accepted, setAccepted] = useState(false)
+  const termsId = useId()
+
+  // Create the account; Supabase emails a verification link
+  const submit = (event) => {
+    event.preventDefault()
+    const data = new FormData(event.currentTarget)
+    form.run(
+      (captchaToken) =>
+        authClient.signUp({
+          email: data.get("email"),
+          password: data.get("password"),
+          options: {
+            captchaToken,
+            emailRedirectTo: `${location.origin}/auth/callback`,
+            // Lets the first login create the profile (POST /me)
+            data: { accepted_terms: true },
+          },
+        }),
+      // Same message whether or not the email was already registered
+      () =>
+        form.setNotice("Check your email for a link to verify your account."),
+    )
+  }
+
+  if (form.notice) return <Status notice={form.notice} />
+
+  return (
+    <form onSubmit={submit} className="space-y-4">
+      <Field label="Email" name="email" type="email" autoComplete="email" />
+      <Field
+        label="Password (at least 8 characters)"
+        name="password"
+        type="password"
+        minLength={MIN_PASSWORD}
+        autoComplete="new-password"
+      />
+      <div className="max-h-32 overflow-y-auto rounded border border-line p-3">
+        <DisclaimerText />
+      </div>
+      <div className="flex items-start gap-2 text-sm">
+        <input
+          id={termsId}
+          type="checkbox"
+          checked={accepted}
+          onChange={(event) => setAccepted(event.target.checked)}
+          className="mt-1 accent-accent"
+        />
+        <label htmlFor={termsId}>
+          I have read and accept the disclaimer and terms of use.
+        </label>
+      </div>
+      {form.widget}
+      <Status error={form.error} />
+      <button
+        type="submit"
+        className={BUTTON}
+        disabled={form.busy || !form.captcha || !accepted}
+      >
+        {form.busy ? "Creating account…" : "Create account"}
+      </button>
+    </form>
+  )
+}
+
+// Request a password-reset email
+function ForgotForm({ onBack }) {
+  const form = useAuthForm()
+
+  // Ask Supabase to email a reset link to /reset-password
+  const submit = (event) => {
+    event.preventDefault()
+    const email = new FormData(event.currentTarget).get("email")
+    form.run(
+      (captchaToken) =>
+        authClient.resetPasswordForEmail(email, {
+          captchaToken,
+          redirectTo: `${location.origin}/reset-password`,
+        }),
+      // Shown even for unknown emails (no account probing)
+      () =>
+        form.setNotice(
+          "If that email has an account, a reset link is on its way.",
+        ),
+    )
+  }
+
+  return (
+    <form onSubmit={submit} className="space-y-4">
+      {!form.notice && (
+        <>
+          <Field label="Email" name="email" type="email" autoComplete="email" />
+          {form.widget}
+        </>
+      )}
+      <Status error={form.error} notice={form.notice} />
+      {!form.notice && (
+        <button
+          type="submit"
+          className={BUTTON}
+          disabled={form.busy || !form.captcha}
+        >
+          {form.busy ? "Sending…" : "Send reset link"}
+        </button>
+      )}
+      <button
+        type="button"
+        onClick={onBack}
+        className="w-full text-sm text-muted hover:text-accent"
+      >
+        Back to sign in
+      </button>
+    </form>
+  )
+}
+
+// --- Modal ---
+
+// Tab button for Sign in / Register
+function Tab({ view, current, onSelect }) {
+  const selected = view === current
+  return (
+    <button
+      type="button"
+      role="tab"
+      aria-selected={selected}
+      onClick={() => onSelect(view)}
+      className={`w-1/2 border-b-2 py-2 font-semibold transition-colors ${
+        selected
+          ? "border-accent-2 text-accent-2"
+          : "border-transparent text-muted hover:text-ink"
+      }`}
+    >
+      {TITLES[view]}
+    </button>
+  )
+}
+
+// The modal; open while ?auth= names a view
+export function AuthModal() {
+  const [params, setParams] = useSearchParams()
+  const view = params.get("auth")
+  const open = AUTH_VIEWS.includes(view)
+
+  // Switch view (or close with null), keeping ?next=
+  const show = (next) =>
+    setParams(
+      (current) => {
+        const updated = new URLSearchParams(current)
+        if (next) updated.set("auth", next)
+        else {
+          updated.delete("auth")
+          updated.delete("next")
+        }
+        return updated
+      },
+      { replace: true },
+    )
+
+  return (
+    <Modal
+      open={open}
+      onClose={() => show(null)}
+      title={open ? TITLES[view] : ""}
+    >
+      {view !== "forgot" && (
+        <div role="tablist" className="mb-6 flex border-b border-line">
+          <Tab view="login" current={view} onSelect={show} />
+          <Tab view="register" current={view} onSelect={show} />
+        </div>
+      )}
+      {view === "login" && <LoginForm onForgot={() => show("forgot")} />}
+      {view === "register" && <RegisterForm />}
+      {view === "forgot" && <ForgotForm onBack={() => show("login")} />}
+    </Modal>
+  )
+}

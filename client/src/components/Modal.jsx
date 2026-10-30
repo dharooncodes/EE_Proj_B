@@ -19,7 +19,11 @@ export function Modal({ open, onClose, title, children }) {
     <dialog
       ref={ref}
       aria-labelledby={titleId}
-      onClose={onClose}
+      // Escape: let the parent decide, so `open` stays the only truth
+      onCancel={(event) => {
+        event.preventDefault()
+        onClose()
+      }}
       className="panel-glow m-auto w-full max-w-md rounded-xl border
         border-line bg-panel p-8 text-ink"
     >

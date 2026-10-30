@@ -1,10 +1,12 @@
 // Author:      Wajid Ali Saleem Chaudhry
 // Description: Vitest setup — DOM matchers, a <dialog> polyfill for
-//              jsdom, the mock API server and per-test cleanup.
+//              jsdom, fake auth + CAPTCHA, the mock API server and
+//              per-test cleanup.
 
 import "@testing-library/jest-dom/vitest"
 import { cleanup } from "@testing-library/react"
-import { afterAll, afterEach, beforeAll } from "vitest"
+import { afterAll, afterEach, beforeAll, beforeEach, vi } from "vitest"
+import { fakeAuth } from "./fakeAuth.js"
 import { server } from "./server.js"
 
 // --- jsdom gaps ---
@@ -20,6 +22,23 @@ if (!HTMLDialogElement.prototype.showModal) {
     this.dispatchEvent(new Event("close"))
   }
 }
+
+// --- Fakes for Supabase Auth and Turnstile ---
+
+vi.mock("../lib/authClient.js", async () => ({
+  authClient: (await import("./fakeAuth.js")).fakeAuth,
+}))
+
+// A button that "solves" the CAPTCHA with a fixed token
+vi.mock("../components/Turnstile.jsx", () => ({
+  Turnstile: ({ onToken }) => (
+    <button type="button" onClick={() => onToken("captcha-ok")}>
+      Complete CAPTCHA
+    </button>
+  ),
+}))
+
+beforeEach(() => fakeAuth.reset())
 
 // --- Mock API ---
 
