@@ -129,17 +129,20 @@ def list_sessions(pool: ConnectionPool, user_id: UUID) -> list[dict]:
     for row in sorted(rows, key=lambda r: r["attempt"]):
         by_case.setdefault(row["case_id"], []).append(row)
 
-    summaries = []
-    for row in rows:
-        case_rows = by_case[row["case_id"]]
+    # Only a case's latest attempt can be retried or revealed, so the
+    # rules run once per case; every other attempt gets "no"
+    no_steps = {"can_retry": False, "can_reveal": False}
+    steps = {}
+    for case_rows in by_case.values():
+        latest = case_rows[-1]
         case_rules = {
-            "difficulty": row["difficulty"],
-            "starting_moves": row["starting_moves"],
+            "difficulty": latest["difficulty"],
+            "starting_moves": latest["starting_moves"],
         }
-        is_latest = case_rows[-1]["id"] == row["id"]
-        steps = _next_steps(_attempt_records(case_rows), case_rules, is_latest)
-        summaries.append(row | steps)
-    return summaries
+        attempts = _attempt_records(case_rows)
+        steps[latest["id"]] = _next_steps(attempts, case_rules, True)
+
+    return [row | steps.get(row["id"], no_steps) for row in rows]
 
 
 # --- Writes ---

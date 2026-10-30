@@ -5,12 +5,13 @@
 import { useId, useState } from "react"
 import { useNavigate, useSearchParams } from "react-router"
 import { DisclaimerText } from "../components/Disclaimer.jsx"
+import { FIELD_CLASS } from "../components/fieldStyle.js"
 import { Modal } from "../components/Modal.jsx"
+import { TermsCheckbox } from "../components/TermsCheckbox.jsx"
 import { Turnstile } from "../components/Turnstile.jsx"
 import { authClient } from "../lib/authClient.js"
-import { AUTH_VIEWS, authErrorMessage, safeNext } from "./auth.js"
+import { AUTH_VIEWS, MIN_PASSWORD, authErrorMessage, safeNext } from "./auth.js"
 
-const MIN_PASSWORD = 8 // matches supabase/config.toml
 const TITLES = {
   login: "Sign in",
   register: "Register",
@@ -19,9 +20,6 @@ const TITLES = {
 
 // --- Shared form pieces ---
 
-const INPUT =
-  "w-full rounded border border-line bg-field p-2 text-ink outline-none " +
-  "focus:border-accent"
 const BUTTON =
   "w-full rounded bg-accent py-2 font-semibold uppercase " +
   "tracking-wider text-on-accent transition hover:opacity-90 " +
@@ -35,7 +33,7 @@ function Field({ label, ...props }) {
       <label htmlFor={id} className="mb-1 block text-sm text-muted">
         {label}
       </label>
-      <input id={id} className={INPUT} required {...props} />
+      <input id={id} className={FIELD_CLASS} required {...props} />
     </div>
   )
 }
@@ -156,7 +154,6 @@ function LoginForm({ onForgot }) {
 function RegisterForm() {
   const form = useAuthForm()
   const [accepted, setAccepted] = useState(false)
-  const termsId = useId()
 
   // Create the account; Supabase emails a verification link
   const submit = (event) => {
@@ -201,18 +198,7 @@ function RegisterForm() {
       >
         <DisclaimerText />
       </div>
-      <div className="flex items-start gap-2 text-sm">
-        <input
-          id={termsId}
-          type="checkbox"
-          checked={accepted}
-          onChange={(event) => setAccepted(event.target.checked)}
-          className="mt-1 accent-accent"
-        />
-        <label htmlFor={termsId}>
-          I have read and accept the disclaimer and terms of use.
-        </label>
-      </div>
+      <TermsCheckbox checked={accepted} onChange={setAccepted} />
       {form.widget}
       <Status error={form.error} />
       <button

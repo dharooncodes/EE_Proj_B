@@ -50,4 +50,13 @@ describe("AppShell", () => {
     renderRoute("/disciplines", { session: makeSession() })
     await screen.findByRole("heading", { name: "Something went wrong" })
   })
+
+  // Signing in from the header comes back to the same page
+  it("signs in from the header back to this page", async () => {
+    renderRoute("/about")
+    const link = await screen.findByRole("link", {
+      name: "Register / Sign In",
+    })
+    expect(link).toHaveAttribute("href", "/about?auth=login&next=%2Fabout")
+  })
 })

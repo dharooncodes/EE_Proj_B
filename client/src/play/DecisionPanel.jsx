@@ -5,6 +5,7 @@
 import { useId, useState } from "react"
 import { ConfirmDialog } from "../components/ConfirmDialog.jsx"
 import { PanelHeading } from "../components/PanelHeading.jsx"
+import { FIELD_CLASS } from "../components/fieldStyle.js"
 import { CONFIDENCE } from "./format.js"
 
 // --- Progress ---
@@ -108,8 +109,7 @@ function DiagnosisForm({ categories, busy, onSubmit }) {
           value={categoryId}
           onChange={(event) => setCategoryId(event.target.value)}
           required
-          className="w-full rounded border border-line bg-field p-2
-            text-ink outline-none focus:border-accent"
+          className={FIELD_CLASS}
         >
           <option value="">Choose a category…</option>
           {categories.map((c) => (
@@ -194,7 +194,7 @@ export function DecisionPanel({
           value={session.pointsRemaining}
           max={session.startingPoints}
         />
-        <p className="text-xs text-muted">Attempt {session.attempt} of 3</p>
+        <p className="text-xs text-muted">Attempt {session.attempt}</p>
       </div>
       {playable && (
         <>

@@ -1,6 +1,7 @@
 // Author:      Wajid Ali Saleem Chaudhry
 // Description: Accessible tabs (WAI-ARIA pattern) — arrow keys move
-//              between tabs, only the selected tab is in the tab order.
+//              between tabs, only the selected tab is in the tab order,
+//              and hidden panels keep their state.
 
 import { useId, useRef, useState } from "react"
 
@@ -9,7 +10,9 @@ export function Tabs({ tabs, label }) {
   const [selected, setSelected] = useState(tabs[0].id)
   const buttons = useRef({})
   const baseId = useId()
+  // Id of a tab button (its panel points back at it)
   const tabId = (id) => `${baseId}-tab-${id}`
+  // Id of the panel a tab controls
   const panelId = (id) => `${baseId}-panel-${id}`
 
   // Left/Right/Home/End pick a tab and move focus to it
@@ -27,8 +30,6 @@ export function Tabs({ tabs, label }) {
     setSelected(id)
     buttons.current[id]?.focus()
   }
-
-  const current = tabs.find((tab) => tab.id === selected)
 
   return (
     <div>
@@ -65,14 +66,20 @@ export function Tabs({ tabs, label }) {
           )
         })}
       </div>
-      <div
-        role="tabpanel"
-        id={panelId(current.id)}
-        aria-labelledby={tabId(current.id)}
-        tabIndex={0}
-      >
-        {current.content}
-      </div>
+      {/* Every panel stays mounted (inactive ones hidden), so work in
+          progress — a half-written note — survives switching tabs */}
+      {tabs.map((tab) => (
+        <div
+          key={tab.id}
+          role="tabpanel"
+          id={panelId(tab.id)}
+          aria-labelledby={tabId(tab.id)}
+          hidden={tab.id !== selected}
+          tabIndex={0}
+        >
+          {tab.content}
+        </div>
+      ))}
     </div>
   )
 }

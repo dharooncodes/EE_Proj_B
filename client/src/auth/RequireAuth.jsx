@@ -2,9 +2,10 @@
 // Description: Guard for player pages — needs a session and a
 //              profile; creates the profile on first login.
 
-import { useEffect, useId, useState } from "react"
+import { useEffect, useState } from "react"
 import { Navigate, Outlet, useLocation } from "react-router"
 import { DisclaimerText } from "../components/Disclaimer.jsx"
+import { TermsCheckbox } from "../components/TermsCheckbox.jsx"
 import { LoadError, Loading } from "../components/Loading.jsx"
 import { useAuth } from "./auth.js"
 import { useCreateProfile, useProfile } from "./profile.js"
@@ -13,7 +14,6 @@ import { useCreateProfile, useProfile } from "./profile.js"
 // acceptance (S22)
 function AcceptTerms({ onAccept, busy, failed }) {
   const [checked, setChecked] = useState(false)
-  const id = useId()
 
   return (
     <section className="m-auto w-full max-w-md space-y-4 p-6">
@@ -21,18 +21,7 @@ function AcceptTerms({ onAccept, busy, failed }) {
         Before you start
       </h1>
       <DisclaimerText />
-      <div className="flex items-start gap-2 text-sm">
-        <input
-          id={id}
-          type="checkbox"
-          checked={checked}
-          onChange={(event) => setChecked(event.target.checked)}
-          className="mt-1 accent-accent"
-        />
-        <label htmlFor={id}>
-          I have read and accept the disclaimer and terms of use.
-        </label>
-      </div>
+      <TermsCheckbox checked={checked} onChange={setChecked} />
       {failed && (
         <p role="alert" className="text-sm text-danger">
           Could not save that. Please try again.

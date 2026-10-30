@@ -4,7 +4,7 @@
 
 import { screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
-import { HttpResponse, http } from "msw"
+import { HttpResponse, delay, http } from "msw"
 import { describe, expect, it } from "vitest"
 import { makeSession } from "../test/fakeAuth.js"
 import {
@@ -46,6 +46,7 @@ function capturePost(path, respond, status = 201) {
   return bodies
 }
 
+// The progress bar with this accessible name
 const meter = (name) => screen.getByRole("meter", { name })
 
 describe("layout", () => {
@@ -327,5 +328,108 @@ describe("notes", () => {
     await screen.findByText(/Could not save your note/)
     expect(screen.getByLabelText("New note")).toHaveValue("Check the drugs")
     screen.getByRole("tab", { name: "Hypothesis (0)" })
+  })
+})
+
+describe("review fixes", () => {
+  const missed = {
+    status: "submitted",
+    submission: {
+      hypothesisCategoryId: "h2",
+      confidence: "unsure",
+      isCorrect: false,
+      score: 0,
+      submittedAt: "2026-10-30T10:20:00Z",
+    },
+  }
+
+  // A case hidden since the attempt still shows how it ended
+  it("shows the outcome when the case is now hidden", async () => {
+    servePlay(sessionView({ ...missed, canRetry: true }))
+    server.use(
+      http.get(apiUrl("/cases/c1"), () =>
+        HttpResponse.json(
+          { error: { code: "NOT_FOUND", message: "Case not found" } },
+          { status: 404 },
+        ),
+      ),
+    )
+    renderRoute("/play/s1", { session: makeSession() })
+    await screen.findByRole("heading", { name: "Case no longer available" })
+    screen.getByRole("heading", { name: "Not quite" })
+    // Nothing more can be played on a hidden case
+    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull()
+  })
+
+  // A failed load of the answer options says so, with a retry
+  it("reports a categories failure", async () => {
+    servePlay()
+    server.use(
+      http.get(apiUrl("/hypothesis-categories"), () =>
+        HttpResponse.json(
+          { error: { code: "FORBIDDEN", message: "x" } },
+          { status: 403 },
+        ),
+      ),
+    )
+    renderRoute("/play/s1", { session: makeSession() })
+    await screen.findByText("Could not load the answer options.")
+    screen.getByRole("button", { name: "Try again" })
+  })
+
+  // A failed note only rolls back notes, not a move made meanwhile
+  it("keeps a move made while a note was failing", async () => {
+    await openPlay()
+    server.use(
+      http.post(apiUrl("/sessions/s1/notes"), async () => {
+        await delay(300)
+        return HttpResponse.json(
+          { error: { code: "INTERNAL", message: "x" } },
+          { status: 500 },
+        )
+      }),
+    )
+    capturePost("/sessions/s1/actions", () =>
+      sessionView({ movesRemaining: 9, actions: [taken(BLOODS)] }),
+    )
+    await user.click(screen.getByRole("tab", { name: "Hypothesis (0)" }))
+    await user.type(screen.getByLabelText("New note"), "Hmm")
+    await user.click(screen.getByRole("button", { name: "Add note" }))
+    await user.click(screen.getByRole("tab", { name: /Data/ }))
+    await user.click(
+      screen.getByRole("button", { name: /Review blood results/ }),
+    )
+    await screen.findByText("Review blood results result")
+
+    await user.click(screen.getByRole("tab", { name: /Hypothesis/ }))
+    await screen.findByText(/Could not save your note/)
+    await user.click(screen.getByRole("tab", { name: /Data/ }))
+    screen.getByText("Review blood results result")
+    expect(meter("Moves left")).toHaveAttribute("value", "9")
+  })
+
+  // An error from one attempt is gone on the next attempt
+  it("starts a retry without the old error", async () => {
+    await openPlay(sessionView({ ...missed, canRetry: true, canReveal: true }))
+    server.use(
+      http.post(apiUrl("/sessions/s1/reveal"), () =>
+        HttpResponse.json(
+          { error: { code: "NOT_LATEST_ATTEMPT", message: "Old try" } },
+          { status: 409 },
+        ),
+      ),
+      http.get(apiUrl("/sessions/s2"), () =>
+        HttpResponse.json(sessionView({ id: "s2", attempt: 2 })),
+      ),
+      http.get(apiUrl("/sessions"), () => HttpResponse.json([])),
+    )
+    await user.click(screen.getByRole("button", { name: "Reveal answer" }))
+    await user.click(screen.getByRole("button", { name: "Reveal" }))
+    await screen.findByText("Old try")
+
+    capturePost("/sessions", () => ({ id: "s2" }))
+    await user.click(screen.getByRole("button", { name: "Try again" }))
+    await screen.findByText("Attempt 2")
+    expect(screen.queryByText("Old try")).toBeNull()
   })
 })

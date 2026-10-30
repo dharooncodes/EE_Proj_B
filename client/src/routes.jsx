@@ -12,7 +12,7 @@ import { Disciplines } from "./pages/Disciplines.jsx"
 import { History } from "./pages/History.jsx"
 import { Landing } from "./pages/Landing.jsx"
 import { NotFound } from "./pages/NotFound.jsx"
-import { Play } from "./pages/Play.jsx"
+import { PlayRoute } from "./pages/Play.jsx"
 import { ResetPassword } from "./pages/ResetPassword.jsx"
 
 export const routes = [
@@ -32,7 +32,7 @@ export const routes = [
           { path: "/disciplines", element: <Disciplines /> },
           { path: "/disciplines/:slug", element: <CaseList /> },
           { path: "/history", element: <History /> },
-          { path: "/play/:sessionId", element: <Play /> },
+          { path: "/play/:sessionId", element: <PlayRoute /> },
         ],
       },
       { path: "*", element: <NotFound /> },

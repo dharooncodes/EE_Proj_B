@@ -31,9 +31,44 @@ function Failure({ error, what, retry }) {
   return <LoadError message={`Could not load this ${what}.`} onRetry={retry} />
 }
 
-// One attempt at a case
-export function Play() {
+// The attempt's case is no longer visible (player left the org, or the
+// case was unpublished). History stays readable, so show the outcome
+// without the briefing; nothing more can be played.
+function HiddenCase({ session, categories }) {
+  const ended = session.status !== "in_progress"
+  return (
+    <div className="mx-auto w-full max-w-3xl space-y-6 p-6">
+      <div>
+        <h1 className="font-serif text-3xl">Case no longer available</h1>
+        <p className="mt-2 text-sm text-muted">
+          This case has been withdrawn or is no longer shared with you, so its
+          details can&apos;t be shown.
+        </p>
+      </div>
+      {ended && (
+        <ResultView
+          session={{ ...session, canRetry: false, canReveal: false }}
+          categories={categories}
+          retry={{ start: () => {}, isPending: false }}
+          reveal={{ mutate: () => {}, isPending: false }}
+        />
+      )}
+      <Link to="/history" className="text-accent hover:underline">
+        &larr; Back to your history
+      </Link>
+    </div>
+  )
+}
+
+// /play/:sessionId — a fresh Play per attempt, so state such as a
+// failed action's alert never carries over to the next attempt
+export function PlayRoute() {
   const { sessionId } = useParams()
+  return <Play key={sessionId} sessionId={sessionId} />
+}
+
+// One attempt at a case
+function Play({ sessionId }) {
   const session = useSession(sessionId)
   const briefing = useCaseDetail(session.data?.caseId)
   const categories = useCategories()
@@ -51,12 +86,24 @@ export function Play() {
       />
     )
   }
-  if (briefing.isError) {
+  if (categories.isError) {
     return (
-      <Failure
-        error={briefing.error}
-        what="case"
-        retry={() => briefing.refetch()}
+      <LoadError
+        message="Could not load the answer options."
+        onRetry={() => categories.refetch()}
+      />
+    )
+  }
+  const hidden =
+    briefing.error instanceof ApiError && briefing.error.status === 404
+  if (hidden && session.data && categories.data) {
+    return <HiddenCase session={session.data} categories={categories.data} />
+  }
+  if (briefing.isError && !hidden) {
+    return (
+      <LoadError
+        message="Could not load this case."
+        onRetry={() => briefing.refetch()}
       />
     )
   }

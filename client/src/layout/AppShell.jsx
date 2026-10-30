@@ -54,6 +54,7 @@ function NavLinks() {
 }
 
 // Sign Out when signed in, else open the sign-in modal on this page
+// (and come back to it afterwards)
 function AccountButton() {
   const { ready, session, signOut } = useAuth()
   const location = useLocation()
@@ -76,7 +77,12 @@ function AccountButton() {
   }
   return (
     <Link
-      to={{ pathname: location.pathname, search: "?auth=login" }}
+      to={{
+        pathname: location.pathname,
+        search: `?auth=login&next=${encodeURIComponent(
+          location.pathname + location.search,
+        )}`,
+      }}
       className={`${style} border-accent text-accent hover:bg-accent
         hover:text-on-accent`}
     >

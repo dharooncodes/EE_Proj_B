@@ -14,6 +14,8 @@ export const keys = {
   stats: ["me", "stats"],
   sessions: ["sessions"],
   session: (id) => ["session", id],
+  caseDetail: (id) => ["case", id],
+  categories: ["hypothesis-categories"],
 }
 
 // --- Reads ---

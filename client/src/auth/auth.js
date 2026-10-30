@@ -6,6 +6,9 @@ import { createContext, useContext } from "react"
 
 export const AuthContext = createContext(null)
 
+// Shortest password Supabase accepts (supabase/config.toml)
+export const MIN_PASSWORD = 8
+
 // Views of the sign-in modal, chosen by ?auth= in the URL
 export const AUTH_VIEWS = ["login", "register", "forgot"]
 

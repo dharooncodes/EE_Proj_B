@@ -4,11 +4,10 @@
 
 import { useId, useState } from "react"
 import { Link, useNavigate } from "react-router"
-import { authErrorMessage, useAuth } from "../auth/auth.js"
+import { MIN_PASSWORD, authErrorMessage, useAuth } from "../auth/auth.js"
+import { FIELD_CLASS } from "../components/fieldStyle.js"
 import { Loading } from "../components/Loading.jsx"
 import { authClient } from "../lib/authClient.js"
-
-const MIN_PASSWORD = 8 // matches supabase/config.toml
 
 // New-password form, or a dead-link message without a session
 export function ResetPassword() {
@@ -66,8 +65,7 @@ export function ResetPassword() {
           required
           minLength={MIN_PASSWORD}
           autoComplete="new-password"
-          className="w-full rounded border border-line bg-field p-2
-            text-ink outline-none focus:border-accent"
+          className={FIELD_CLASS}
         />
       </div>
       {error && (

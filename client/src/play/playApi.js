@@ -19,7 +19,7 @@ export const useSession = (id) =>
 // The case briefing (static for an attempt, so never refetched)
 export const useCaseDetail = (caseId) =>
   useQuery({
-    queryKey: ["case", caseId],
+    queryKey: keys.caseDetail(caseId),
     queryFn: () => api(`/cases/${caseId}`),
     enabled: Boolean(caseId),
     staleTime: Infinity,
@@ -28,7 +28,7 @@ export const useCaseDetail = (caseId) =>
 // The answer options
 export const useCategories = () =>
   useQuery({
-    queryKey: ["hypothesis-categories"],
+    queryKey: keys.categories,
     queryFn: () => api("/hypothesis-categories"),
     staleTime: Infinity,
   })
@@ -102,19 +102,21 @@ function editNotes(queryClient, id, change) {
 }
 
 // One note mutation: optimistic(notes, vars) shows it at once;
-// settled(notes, vars, note) swaps in the server's answer
+// settled(notes, vars, note) swaps in the server's answer. A failure
+// puts back only the notes, never the whole session, so a move made
+// while the note was in flight is not undone.
 function useNoteMutation(id, request, optimistic, settled) {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: request,
     onMutate: async (vars) => {
       await queryClient.cancelQueries({ queryKey: keys.session(id) })
-      const before = queryClient.getQueryData(keys.session(id))
+      const before = queryClient.getQueryData(keys.session(id))?.notes
       editNotes(queryClient, id, (notes) => optimistic(notes, vars))
       return { before }
     },
     onError: (_error, _vars, context) => {
-      queryClient.setQueryData(keys.session(id), context.before)
+      if (context?.before) editNotes(queryClient, id, () => context.before)
     },
     onSuccess: (note, vars) => {
       editNotes(queryClient, id, (notes) => settled(notes, vars, note))

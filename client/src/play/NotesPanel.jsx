@@ -3,13 +3,12 @@
 //              attempt: add, edit and delete.
 
 import { useId, useState } from "react"
+import { FIELD_CLASS } from "../components/fieldStyle.js"
 import { useAddNote, useDeleteNote, useEditNote } from "./playApi.js"
 
 const MAX_NOTE = 5000 // matches the API's limit
 
-const FIELD =
-  "w-full rounded border border-line bg-field p-2 text-sm text-ink " +
-  "outline-none focus:border-accent"
+const FIELD = `${FIELD_CLASS} text-sm`
 const SMALL_BUTTON =
   "text-xs uppercase tracking-wider text-muted hover:text-accent " +
   "disabled:opacity-50"

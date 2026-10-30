@@ -19,9 +19,10 @@ export class ApiError extends Error {
 
 // --- Configuration ---
 
-// Set by the auth layer: where the token comes from and what to do
-// when the API says it is no longer valid
+// Both set by the auth layer at start-up (configureApi).
+// Where the caller's access token comes from (none until signed in)
 let getToken = async () => null
+// What to do when the API says the token is no longer valid
 let onUnauthorized = () => {}
 
 // Wire the token source and the 401 handler (called once at start-up)
