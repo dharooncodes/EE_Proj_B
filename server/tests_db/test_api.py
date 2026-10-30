@@ -402,8 +402,32 @@ def test_lists_own_sessions(as_, start):
     assert row["id"] == session["id"]
     assert (row["caseId"], row["attempt"]) == (PUBLIC_CASE_ID, 1)
     assert (row["status"], row["movesRemaining"]) == ("in_progress", 10)
+    assert row["caseTitle"] == "The Man Who Couldn't Stop Coughing"
+    assert (row["isCorrect"], row["score"], row["revealedAt"]) == (
+        None,
+        None,
+        None,
+    )
     assert "actions" not in row  # a summary, not the full view
     assert as_(BOB).get("/sessions").json() == []
+
+
+# Each attempt's outcome, and only the latest can be retried/revealed
+def test_session_list_outcomes(as_, start, submit):
+    first = start(ALICE)
+    submit(ALICE, first["id"], "infection", "unsure")
+    [missed] = as_(ALICE).get("/sessions").json()
+    assert (missed["isCorrect"], missed["score"]) == (False, 0)
+    assert (missed["canRetry"], missed["canReveal"]) == (True, True)
+
+    retry = start(ALICE)
+    submit(ALICE, retry["id"], "adverse-drug-reaction", "unsure")
+    latest, oldest = as_(ALICE).get("/sessions").json()
+    assert (latest["attempt"], latest["isCorrect"]) == (2, True)
+    assert latest["score"] > 0
+    # Solved: nothing left to do with either attempt
+    assert (latest["canRetry"], latest["canReveal"]) == (False, False)
+    assert (oldest["canRetry"], oldest["canReveal"]) == (False, False)
 
 
 # Leaving the org stops play on its case; history stays readable
@@ -803,3 +827,4 @@ def test_real_supabase_token(pool):
     tampered = token[:-2] + flipped + token[-1]
     bad = live.get("/me", headers={"Authorization": f"Bearer {tampered}"})
     assert bad.status_code == 401
+

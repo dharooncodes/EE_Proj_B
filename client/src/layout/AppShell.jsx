@@ -3,7 +3,7 @@
 //              About, sign-in/out and theme toggle; footer with the
 //              disclaimer; the sign-in modal.
 
-import { Link, Outlet, useLocation } from "react-router"
+import { Link, NavLink, Outlet, useLocation } from "react-router"
 import { useAuth } from "../auth/auth.js"
 import { AuthModal } from "../auth/AuthModal.jsx"
 import { DisclaimerLink } from "../components/Disclaimer.jsx"
@@ -24,6 +24,32 @@ function Logo() {
         Diagnosis <span className="neon-text font-sans font-bold">Unknown</span>
       </span>
     </Link>
+  )
+}
+
+const NAV_LINK =
+  "text-sm font-semibold uppercase tracking-wider text-muted " +
+  "transition hover:text-accent aria-[current=page]:text-accent"
+
+// Cases and History for players, About for everyone
+function NavLinks() {
+  const { session } = useAuth()
+  return (
+    <nav aria-label="Main" className="flex items-center gap-6">
+      {session && (
+        <>
+          <NavLink to="/disciplines" className={NAV_LINK}>
+            Cases
+          </NavLink>
+          <NavLink to="/history" className={NAV_LINK}>
+            History
+          </NavLink>
+        </>
+      )}
+      <NavLink to="/about" className={NAV_LINK}>
+        About Us
+      </NavLink>
+    </nav>
   )
 }
 
@@ -79,13 +105,7 @@ export function AppShell() {
           <span aria-hidden="true" className="hidden text-muted md:inline">
             |
           </span>
-          <Link
-            to="/about"
-            className="text-sm font-semibold uppercase tracking-wider
-              text-muted transition hover:text-accent"
-          >
-            About Us
-          </Link>
+          <NavLinks />
         </div>
         <div className="flex items-center gap-4">
           <AccountButton />

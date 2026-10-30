@@ -80,7 +80,7 @@ All except `POST /me` also need a profile (see §3).
 | `GET /cases/{id}` | Briefing: patient, history, vitals, story, symptoms known from the start, and the action menu (labels and costs only) |
 | `GET /hypothesis-categories` | The answer options |
 | `POST /sessions` | `{ caseId }` — resume the open attempt (200) or start the next one (201) |
-| `GET /sessions` | The caller's own attempts, newest first (id, case, attempt, status, moves and points left, times) |
+| `GET /sessions` | The caller's own attempts, newest first: id, case id and title, attempt, status, moves and points left, outcome (`isCorrect`, `score`, `revealedAt`), times, and `canRetry` / `canReveal` (only ever true on a case's latest attempt) |
 | `GET /sessions/{id}` | Progress, unlocked results and symptoms, questions, notes, submission, `canRetry` / `canReveal` |
 | `POST /sessions/{id}/actions` | `{ actionId }` — spend an investigation or a free hint (201) |
 | `POST /sessions/{id}/questions` | `{ body }` — ask ARIA (2 moves, −15%); answered by a stub for now |

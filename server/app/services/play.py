@@ -60,6 +60,18 @@ def _lock_or_not_found(conn: Connection, session_id: UUID, user: Actor) -> dict:
     return row
 
 
+# What the player may do next with an attempt: retry the case, or
+# reveal the answer. Only the latest attempt at a case can do either.
+def _next_steps(
+    attempts: list[AttemptRecord], case_rules: dict, is_latest: bool
+) -> dict:
+    return {
+        "can_retry": is_latest
+        and _permits(lambda: next_attempt(attempts, **case_rules)),
+        "can_reveal": is_latest and _permits(lambda: reveal_solution(attempts)),
+    }
+
+
 # A locked session row as the domain's Session (without taken actions)
 def _as_session(row: dict) -> Session:
     return Session(
@@ -92,18 +104,42 @@ def describe_session(
             "difficulty": view["difficulty"],
             "starting_moves": view["starting_moves"],
         }
-        return view | {
-            "can_retry": is_latest
-            and _permits(lambda: next_attempt(attempts, **case_rules)),
-            "can_reveal": is_latest
-            and _permits(lambda: reveal_solution(attempts)),
-            # Never sent before the player solves or gives up (S8)
-            "correct_category": session_db.find_correct_category(
-                conn, view["case_id"]
-            )
-            if finished
-            else None,
+        return (
+            view
+            | _next_steps(attempts, case_rules, is_latest)
+            | {
+                # Never sent before the player solves or gives up (S8)
+                "correct_category": session_db.find_correct_category(
+                    conn, view["case_id"]
+                )
+                if finished
+                else None,
+            }
+        )
+
+
+# The player's attempts, newest first, each with its case title,
+# outcome and whether it can still be retried or revealed
+def list_sessions(pool: ConnectionPool, user_id: UUID) -> list[dict]:
+    with pool.connection() as conn:
+        rows = session_db.list_own_sessions(conn, user_id)
+
+    # Each case's attempts, oldest first, as the domain rules want them
+    by_case: dict[UUID, list[dict]] = {}
+    for row in sorted(rows, key=lambda r: r["attempt"]):
+        by_case.setdefault(row["case_id"], []).append(row)
+
+    summaries = []
+    for row in rows:
+        case_rows = by_case[row["case_id"]]
+        case_rules = {
+            "difficulty": row["difficulty"],
+            "starting_moves": row["starting_moves"],
         }
+        is_latest = case_rows[-1]["id"] == row["id"]
+        steps = _next_steps(_attempt_records(case_rows), case_rules, is_latest)
+        summaries.append(row | steps)
+    return summaries
 
 
 # --- Writes ---

@@ -191,12 +191,19 @@ class SubmissionOut(ApiModel):
 class SessionSummary(ApiModel):
     id: UUID
     case_id: UUID
+    case_title: str
     attempt: int
     status: str
     moves_remaining: int
     points_remaining: int
+    # Outcome: null until submitted (and for failed attempts)
+    is_correct: bool | None
+    score: int | None
+    revealed_at: datetime | None
     started_at: datetime
     completed_at: datetime | None
+    can_retry: bool
+    can_reveal: bool
 
 
 class SessionView(ApiModel):
