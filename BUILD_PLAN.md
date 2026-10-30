@@ -99,7 +99,8 @@ that call `uv` for the server, so one set of commands covers both.
 | `organizations` | id, name, type (`internal` / `university`) |
 | `users` | id (= Supabase Auth user id), organization_id (nullable — required for every role except `player`), role (`admin` / `org_admin` / `author` / `player`), accepted_terms_at |
 | `hypothesis_categories` | id, slug, name (shared lookup) |
-| `cases` | id, organization_id (owner), created_by, visibility (`public` / `org`, default `org`), title, summary, category, status, difficulty, correct_category_id (required once published), starting_moves (default 10), hint_limit (1–2, default 1), patient name/age/sex/occupation |
+| `disciplines` | id, slug, name, position (shared lookup, seeded by its migration; the player's discipline grid) |
+| `cases` | id, organization_id (owner), created_by, visibility (`public` / `org`, default `org`), title, summary, discipline_id, status, difficulty, correct_category_id (required once published), starting_moves (default 10), hint_limit (1–2, default 1), patient name/age/sex/occupation |
 | `patient_history` | case_id, section (e.g. Presenting complaint), body, position — visible from the start |
 | `vital_signs` | case_id, label, value, unit, position — visible from the start |
 | `timeline_events` | case_id, source (patient/nurse/doctor), story_day (1 = admission), story_time, body |
@@ -469,7 +470,8 @@ see another org's org-only cases.
 - Sign-up (with CAPTCHA + disclaimer/terms acceptance), login,
   email verification and password reset (Supabase Auth)
 - Disclaimer visible from every case screen
-- Case list (public library, plus own org's cases when
+- Discipline grid (`GET /disciplines`, visible case counts), then
+  the case list (public library, plus own org's cases when
   applicable), then the three-panel play view rebuilt as components
   from `homepage.html`: Patient Story, Case Workspace (Clues / Data /
   Hypothesis tabs), Decision Panel

@@ -89,11 +89,22 @@ class Category(ApiModel):
     name: str
 
 
+class DisciplineRef(ApiModel):
+    slug: str
+    name: str
+
+
+class Discipline(DisciplineRef):
+    id: UUID
+    # Published cases the caller can see; hidden ones never count (S7)
+    case_count: int
+
+
 class CaseSummary(ApiModel):
     id: UUID
     title: str
     summary: str
-    category: str
+    discipline: DisciplineRef
     difficulty: str
     visibility: str
     starting_moves: int

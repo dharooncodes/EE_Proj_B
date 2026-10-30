@@ -24,6 +24,7 @@ PERMISSION_DENIED = "42501"
 UNIQUE_VIOLATION = "23505"
 CHECK_VIOLATION = "23514"
 FOREIGN_KEY_VIOLATION = "23503"
+NOT_NULL_VIOLATION = "23502"
 
 # --- Helpers ---
 
@@ -110,6 +111,27 @@ def test_seed_has_planned_orgs_accounts_and_cases(admin):
     }
 
 
+# The discipline grid's 40 entries, with each seed case in one
+def test_seed_disciplines(admin):
+    grid = admin.execute(
+        """
+        select (select name from disciplines where position = 1) as first,
+               (select count(*)::int from disciplines) as total
+        """
+    ).fetchone()
+    assert grid == {"first": "Internal Medicine", "total": 40}
+    rows = admin.execute(
+        """
+        select c.id::text, d.slug from cases c
+          join disciplines d on d.id = c.discipline_id
+        """
+    ).fetchall()
+    assert {row["id"]: row["slug"] for row in rows} == {
+        PUBLIC_CASE_ID: "internal-medicine",
+        ORG_CASE_ID: "geriatrics",
+    }
+
+
 # --- S9: public Supabase roles are locked out ---
 
 
@@ -125,6 +147,7 @@ def test_seed_has_planned_orgs_accounts_and_cases(admin):
         "session_questions",
         "case_status_changes",
         "player_stats",
+        "disciplines",
     ],
 )
 def test_public_roles_read_nothing(admin, role, table):
@@ -149,6 +172,19 @@ def test_api_reads_cases(api):
 # ...but not Supabase's auth schema (password hashes)
 def test_api_cannot_read_auth_schema(api):
     assert error_code(api, "select * from auth.users") == PERMISSION_DENIED
+
+
+# Disciplines are read-only for the API until authoring needs more
+@pytest.mark.parametrize(
+    "statement",
+    [
+        "insert into disciplines (slug, name, position) values ('x', 'X', 99)",
+        "update disciplines set name = name",
+        "delete from disciplines",
+    ],
+)
+def test_disciplines_read_only(api, statement):
+    assert error_code(api, statement) == PERMISSION_DENIED
 
 
 # Append-only tables cannot be edited or emptied by the API
@@ -279,6 +315,16 @@ def test_staff_need_an_org(api):
         [AUTHOR_ID],
     )
     assert code == CHECK_VIOLATION
+
+
+# Every case belongs to a discipline
+def test_case_needs_discipline(api):
+    code = error_code(
+        api,
+        "update cases set discipline_id = null where id = %s",
+        [PUBLIC_CASE_ID],
+    )
+    assert code == NOT_NULL_VIOLATION
 
 
 # A published case must have a correct answer (S12)

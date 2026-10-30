@@ -78,7 +78,7 @@ classDiagram
         +uuid organizationId
         +string title
         +string summary
-        +string category
+        +uuid disciplineId
         +CaseDifficulty difficulty
         +CaseStatus status
         +CaseVisibility visibility
@@ -127,6 +127,12 @@ classDiagram
         +uuid id
         +string slug
         +string name
+    }
+    class Discipline {
+        +uuid id
+        +string slug
+        +string name
+        +int position
     }
     class PlayerSession {
         +uuid id
@@ -199,6 +205,7 @@ classDiagram
     Case "1" *-- "*" Symptom
     InvestigationAction "0..1" --> "*" Symptom : unlocks
     Case "*" --> "0..1" HypothesisCategory : correct answer
+    Case "*" --> "1" Discipline : filed under
     User "1" --> "*" PlayerSession : plays
     Case "1" --> "*" PlayerSession
     PlayerSession "1" *-- "*" SessionAction
@@ -284,6 +291,7 @@ classDiagram
 |---|---|
 | `me.create_profile` / `me.read_profile` | `POST /me`, `GET /me` |
 | `me.read_stats` | `GET /me/stats` |
+| `cases.read_disciplines` | `GET /disciplines` |
 | `cases.list_cases` / `cases.read_case` | `GET /cases`, `GET /cases/{id}` |
 | `cases.list_categories` | `GET /hypothesis-categories` |
 | `sessions.start_session` | `POST /sessions` |

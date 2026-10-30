@@ -299,6 +299,54 @@ def test_briefing_has_no_answer(as_, categories):
     assert "Bradycardia (HR 48)" not in names
 
 
+# Case cards name their discipline
+def test_case_has_discipline(as_):
+    [case] = as_(ALICE).get("/cases").json()
+    assert "category" not in case
+    assert case["discipline"] == {
+        "slug": "internal-medicine",
+        "name": "Internal Medicine",
+    }
+
+
+# Case count per discipline for a player (only non-zero ones)
+def counts_for(as_, user_id):
+    res = as_(user_id).get("/disciplines")
+    assert res.status_code == 200
+    body = res.json()
+    assert len(body) == 40
+    assert body[0]["name"] == "Internal Medicine"  # grid order
+    return {d["slug"]: d["caseCount"] for d in body if d["caseCount"]}
+
+
+# Counts include only cases the player may see (S7)
+def test_discipline_counts(as_):
+    assert counts_for(as_, ALICE) == {"internal-medicine": 1}
+    assert counts_for(as_, STUDENT) == {
+        "internal-medicine": 1,
+        "geriatrics": 1,
+    }
+
+
+# One discipline's cases; another org's case stays hidden
+def test_cases_by_discipline(as_):
+    path = "/cases?discipline=geriatrics"
+    assert as_(ALICE).get(path).json() == []
+    ids = [c["id"] for c in as_(STUDENT).get(path).json()]
+    assert ids == [ORG_CASE_ID]
+
+
+# An unknown discipline is an empty list, not an error
+def test_unknown_discipline(as_):
+    res = as_(STUDENT).get("/cases?discipline=no-such-thing")
+    assert (res.status_code, res.json()) == (200, [])
+
+
+# The disciplines list needs a login like everything else
+def test_disciplines_need_login(client):
+    assert client.get("/disciplines").status_code == 401
+
+
 # The answer options are listed
 def test_lists_categories(as_):
     assert len(as_(ALICE).get("/hypothesis-categories").json()) == 8

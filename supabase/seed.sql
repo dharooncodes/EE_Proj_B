@@ -88,7 +88,7 @@ insert into hypothesis_categories (slug, name) values
 -- TODO: correct answer and medical details need clinical sign-off
 --       before this case goes beyond local development (S12)
 insert into cases (
-  id, organization_id, created_by, title, summary, category,
+  id, organization_id, created_by, title, summary, discipline_id,
   difficulty, status, visibility, starting_moves, correct_category_id,
   patient_name, patient_age, patient_sex, patient_occupation
 ) values (
@@ -101,7 +101,8 @@ insert into cases (
     || 'and a cough that won''t quit — but insists he''s "perfectly '
     || 'fine." Started two new medications six weeks ago after a GP '
     || 'visit. Previous doctors have dismissed his symptoms as anxiety.',
-  'General Medicine', 'medium', 'published', 'public', 10,
+  (select id from disciplines where slug = 'internal-medicine'),
+  'medium', 'published', 'public', 10,
   (select id from hypothesis_categories
     where slug = 'adverse-drug-reaction'),
   'George Hargreaves', 67, 'Male', 'Retired teacher'
@@ -219,7 +220,7 @@ insert into symptoms (
 
 -- TODO: needs clinical sign-off before use beyond local development
 insert into cases (
-  id, organization_id, created_by, title, summary, category,
+  id, organization_id, created_by, title, summary, discipline_id,
   difficulty, status, visibility, starting_moves, correct_category_id,
   patient_name, patient_age, patient_sex, patient_occupation
 ) values (
@@ -231,7 +232,8 @@ insert into cases (
     || 'she had become suddenly confused and agitated since yesterday. '
     || 'She is usually chatty and independent with meals, but today she '
     || 'barely recognises her daughter.',
-  'Elderly Care', 'easy', 'published', 'org', 10,
+  (select id from disciplines where slug = 'geriatrics'),
+  'easy', 'published', 'org', 10,
   (select id from hypothesis_categories where slug = 'infection'),
   'Margaret Ellis', 84, 'Female', 'Retired seamstress'
 );
