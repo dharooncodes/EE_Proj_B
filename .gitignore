@@ -39,3 +39,7 @@ npm-debug.log*
 .idea/
 .DS_Store
 Thumbs.db
+
+# --- Local reference ---
+# Teammate HTML mockups, kept local only
+mocks/
