@@ -5,7 +5,25 @@
 import { HttpResponse, http } from "msw"
 import { apiUrl, server } from "./server.js"
 
-export const PROFILE = { id: "u1", role: "player", organizationId: null }
+export const PROFILE = {
+  id: "u1",
+  role: "player",
+  organizationId: null,
+  organization: null,
+  email: "player@example.com",
+  displayName: null,
+  acceptedTermsAt: "2026-10-30T09:00:00Z",
+}
+
+export const NORTHFIELD = { id: "o1", name: "Northfield University" }
+
+// PROFILE with another role, in Northfield unless org is given
+export const profileAs = (role, org = NORTHFIELD) => ({
+  ...PROFILE,
+  role,
+  organizationId: org?.id ?? null,
+  organization: org,
+})
 
 export const STATS = { totalScore: 1080, currentStreak: 2, casesCompleted: 3 }
 
@@ -52,13 +70,14 @@ export const summary = (fields = {}) => ({
 
 // Serve the player-page reads; override any of them per test
 export function servePlayerApi({
+  profile = PROFILE,
   disciplines = DISCIPLINES,
   cases = [CASE],
   sessions = [],
   stats = STATS,
 } = {}) {
   server.use(
-    http.get(apiUrl("/me"), () => HttpResponse.json(PROFILE)),
+    http.get(apiUrl("/me"), () => HttpResponse.json(profile)),
     http.get(apiUrl("/me/stats"), () => HttpResponse.json(stats)),
     http.get(apiUrl("/disciplines"), () => HttpResponse.json(disciplines)),
     http.get(apiUrl("/cases"), () => HttpResponse.json(cases)),

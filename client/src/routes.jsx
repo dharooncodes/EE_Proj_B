@@ -3,6 +3,7 @@
 //              and the memory routers used in tests.
 
 import { RequireAuth } from "./auth/RequireAuth.jsx"
+import { RequireRole } from "./auth/RequireRole.jsx"
 import { AppShell } from "./layout/AppShell.jsx"
 import { About } from "./pages/About.jsx"
 import { AuthCallback } from "./pages/AuthCallback.jsx"
@@ -13,7 +14,28 @@ import { History } from "./pages/History.jsx"
 import { Landing } from "./pages/Landing.jsx"
 import { NotFound } from "./pages/NotFound.jsx"
 import { PlayRoute } from "./pages/Play.jsx"
+import { Profile } from "./pages/Profile.jsx"
 import { ResetPassword } from "./pages/ResetPassword.jsx"
+import {
+  ADMIN_ROLES,
+  AUTHOR_ROLES,
+  ORG_ADMIN_ROLES,
+  REVIEW_ROLES,
+} from "./lib/roles.js"
+
+// A route whose page loads only when first visited, so players never
+// download the staff pages. load() imports the module; name is the
+// component it exports.
+const lazyPage = (path, load, name) => ({
+  path,
+  lazy: async () => ({ Component: (await load())[name] }),
+})
+
+// Staff pages behind a role guard
+const staffArea = (roles, children) => ({
+  element: <RequireRole roles={roles} />,
+  children,
+})
 
 export const routes = [
   {
@@ -33,6 +55,31 @@ export const routes = [
           { path: "/disciplines/:slug", element: <CaseList /> },
           { path: "/history", element: <History /> },
           { path: "/play/:sessionId", element: <PlayRoute /> },
+          { path: "/profile", element: <Profile /> },
+          staffArea(AUTHOR_ROLES, [
+            lazyPage(
+              "/author",
+              () => import("./author/AuthorCases.jsx"),
+              "AuthorCases",
+            ),
+          ]),
+          staffArea(REVIEW_ROLES, [
+            lazyPage(
+              "/review",
+              () => import("./review/ReviewQueue.jsx"),
+              "ReviewQueue",
+            ),
+          ]),
+          staffArea(ORG_ADMIN_ROLES, [
+            lazyPage("/org", () => import("./org/OrgPortal.jsx"), "OrgPortal"),
+          ]),
+          staffArea(ADMIN_ROLES, [
+            lazyPage(
+              "/admin",
+              () => import("./admin/AdminCentre.jsx"),
+              "AdminCentre",
+            ),
+          ]),
         ],
       },
       { path: "*", element: <NotFound /> },

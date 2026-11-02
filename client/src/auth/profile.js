@@ -1,9 +1,11 @@
 // Author:      Wajid Ali Saleem Chaudhry
-// Description: The caller's profile (GET /me) and creating it on
-//              first login (POST /me, S22 terms acceptance).
+// Description: The caller's profile (GET /me), creating it on first
+//              login (POST /me, S22 terms acceptance), their display
+//              name and joining or leaving a university.
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { api } from "../lib/api.js"
+import { keys } from "../lib/queries.js"
 
 export const PROFILE_KEY = ["me"]
 
@@ -21,3 +23,34 @@ export function useCreateProfile() {
     onSuccess: (profile) => queryClient.setQueryData(PROFILE_KEY, profile),
   })
 }
+
+// Set or clear (blank) the display name shown in member lists
+export function useUpdateProfile() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (displayName) =>
+      api("/me", { method: "PATCH", body: { displayName } }),
+    onSuccess: (profile) => queryClient.setQueryData(PROFILE_KEY, profile),
+  })
+}
+
+// A change of org: new profile, and the case library it can see
+function useOrgChange(request) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: request,
+    onSuccess: (profile) => {
+      queryClient.setQueryData(PROFILE_KEY, profile)
+      queryClient.invalidateQueries({ queryKey: keys.disciplines })
+      queryClient.invalidateQueries({ queryKey: ["cases"] })
+    },
+  })
+}
+
+// Join a university with its code (as typed)
+export const useJoinOrg = () =>
+  useOrgChange((code) => api("/me/org", { method: "POST", body: { code } }))
+
+// Leave the caller's university
+export const useLeaveOrg = () =>
+  useOrgChange(() => api("/me/org", { method: "DELETE" }))
