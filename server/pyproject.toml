@@ -8,7 +8,7 @@ version = "0.0.0"
 description = "Player API for Diagnosis Unknown"
 requires-python = ">=3.13"
 dependencies = [
-    "fastapi>=0.151,<0.152",
+    "fastapi>=0.151,<0.163",
     "uvicorn[standard]>=0.54,<0.55",
     "psycopg[binary]>=3.3,<3.4",
     "psycopg-pool>=3.3,<3.4",
