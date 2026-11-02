@@ -37,7 +37,7 @@ jobs:
         working-directory: server
     steps:
       - uses: actions/checkout@v7
-      - uses: astral-sh/setup-uv@v10.3.0
+      - uses: astral-sh/setup-uv@v10.3.2
         with:
           working-directory: server
       # --locked: fail if uv.lock is out of date with pyproject.toml
@@ -56,7 +56,7 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      - uses: astral-sh/setup-uv@v10.3.0
+      - uses: astral-sh/setup-uv@v10.3.2
         with:
           working-directory: server
       - run: uv sync --locked
@@ -78,7 +78,7 @@ jobs:
           node-version: 24
       # Fails on high or critical advisories; reads the lockfile only
       - run: npm audit --audit-level=high
-      - uses: astral-sh/setup-uv@v10.3.0
+      - uses: astral-sh/setup-uv@v10.3.2
         with:
           working-directory: server
       # Python packages from server/uv.lock against the PyPI advisory DB
