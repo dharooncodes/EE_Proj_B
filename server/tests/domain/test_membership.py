@@ -138,6 +138,16 @@ def test_forbidden_changes(actor, target, to_role, to_org):
         change_role(actor, target, to_role, to_org, NOW)
 
 
+# The refusal reads naturally for either org type
+def test_invalid_placement_message():
+    with raises_domain("INVALID_ROLE") as caught:
+        change_role(ADMIN, AUTHOR, "player", INTERNAL, NOW)
+    assert caught.value.message == "A player can't belong to an internal org"
+    with raises_domain("INVALID_ROLE") as caught:
+        change_role(ADMIN, AUTHOR, "admin", UNI, NOW)
+    assert caught.value.message == "An admin can't belong to a university"
+
+
 # Roles must fit the org they are in, whoever asks
 @pytest.mark.parametrize(
     ("to_role", "to_org"),

@@ -22,6 +22,14 @@ export const keys = {
   authorCase: (id) => ["author", "case", id],
   caseHistory: (id) => ["author", "case", id, "history"],
   casePreview: (id) => ["author", "case", id, "preview"],
+  // The org admin's own org and its members
+  org: ["org"],
+  orgMembers: ["org", "members"],
+  // Internal admins: every key starts with "admin"
+  admin: ["admin"],
+  adminStats: ["admin", "stats"],
+  adminOrgs: ["admin", "orgs"],
+  adminUsers: (query, page) => ["admin", "users", query, page],
 }
 
 // --- Reads ---

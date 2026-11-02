@@ -25,6 +25,19 @@ ROLE_ORG_TYPES = MappingProxyType(
     }
 )
 
+# Roles and org types as they read in a sentence
+ROLE_NOUNS = MappingProxyType(
+    {
+        "admin": "An admin",
+        "org_admin": "An org admin",
+        "author": "An author",
+        "player": "A player",
+    }
+)
+ORG_NOUNS = MappingProxyType(
+    {"internal": "an internal org", "university": "a university"}
+)
+
 # What an org admin may hand out inside their own org
 ORG_ADMIN_GRANTS = ("player", "author")
 
@@ -46,7 +59,8 @@ def _assert_valid_placement(role: str, org: Org | None) -> None:
         return
     if org.type not in ROLE_ORG_TYPES[role]:
         raise DomainError(
-            "INVALID_ROLE", f"A {role} can't belong to a {org.type} org"
+            "INVALID_ROLE",
+            f"{ROLE_NOUNS[role]} can't belong to {ORG_NOUNS[org.type]}",
         )
 
 

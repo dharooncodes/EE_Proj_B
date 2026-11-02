@@ -9,6 +9,7 @@ import { Link, useBlocker, useNavigate, useParams } from "react-router"
 import { ConfirmDialog } from "../components/ConfirmDialog.jsx"
 import { LoadError, Loading } from "../components/Loading.jsx"
 import { ApiError } from "../lib/api.js"
+import { errorText } from "../lib/errors.js"
 import { NotFound } from "../pages/NotFound.jsx"
 import {
   useAuthorCase,
@@ -331,9 +332,7 @@ function EditorForm({ doc }) {
           )}
           {lastError && !problems && !conflict && (
             <p role="alert" className="text-sm text-danger">
-              {lastError instanceof ApiError && lastError.status < 500
-                ? lastError.message
-                : "Something went wrong. Please try again."}
+              {errorText(lastError)}
             </p>
           )}
 

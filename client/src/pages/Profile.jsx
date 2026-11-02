@@ -12,7 +12,7 @@ import {
 import { ConfirmDialog } from "../components/ConfirmDialog.jsx"
 import { FIELD_CLASS } from "../components/fieldStyle.js"
 import { PageHeader } from "../components/PageHeader.jsx"
-import { ApiError } from "../lib/api.js"
+import { errorText } from "../lib/errors.js"
 import { ROLE_LABELS } from "../lib/roles.js"
 
 const BUTTON =
@@ -20,12 +20,6 @@ const BUTTON =
   "tracking-wider text-on-accent disabled:opacity-50"
 
 const PANEL = "space-y-4 rounded-xl border border-line bg-panel p-6"
-
-// The API's message for a refusal we expect, else a generic line
-function errorText(error) {
-  if (error instanceof ApiError && error.status < 500) return error.message
-  return "Something went wrong. Please try again."
-}
 
 // Name shown in member lists; blank falls back to the email
 function DisplayNameForm({ profile }) {

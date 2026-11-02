@@ -1,18 +1,280 @@
 // Author:      Wajid Ali Saleem Chaudhry
-// Description: Your university's members and join code.
-//              Staff only; loaded on demand.
+// Description: The university admin's portal — member counts, the
+//              join code (copy, rotate) and the member list (author or
+//              player, remove). Staff only; loaded on demand.
 
+import { useState } from "react"
+import { useProfile } from "../auth/profile.js"
+import { ConfirmDialog } from "../components/ConfirmDialog.jsx"
+import { FIELD_CLASS } from "../components/fieldStyle.js"
+import { LoadError, Loading } from "../components/Loading.jsx"
 import { PageHeader } from "../components/PageHeader.jsx"
+import { errorText } from "../lib/errors.js"
+import { ROLE_LABELS } from "../lib/roles.js"
+import {
+  useMembers,
+  useOwnOrg,
+  useRemoveMember,
+  useRotateCode,
+  useSetMemberRole,
+} from "./orgApi.js"
 
-// Page frame; TODO: the portal arrives in step 8
-export function OrgPortal() {
+const DATE = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" })
+const PANEL = "space-y-4 rounded-xl border border-line bg-panel p-6"
+const BUTTON =
+  "rounded border px-3 py-1.5 text-xs font-semibold uppercase " +
+  "tracking-wider disabled:opacity-50"
+
+// Roles an org admin may hand out
+const GRANTABLE = ["player", "author"]
+
+// Member counts by role, as small tiles
+function Counts({ org }) {
+  const tiles = [
+    ["Members", org.memberCount],
+    ["Authors", org.roleCounts.author ?? 0],
+    ["Players", org.roleCounts.player ?? 0],
+  ]
   return (
-    <section className="mx-auto w-full max-w-6xl p-6">
+    <dl className="grid grid-cols-3 gap-4">
+      {tiles.map(([label, value]) => (
+        <div key={label} className="rounded-xl border border-line bg-panel p-4">
+          <dt className="text-xs uppercase tracking-wider text-muted">
+            {label}
+          </dt>
+          <dd className="font-mono text-2xl font-semibold">{value}</dd>
+        </div>
+      ))}
+    </dl>
+  )
+}
+
+// The join code with Copy and Rotate (after confirming)
+function JoinCode({ org }) {
+  const rotate = useRotateCode()
+  const [copied, setCopied] = useState(false)
+  const [confirming, setConfirming] = useState(false)
+
+  // Put the code on the clipboard and say so briefly
+  const copy = async () => {
+    await navigator.clipboard.writeText(org.joinCode)
+    setCopied(true)
+    setTimeout(() => setCopied(false), 2000)
+  }
+
+  return (
+    <section aria-labelledby="code-heading" className={PANEL}>
+      <h2 id="code-heading" className="font-serif text-xl">
+        Join code
+      </h2>
+      <p className="text-sm text-muted">
+        Students enter this on their profile to see your organisation&apos;s own
+        cases. Rotate it if it has been shared too widely.
+      </p>
+      <div className="flex flex-wrap items-center gap-3">
+        <p className="font-mono text-3xl tracking-widest">{org.joinCode}</p>
+        <button
+          type="button"
+          onClick={copy}
+          className={`${BUTTON} border-line hover:text-accent`}
+        >
+          Copy
+        </button>
+        <button
+          type="button"
+          onClick={() => setConfirming(true)}
+          disabled={rotate.isPending}
+          className={`${BUTTON} border-danger text-danger`}
+        >
+          Rotate code
+        </button>
+        <p role="status" className="text-sm text-muted">
+          {copied && "Copied."}
+          {rotate.isSuccess && "New code ready."}
+        </p>
+      </div>
+      {org.joinCodeRotatedAt && (
+        <p className="text-xs text-muted">
+          Last changed {DATE.format(new Date(org.joinCodeRotatedAt))}
+        </p>
+      )}
+      {rotate.isError && (
+        <p role="alert" className="text-sm text-danger">
+          {errorText(rotate.error)}
+        </p>
+      )}
+      <ConfirmDialog
+        open={confirming}
+        title="Rotate the join code?"
+        confirmLabel="Rotate"
+        onConfirm={() => {
+          setConfirming(false)
+          rotate.mutate()
+        }}
+        onCancel={() => setConfirming(false)}
+      >
+        The current code stops working straight away. Members who have already
+        joined stay members.
+      </ConfirmDialog>
+    </section>
+  )
+}
+
+// One member: name, email, role (changeable for players and authors
+// other than yourself), joined date, Remove
+function MemberRow({ member, isMe, onRemove }) {
+  const setRole = useSetMemberRole()
+  const manageable = !isMe && GRANTABLE.includes(member.role)
+  const selectId = `role-${member.id}`
+
+  return (
+    <tr className="border-b border-line align-top">
+      <td className="py-3">
+        {member.name}
+        {isMe && <span className="text-muted"> (you)</span>}
+        <span className="block text-xs text-muted">{member.email}</span>
+      </td>
+      <td className="py-3">
+        {manageable ? (
+          <>
+            <label htmlFor={selectId} className="sr-only">
+              Role of {member.name}
+            </label>
+            <select
+              id={selectId}
+              value={member.role}
+              disabled={setRole.isPending}
+              onChange={(event) =>
+                setRole.mutate({ userId: member.id, role: event.target.value })
+              }
+              className={`${FIELD_CLASS} max-w-36`}
+            >
+              {GRANTABLE.map((role) => (
+                <option key={role} value={role}>
+                  {ROLE_LABELS[role]}
+                </option>
+              ))}
+            </select>
+          </>
+        ) : (
+          ROLE_LABELS[member.role]
+        )}
+        {setRole.isError && (
+          <p role="alert" className="mt-1 text-sm text-danger">
+            {errorText(setRole.error)}
+          </p>
+        )}
+      </td>
+      <td className="py-3 text-muted">
+        {member.joinedAt ? DATE.format(new Date(member.joinedAt)) : "—"}
+      </td>
+      <td className="py-3 text-right">
+        {manageable && (
+          <button
+            type="button"
+            onClick={() => onRemove(member)}
+            aria-label={`Remove ${member.name}`}
+            className={`${BUTTON} border-line hover:text-danger`}
+          >
+            Remove
+          </button>
+        )}
+      </td>
+    </tr>
+  )
+}
+
+// Everyone in the org, with removal behind a confirmation
+function Members() {
+  const members = useMembers()
+  const remove = useRemoveMember()
+  const { data: profile } = useProfile()
+  const [removing, setRemoving] = useState(null)
+
+  return (
+    <section aria-labelledby="members-heading" className={PANEL}>
+      <h2 id="members-heading" className="font-serif text-xl">
+        Members
+      </h2>
+      {members.isPending && <Loading />}
+      {members.isError && (
+        <LoadError
+          message="Could not load the members."
+          onRetry={() => members.refetch()}
+        />
+      )}
+      {remove.isError && (
+        <p role="alert" className="text-sm text-danger">
+          {errorText(remove.error)}
+        </p>
+      )}
+      {members.data && (
+        <table className="w-full text-left text-sm">
+          <thead className="text-xs uppercase tracking-wider text-muted">
+            <tr className="border-b border-line">
+              <th scope="col" className="py-2">
+                Member
+              </th>
+              <th scope="col">Role</th>
+              <th scope="col">Joined</th>
+              <th scope="col">
+                <span className="sr-only">Actions</span>
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {members.data.map((member) => (
+              <MemberRow
+                key={member.id}
+                member={member}
+                isMe={member.id === profile.id}
+                onRemove={setRemoving}
+              />
+            ))}
+          </tbody>
+        </table>
+      )}
+      <ConfirmDialog
+        open={removing !== null}
+        title={`Remove ${removing?.name ?? ""}?`}
+        confirmLabel="Remove"
+        onConfirm={() => {
+          remove.mutate(removing.id)
+          setRemoving(null)
+        }}
+        onCancel={() => setRemoving(null)}
+      >
+        They lose access to your organisation&apos;s own cases (and stop being
+        an author). They keep their account and history.
+      </ConfirmDialog>
+    </section>
+  )
+}
+
+// The partner portal
+export function OrgPortal() {
+  const org = useOwnOrg()
+  return (
+    <section className="mx-auto w-full max-w-5xl space-y-6 p-6">
       <PageHeader
         title="Partner"
         accent="Portal"
-        subtitle="Your university's members and join code"
+        subtitle={org.data?.name ?? "Your university"}
       />
+      {org.isPending && <Loading />}
+      {org.isError && (
+        <LoadError
+          message="Could not load your organisation."
+          onRetry={() => org.refetch()}
+        />
+      )}
+      {org.data && (
+        <>
+          <Counts org={org.data} />
+          <JoinCode org={org.data} />
+          <Members />
+        </>
+      )}
     </section>
   )
 }

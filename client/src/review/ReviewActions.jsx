@@ -9,7 +9,7 @@ import { useChangeStatus } from "../author/authorApi.js"
 import { ConfirmDialog } from "../components/ConfirmDialog.jsx"
 import { FIELD_CLASS } from "../components/fieldStyle.js"
 import { Modal } from "../components/Modal.jsx"
-import { ApiError } from "../lib/api.js"
+import { errorText } from "../lib/errors.js"
 import { hasRole, REVIEW_ROLES } from "../lib/roles.js"
 
 const BUTTON =
@@ -120,9 +120,7 @@ export function ReviewActions({ caseInfo }) {
       )}
       {change.isError && (
         <p role="alert" className="w-full text-sm text-danger">
-          {change.error instanceof ApiError && change.error.status < 500
-            ? change.error.message
-            : "Something went wrong. Please try again."}
+          {errorText(change.error)}
         </p>
       )}
 
