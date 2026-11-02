@@ -5,12 +5,15 @@ from uuid import UUID
 
 from psycopg import Connection
 
+# Display name, falling back to email, of the users row aliased u
+USER_NAME = "coalesce(u.display_name, u.email)"
+
 
 # Profile with role and org (S3), or None if not yet created
 def find_user(conn: Connection, user_id: UUID) -> dict | None:
     return conn.execute(
         """
-        select id, role, organization_id, accepted_terms_at
+        select id, role, organization_id, email, accepted_terms_at
           from users
          where id = %(user_id)s
         """,
@@ -18,18 +21,30 @@ def find_user(conn: Connection, user_id: UUID) -> dict | None:
     ).fetchone()
 
 
-# Create the caller's profile as a player with no org (S4). Returns
-# True if a row was created, False if it already existed.
-def create_player(conn: Connection, user_id: UUID) -> bool:
-    cursor = conn.execute(
+# Create the caller's profile as a player with no org (S4), or just
+# refresh the email of an existing one. True if a row was created.
+def create_player(conn: Connection, user_id: UUID, email: str) -> bool:
+    row = conn.execute(
         """
-        insert into users (id, role, organization_id, accepted_terms_at)
-        values (%(user_id)s, 'player', null, now())
-        on conflict (id) do nothing
+        insert into users (
+          id, role, organization_id, email, accepted_terms_at
+        )
+        values (%(user_id)s, 'player', null, %(email)s, now())
+        on conflict (id) do update set email = excluded.email
+        returning (xmax = 0) as created
         """,
-        {"user_id": user_id},
+        {"user_id": user_id, "email": email},
+    ).fetchone()
+    return row["created"]
+
+
+# Keep the stored email in step with the login's (Supabase changes it
+# only after the user confirms the new address)
+def refresh_email(conn: Connection, user_id: UUID, email: str) -> None:
+    conn.execute(
+        "update users set email = %s where id = %s and email <> %s",
+        [email, user_id, email],
     )
-    return cursor.rowcount == 1
 
 
 # Score, streak and completed count; zeros before the first attempt

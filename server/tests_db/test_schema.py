@@ -11,6 +11,7 @@ from tests_db.helpers import error_code
 
 # --- Seed IDs (supabase/seed.sql) ---
 
+ADMIN_ID = "11111111-1111-4111-8111-000000000001"
 AUTHOR_ID = "11111111-1111-4111-8111-000000000002"
 PLAYER_ID = "11111111-1111-4111-8111-000000000003"
 PUBLIC_CASE_ID = "22222222-2222-4222-8222-000000000001"
@@ -18,6 +19,8 @@ ORG_CASE_ID = "22222222-2222-4222-8222-000000000002"
 ECG_ACTION_ID = "33333333-3333-4333-8333-000000000003"
 HINT_ACTION_ID = "33333333-3333-4333-8333-000000000006"
 ORG_CASE_ACTION_ID = "33333333-3333-4333-8333-000000000011"
+INTERNAL_ORG_ID = "00000000-0000-4000-8000-000000000001"
+NORTHFIELD_ORG_ID = "00000000-0000-4000-8000-000000000002"
 
 # Postgres error codes the tests assert on
 PERMISSION_DENIED = "42501"
@@ -103,8 +106,8 @@ def test_seed_has_planned_orgs_accounts_and_cases(admin):
         """
     ).fetchone()
     assert counts == {
-        "orgs": 2,
-        "users": 4,
+        "orgs": 3,
+        "users": 6,
         "players_without_org": 1,
         "public_cases": 1,
         "org_cases": 1,
@@ -146,6 +149,7 @@ def test_seed_disciplines(admin):
         "submissions",
         "session_questions",
         "case_status_changes",
+        "role_changes",
         "player_stats",
         "disciplines",
     ],
@@ -197,6 +201,8 @@ def test_disciplines_read_only(api, statement):
         "delete from session_questions",
         "update case_status_changes set id = id",
         "delete from case_status_changes",
+        "update role_changes set id = id",
+        "delete from role_changes",
         "update submissions set score_delta = 99",
         "delete from submissions",
     ],
@@ -334,6 +340,172 @@ def test_published_case_needs_answer(api):
         "update cases set correct_category_id = null where id = %s",
         [PUBLIC_CASE_ID],
     )
+    assert code == CHECK_VIOLATION
+
+
+# --- Authoring: users, join codes, audit, versions ---
+
+
+# Every seed profile has its login's email and the universities have
+# join codes; the internal org has none
+def test_seed_emails_and_join_codes(admin):
+    missing = admin.execute(
+        """
+        select count(*)::int as n from users u
+          join auth.users a on a.id = u.id
+         where u.email is distinct from a.email
+        """
+    ).fetchone()
+    assert missing["n"] == 0
+    codes = admin.execute(
+        "select type::text, join_code from organizations order by name"
+    ).fetchall()
+    assert [(row["type"], bool(row["join_code"])) for row in codes] == [
+        ("internal", False),
+        ("university", True),
+        ("university", True),
+    ]
+
+
+# The API may change only role, org, email and display name of a user,
+# and may never delete users or organisations (S18)
+@pytest.mark.parametrize(
+    "statement",
+    [
+        "update users set accepted_terms_at = now()",
+        "update users set id = id",
+        "delete from users",
+        "delete from organizations",
+    ],
+)
+def test_api_user_and_org_limits(api, statement):
+    assert error_code(api, statement) == PERMISSION_DENIED
+
+
+# ...but the columns it needs are writable
+def test_api_updates_member_columns(api):
+    row = api.execute(
+        """
+        update users
+           set display_name = 'Dr. A', email = 'renamed@example.com'
+         where id = %s
+        returning display_name, email
+        """,
+        [AUTHOR_ID],
+    ).fetchone()
+    assert row == {"display_name": "Dr. A", "email": "renamed@example.com"}
+
+
+# Stored emails are copies that can lag behind a change, so two
+# profiles may briefly share one; Supabase Auth owns uniqueness
+def test_email_copies_may_repeat(api):
+    row = api.execute(
+        "update users set email = 'ADMIN@example.com' where id = %s"
+        " returning email",
+        [AUTHOR_ID],
+    ).fetchone()
+    assert row["email"] == "ADMIN@example.com"
+
+
+# An org's audit history keeps it from being deleted (never blanked)
+def test_org_with_history_cannot_be_deleted(admin):
+    org_id = admin.execute(
+        "insert into organizations (name, type) values ('Gone', 'university')"
+        " returning id"
+    ).fetchone()["id"]
+    admin.execute(
+        """
+        insert into role_changes (
+          user_id, changed_by, from_role, to_role, to_org_id, reason
+        ) values (%s, %s, 'player', 'player', %s, 'join')
+        """,
+        [PLAYER_ID, PLAYER_ID, org_id],
+    )
+    code = error_code(
+        admin, "delete from organizations where id = %s", [org_id]
+    )
+    assert code == FOREIGN_KEY_VIOLATION
+
+
+# Display names are 1-80 characters, not just spaces
+@pytest.mark.parametrize("name", ["", "   ", "x" * 81])
+def test_display_name_length(api, name):
+    code = error_code(
+        api,
+        "update users set display_name = %s where id = %s",
+        [name, AUTHOR_ID],
+    )
+    assert code == CHECK_VIOLATION
+
+
+# Join codes: 8 unambiguous characters, universities only, unique
+@pytest.mark.parametrize(
+    ("org_id", "code", "expected"),
+    [
+        (NORTHFIELD_ORG_ID, "NRTH-FD2", CHECK_VIOLATION),  # dash stored
+        (NORTHFIELD_ORG_ID, "nrthfd26", CHECK_VIOLATION),  # lower case
+        (NORTHFIELD_ORG_ID, "NRTHF0D2", CHECK_VIOLATION),  # 0 excluded
+        (NORTHFIELD_ORG_ID, "STHBNK27", UNIQUE_VIOLATION),  # Southbank's
+        (INTERNAL_ORG_ID, "ABCDEFGH", CHECK_VIOLATION),  # not a university
+    ],
+    ids=["dash", "lower", "zero", "taken", "internal"],
+)
+def test_join_code_rules(api, org_id, code, expected):
+    assert (
+        error_code(
+            api,
+            "update organizations set join_code = %s where id = %s",
+            [code, org_id],
+        )
+        == expected
+    )
+
+
+# A role change records something that actually changed
+def test_role_change_must_change_something(api):
+    insert = """
+        insert into role_changes (
+          user_id, changed_by, from_role, to_role,
+          from_org_id, to_org_id, reason
+        ) values (%s, %s, 'player', %s, %s, %s, %s)
+    """
+    api.execute(
+        insert,
+        [PLAYER_ID, ADMIN_ID, "player", None, NORTHFIELD_ORG_ID, "join"],
+    )
+    code = error_code(
+        api, insert, [PLAYER_ID, ADMIN_ID, "player", None, None, "leave"]
+    )
+    assert code == CHECK_VIOLATION
+    code = error_code(
+        api,
+        insert,
+        [PLAYER_ID, ADMIN_ID, "author", None, None, "because"],
+    )
+    assert code == CHECK_VIOLATION
+
+
+# Cases start at version 1, which can only go up from there
+def test_case_version(api):
+    row = api.execute(
+        "select version from cases where id = %s", [PUBLIC_CASE_ID]
+    ).fetchone()
+    assert row["version"] == 1
+    code = error_code(
+        api, "update cases set version = 0 where id = %s", [PUBLIC_CASE_ID]
+    )
+    assert code == CHECK_VIOLATION
+
+
+# A review note, when given, has some text
+def test_status_change_note(api):
+    insert = """
+        insert into case_status_changes (
+          case_id, from_status, to_status, changed_by, note
+        ) values (%s, 'published', 'draft', %s, %s)
+    """
+    api.execute(insert, [PUBLIC_CASE_ID, ADMIN_ID, "Fix the ECG result"])
+    code = error_code(api, insert, [PUBLIC_CASE_ID, ADMIN_ID, "  "])
     assert code == CHECK_VIOLATION
 
 

@@ -83,3 +83,127 @@ class StatusChange:
     to_status: str
     changed_by: Id
     changed_at: datetime
+
+
+# --- Authoring (Phase 5) ---
+
+# Rows of a case document. id is set for a stored row; a new row has
+# none and may carry a key instead, so other rows can point at it
+# before it is saved (a symptom revealed by a new investigation).
+# Positions are not stored here: a list's order is its order.
+
+
+# A history section shown from the start, e.g. "Presenting complaint"
+@dataclass(frozen=True)
+class HistoryRow:
+    section: str
+    body: str
+    id: Id | None = None
+    key: str | None = None
+
+
+# A vital sign shown from the start
+@dataclass(frozen=True)
+class VitalRow:
+    label: str
+    value: str
+    unit: str | None = None
+    id: Id | None = None
+    key: str | None = None
+
+
+# One Patient Story entry; story_day 1 = day of admission
+@dataclass(frozen=True)
+class TimelineRow:
+    source: str  # patient / nurse / doctor
+    story_day: int
+    body: str
+    story_time: str | None = None  # "HH:MM"
+    id: Id | None = None
+    key: str | None = None
+
+
+# An investigation (1-2 moves) or consult (free hint) and its result
+@dataclass(frozen=True)
+class ActionRow:
+    kind: str  # investigation / consult
+    label: str
+    cost: int
+    result_title: str
+    result_body: str
+    result_medical_detail: str | None = None
+    id: Id | None = None
+    key: str | None = None
+
+
+# A symptom; revealed_by is an action's id or new-row key (None =
+# known from the start)
+@dataclass(frozen=True)
+class SymptomRow:
+    name: str
+    is_key_symptom: bool = False
+    revealed_by: str | None = None
+    id: Id | None = None
+    key: str | None = None
+
+
+# Everything an author edits, as one document
+@dataclass(frozen=True)
+class CaseDocument:
+    title: str
+    summary: str
+    discipline_id: Id
+    difficulty: str  # easy / medium / hard
+    visibility: str  # public / org
+    starting_moves: int
+    hint_limit: int
+    correct_category_id: Id | None
+    patient_name: str
+    patient_age: int
+    patient_sex: str
+    patient_occupation: str | None = None
+    history: tuple[HistoryRow, ...] = ()
+    vitals: tuple[VitalRow, ...] = ()
+    timeline: tuple[TimelineRow, ...] = ()
+    actions: tuple[ActionRow, ...] = ()
+    symptoms: tuple[SymptomRow, ...] = ()
+
+
+# What one save does to one child list: rows to insert (new), rows to
+# update (stored id) and stored ids to delete. Rows keep their place
+# in the document, which becomes their position.
+@dataclass(frozen=True)
+class ListPlan[Row]:
+    inserts: tuple[Row, ...] = ()
+    updates: tuple[Row, ...] = ()
+    deletes: tuple[Id, ...] = ()
+
+
+# What one save does to every child list of a case
+@dataclass(frozen=True)
+class SavePlan:
+    history: ListPlan[HistoryRow]
+    vitals: ListPlan[VitalRow]
+    timeline: ListPlan[TimelineRow]
+    actions: ListPlan[ActionRow]
+    symptoms: ListPlan[SymptomRow]
+
+
+# An organisation as membership rules see it
+@dataclass(frozen=True)
+class Org:
+    id: Id
+    type: str  # internal / university
+
+
+# Audit row for role_changes (S4)
+@dataclass(frozen=True)
+class RoleChange:
+    user_id: Id
+    changed_by: Id
+    from_role: str
+    to_role: str
+    from_org_id: Id | None
+    to_org_id: Id | None
+    reason: str  # join / leave / promote / demote / remove / assign
+    changed_at: datetime

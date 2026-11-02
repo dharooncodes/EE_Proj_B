@@ -12,8 +12,8 @@ const SOURCE_STYLE = {
   doctor: "text-warn",
 }
 
-// Patient card, history, timeline and notes
-export function PatientFile({ briefing, session }) {
+// Patient card, history, timeline and (when playing) notes
+export function PatientFile({ briefing, session, withNotes = true }) {
   const detail = [
     briefing.patientAge,
     briefing.patientSex,
@@ -106,12 +106,14 @@ export function PatientFile({ briefing, session }) {
         </section>
       )}
 
-      <section aria-labelledby="notes-heading">
-        <PanelHeading id="notes-heading" ruled>
-          Your notes ({session.notes.length})
-        </PanelHeading>
-        <NotesPanel session={session} />
-      </section>
+      {withNotes && (
+        <section aria-labelledby="notes-heading">
+          <PanelHeading id="notes-heading" ruled>
+            Your notes ({session.notes.length})
+          </PanelHeading>
+          <NotesPanel session={session} />
+        </section>
+      )}
     </div>
   )
 }

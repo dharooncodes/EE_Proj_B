@@ -101,11 +101,11 @@ that call `uv` for the server, so one set of commands covers both.
 
 | Table | Key columns |
 |---|---|
-| `organizations` | id, name, type (`internal` / `university`) |
-| `users` | id (= Supabase Auth user id), organization_id (nullable — required for every role except `player`), role (`admin` / `org_admin` / `author` / `player`), accepted_terms_at |
+| `organizations` | id, name, type (`internal` / `university`), join_code (universities only), join_code_rotated_at |
+| `users` | id (= Supabase Auth user id), organization_id (nullable — required for every role except `player`), role (`admin` / `org_admin` / `author` / `player`), email (from the login token), display_name, accepted_terms_at |
 | `hypothesis_categories` | id, slug, name (shared lookup) |
 | `disciplines` | id, slug, name, position (shared lookup, seeded by its migration; the player's discipline grid) |
-| `cases` | id, organization_id (owner), created_by, visibility (`public` / `org`, default `org`), title, summary, discipline_id, status, difficulty, correct_category_id (required once published), starting_moves (default 10), hint_limit (1–2, default 1), patient name/age/sex/occupation |
+| `cases` | id, organization_id (owner), created_by, visibility (`public` / `org`, default `org`), title, summary, discipline_id, status, difficulty, correct_category_id (required once published), starting_moves (default 10), hint_limit (1–2, default 1), patient name/age/sex/occupation, version (bumped by every save) |
 | `patient_history` | case_id, section (e.g. Presenting complaint), body, position — visible from the start |
 | `vital_signs` | case_id, label, value, unit, position — visible from the start |
 | `timeline_events` | case_id, source (patient/nurse/doctor), story_day (1 = admission), story_time, body |
@@ -122,7 +122,8 @@ that call `uv` for the server, so one set of commands covers both.
 | `session_notes` | session_id, body, created_at |
 | `submissions` | session_id (**unique**), hypothesis_category_id, confidence_level, is_correct, score_delta, submitted_at (append-only) |
 | `player_stats` | **view** over ended attempts: total_score, current_streak (a miss or a failed attempt resets it), cases_completed (solved or revealed) |
-| `case_status_changes` | case_id, from_status, to_status, changed_by, changed_at (S12 audit; append-only) |
+| `case_status_changes` | case_id, from_status, to_status, changed_by, changed_at, note (required when sending a case back) (S12 audit; append-only) |
+| `role_changes` | user_id, changed_by, from_role, to_role, from_org_id, to_org_id, reason (join / leave / promote / demote / remove / assign), changed_at (S4 audit; append-only) |
 
 Full definitions, constraints and indexes live in
 [`supabase/migrations/`](supabase/migrations/).
@@ -132,7 +133,7 @@ Full definitions, constraints and indexes live in
 | Role | Can |
 |---|---|
 | `admin` | Everything, across all organizations; the only role that can publish to the **public** library |
-| `org_admin` | University admin: in **their own org**, submit, reject, approve (`org`-visibility cases only) and unpublish cases |
+| `org_admin` | University admin: in **their own org**, submit, reject, approve (`org`-visibility cases only) and unpublish cases; rotate the join code; move members between `player` and `author`, or remove them |
 | `author` | Create/edit cases in **their own org** only, while `draft` |
 | `player` | Play `published` cases that are `public`, or `org` cases owned by **their own** org; read/write **only their own** sessions, notes, submissions |
 
@@ -162,10 +163,13 @@ change is logged in `case_status_changes`.
   register. Email verification and a CAPTCHA are required. A new
   account is always created as `player` with no org — the role is
   set by the API, never taken from the request.
-- **Authors and admins are invite-only.** Promoting a user is an
-  admin action and is recorded.
+- **Authors and admins are invite-only.** An org admin may make a
+  member of their own org an author; only internal admins create org
+  admins or admins or move users between orgs. Nobody changes their
+  own role, and every change is recorded in `role_changes`.
 - **Joining an org** (to see its org-only cases) is a separate step
-  from sign-up — method to be decided, see §9.
+  from sign-up: the player types the university's join code on their
+  profile (see §9).
 - **Every API request** carries the Supabase access token; the API
   verifies its signature, expiry, audience and issuer, then loads
   role and org from our `users` table. Roles are **never** read from
@@ -493,6 +497,10 @@ the browser), S22 (disclaimer).
 **Done when:** a player can finish the seeded case in the browser.
 
 ### Phase 5 — Authoring & review
+
+**Status:** done 2026-11-02 — see
+[`docs/phase-5-authoring.md`](docs/phase-5-authoring.md).
+
 - API: case CRUD for authors (own org, drafts only, choose
   `public` or `org` visibility), submit for review, admin
   approve/reject/unpublish
@@ -543,8 +551,8 @@ the threat model.
 | Scoring values | **Decided 2026-10-19:** pool of 500 / 1000 / 1500 by difficulty; investigation 1–2 moves + 5% of the pool, ARIA 2 moves + 15%, 1–2 free hints per case; correct = remaining pool + 2% per move left, × 0.8 / 1 / 1.2 for Unsure / Reasonably Confident / Certain; wrong = 0, then retry at 75% and 50% (a wrong Certain burns a retry) or reveal; an empty pool fails the attempt. Values live in `server/app/domain/rules.py` | Phase 2 |
 | Starting moves per case | **Decided 2026-10-18:** per-case column, default 10 | Phase 1 |
 | Hosting | Not needed until a demo is shared outside the team | After Phase 4 |
-| How players join an org | **Join code** issued by the university — works with any email, matching open sign-up. Alternative: auto-join when a verified email matches the university's domain (still no restriction on who can sign up) | Phase 5 |
-| Review of org-only cases | Our admins review all cases for now; a university-side reviewer role could come later | Phase 5 |
+| How players join an org | **Decided 2026-11-02:** a **join code** per university (8 characters, rotatable by its org admin), typed on the player's profile — works with any email, matching open sign-up. Rejected: email invites (need a mailer and a pending-invite table), email-domain auto-join (fails for personal emails) | Phase 5 |
+| Review of org-only cases | **Decided 2026-11-02:** a university's org admin approves its own org-only cases; publishing to the public library needs an internal admin, who can also review anything (§6) | Phase 5 |
 | Styling approach | **Decided 2026-10-14:** Tailwind for both, installed through npm/Vite (not the prototype's CDN script) | Phase 0 |
 | Disclaimer & terms wording | Draft in-house, ideally checked by a university partner or legal advisor before any external launch | Phase 4 |
 

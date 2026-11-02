@@ -21,7 +21,16 @@ insert into organizations (id, name, type) values
   ('00000000-0000-4000-8000-000000000001', 'Diagnosis Unknown',
    'internal'),
   ('00000000-0000-4000-8000-000000000002',
-   'Northfield University Medical School', 'university');
+   'Northfield University Medical School', 'university'),
+  -- A second university, so "org A can't see org B" has an org B
+  ('00000000-0000-4000-8000-000000000003',
+   'Southbank University School of Medicine', 'university');
+
+-- Join codes players type in (shown as NRTH-FD26 / STHB-NK27)
+update organizations set join_code = 'NRTHFD26'
+ where id = '00000000-0000-4000-8000-000000000002';
+update organizations set join_code = 'STHBNK27'
+ where id = '00000000-0000-4000-8000-000000000003';
 
 -- --- Accounts ---
 
@@ -44,7 +53,10 @@ from (values
   ('11111111-1111-4111-8111-000000000001'::uuid, 'admin@example.com'),
   ('11111111-1111-4111-8111-000000000002'::uuid, 'author@example.com'),
   ('11111111-1111-4111-8111-000000000003'::uuid, 'player@example.com'),
-  ('11111111-1111-4111-8111-000000000004'::uuid, 'student@example.com')
+  ('11111111-1111-4111-8111-000000000004'::uuid, 'student@example.com'),
+  ('11111111-1111-4111-8111-000000000005'::uuid, 'orgadmin@example.com'),
+  ('11111111-1111-4111-8111-000000000006'::uuid,
+   'southbank-author@example.com')
 ) as u (id, email);
 
 -- Each email login also needs an identity row
@@ -61,15 +73,31 @@ select
 from auth.users u
 where u.id::text like '11111111-1111-4111-8111-%';
 
--- Our profile rows: role and organisation (BUILD_PLAN §6)
-insert into users (id, organization_id, role, accepted_terms_at) values
-  ('11111111-1111-4111-8111-000000000001',
-   '00000000-0000-4000-8000-000000000001', 'admin', now()),
-  ('11111111-1111-4111-8111-000000000002',
-   '00000000-0000-4000-8000-000000000002', 'author', now()),
-  ('11111111-1111-4111-8111-000000000003', null, 'player', now()),
-  ('11111111-1111-4111-8111-000000000004',
-   '00000000-0000-4000-8000-000000000002', 'player', now());
+-- Our profile rows: role and organisation (BUILD_PLAN §6); email is
+-- the login's, as the API copies it from the token
+insert into users (
+  id, organization_id, role, display_name, email, accepted_terms_at
+)
+select p.id, p.organization_id, p.role::user_role, p.display_name,
+       a.email, now()
+from (values
+  ('11111111-1111-4111-8111-000000000001'::uuid,
+   '00000000-0000-4000-8000-000000000001'::uuid, 'admin', 'Dev Admin'),
+  ('11111111-1111-4111-8111-000000000002'::uuid,
+   '00000000-0000-4000-8000-000000000002'::uuid, 'author',
+   'Dr. Hannah Abbott'),
+  ('11111111-1111-4111-8111-000000000003'::uuid, null, 'player', null),
+  ('11111111-1111-4111-8111-000000000004'::uuid,
+   '00000000-0000-4000-8000-000000000002'::uuid, 'player',
+   'Omar Al-Khalifa'),
+  ('11111111-1111-4111-8111-000000000005'::uuid,
+   '00000000-0000-4000-8000-000000000002'::uuid, 'org_admin',
+   'Prof. Ruth Okafor'),
+  ('11111111-1111-4111-8111-000000000006'::uuid,
+   '00000000-0000-4000-8000-000000000003'::uuid, 'author',
+   'Dr. Samuel Reyes')
+) as p (id, organization_id, role, display_name)
+join auth.users a on a.id = p.id;
 
 -- --- Hypothesis categories ---
 

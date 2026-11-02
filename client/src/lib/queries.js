@@ -16,6 +16,20 @@ export const keys = {
   session: (id) => ["session", id],
   caseDetail: (id) => ["case", id],
   categories: ["hypothesis-categories"],
+  // Authoring: authorLists is the prefix of every authorCases key
+  authorLists: ["author", "cases"],
+  authorCases: (status) => ["author", "cases", status ?? "all"],
+  authorCase: (id) => ["author", "case", id],
+  caseHistory: (id) => ["author", "case", id, "history"],
+  casePreview: (id) => ["author", "case", id, "preview"],
+  // The org admin's own org and its members
+  org: ["org"],
+  orgMembers: ["org", "members"],
+  // Internal admins: every key starts with "admin"
+  admin: ["admin"],
+  adminStats: ["admin", "stats"],
+  adminOrgs: ["admin", "orgs"],
+  adminUsers: (query, page) => ["admin", "users", query, page],
 }
 
 // --- Reads ---

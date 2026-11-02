@@ -1,0 +1,492 @@
+# Author:      Wajid Ali Saleem Chaudhry
+# Description: Authoring API integration tests against the local
+#              Supabase stack — org isolation (S5, the Phase 5 done-
+#              when), whole-document saves, the review lifecycle and
+#              its audit trail (S12), and the played-case lock.
+
+import psycopg
+import pytest
+from fastapi.testclient import TestClient
+from psycopg.rows import dict_row
+
+from app.db.pool import create_pool
+from app.main import create_app
+from tests.helpers import TestIssuer
+from tests_db.helpers import ADMIN_URL, API_URL
+
+# --- Seed accounts and content (supabase/seed.sql) ---
+
+ADMIN = "11111111-1111-4111-8111-000000000001"
+AUTHOR = "11111111-1111-4111-8111-000000000002"  # Northfield
+OUTSIDER = "11111111-1111-4111-8111-000000000003"  # player, no org
+STUDENT = "11111111-1111-4111-8111-000000000004"  # Northfield player
+ORG_ADMIN = "11111111-1111-4111-8111-000000000005"  # Northfield
+RIVAL = "11111111-1111-4111-8111-000000000006"  # Southbank author
+NORTHFIELD = "00000000-0000-4000-8000-000000000002"
+SEED_CASES = [
+    "22222222-2222-4222-8222-000000000001",
+    "22222222-2222-4222-8222-000000000002",
+]
+
+# --- Setup ---
+
+
+# Superuser connection that commits each statement (for setup)
+@pytest.fixture(scope="module")
+def admin_db():
+    with psycopg.connect(
+        ADMIN_URL, autocommit=True, row_factory=dict_row
+    ) as conn:
+        yield conn
+
+
+# Remove every case these tests made (attempts first: they restrict)
+def remove_test_cases(admin_db):
+    admin_db.execute(
+        "delete from player_sessions where not (case_id = any(%s))",
+        [SEED_CASES],
+    )
+    admin_db.execute("delete from cases where not (id = any(%s))", [SEED_CASES])
+
+
+# Each test starts and ends with only the seed cases
+@pytest.fixture(autouse=True)
+def clean_cases(admin_db):
+    remove_test_cases(admin_db)
+    yield
+    remove_test_cases(admin_db)
+
+
+# The app under test, verifying tokens with a throwaway key
+@pytest.fixture(scope="module")
+def issuer():
+    return TestIssuer()
+
+
+# The real app over the least-privilege pool
+@pytest.fixture(scope="module")
+def client(issuer):
+    pool = create_pool(API_URL)
+    with TestClient(create_app(pool, issuer.verifier)) as client:
+        yield client
+    pool.close()
+
+
+# Lookup ids the documents need
+@pytest.fixture(scope="module")
+def refs(admin_db):
+    row = admin_db.execute(
+        """
+        select (select id::text from disciplines
+                 where slug = 'internal-medicine') as discipline,
+               (select id::text from hypothesis_categories
+                 where slug = 'adverse-drug-reaction') as answer,
+               (select id::text from hypothesis_categories
+                 where slug = 'infection') as other_answer
+        """
+    ).fetchone()
+    return row
+
+
+# --- Helpers ---
+
+
+# Calls the API as one user, each request with a fresh token
+class As:
+    # Remember who is calling
+    def __init__(self, client, issuer, user_id):
+        self.client = client
+        self.headers = issuer.auth(user_id)
+
+    # GET path
+    def get(self, path):
+        return self.client.get(path, headers=self.headers)
+
+    # POST body to path
+    def post(self, path, body=None):
+        return self.client.post(path, json=body, headers=self.headers)
+
+    # PUT body to path
+    def put(self, path, body):
+        return self.client.put(path, json=body, headers=self.headers)
+
+    # DELETE path
+    def delete(self, path):
+        return self.client.delete(path, headers=self.headers)
+
+
+# as_(AUTHOR).get("/author/cases")
+@pytest.fixture
+def as_(client, issuer):
+    return lambda user_id: As(client, issuer, user_id)
+
+
+# Status code and error code of a failed reply
+def error_of(res):
+    return res.status_code, res.json()["error"]["code"]
+
+
+# Fields named by a reply's problem list
+def problem_fields(res):
+    return [problem["field"] for problem in res.json()["error"]["problems"]]
+
+
+# A bare draft: just the fields the database insists on
+def draft_doc(refs, **overrides):
+    return {
+        "title": "Draft case",
+        "summary": "",
+        "disciplineId": refs["discipline"],
+        "patientName": "Ada Patient",
+        "patientAge": 54,
+        "patientSex": "Female",
+    } | overrides
+
+
+# A complete case, ready for review; new rows use keys
+def ready_doc(refs, **overrides):
+    return (
+        draft_doc(
+            refs,
+            title="Sudden breathlessness",
+            summary="Short of breath five days after knee surgery.",
+            correctCategoryId=refs["answer"],
+            history=[{"section": "Presenting complaint", "body": "Dyspnoea"}],
+            vitals=[{"label": "SpO2", "value": "89", "unit": "%"}],
+            timeline=[
+                {
+                    "source": "nurse",
+                    "storyDay": 1,
+                    "storyTime": "08:30",
+                    "body": "Admitted from the ward",
+                },
+            ],
+            actions=[
+                {
+                    "key": "ctpa",
+                    "kind": "investigation",
+                    "label": "CTPA",
+                    "cost": 2,
+                    "resultTitle": "CTPA",
+                    "resultBody": "Clot",
+                },
+                {
+                    "key": "ddimer",
+                    "kind": "investigation",
+                    "label": "D-dimer",
+                    "cost": 1,
+                    "resultTitle": "D-dimer",
+                    "resultBody": "Raised",
+                },
+                {
+                    "key": "consult",
+                    "kind": "consult",
+                    "label": "Consultant",
+                    "cost": 0,
+                    "resultTitle": "Advice",
+                    "resultBody": "Think about her recent surgery",
+                },
+            ],
+            symptoms=[
+                {"name": "Pleuritic chest pain", "isKeySymptom": True},
+                {"name": "Filling defect", "revealedBy": "ctpa"},
+            ],
+        )
+        | overrides
+    )
+
+
+# Create a case as user_id; returns the editor document
+def create(as_, user_id, doc):
+    res = as_(user_id).post("/author/cases", doc)
+    assert res.status_code == 201, res.text
+    return res.json()
+
+
+# A saved document sent back as a save body (ids kept, version set)
+def as_save(case, **overrides):
+    keep = [
+        "title",
+        "summary",
+        "disciplineId",
+        "difficulty",
+        "visibility",
+        "startingMoves",
+        "hintLimit",
+        "correctCategoryId",
+        "patientName",
+        "patientAge",
+        "patientSex",
+        "patientOccupation",
+        "history",
+        "vitals",
+        "timeline",
+        "actions",
+        "symptoms",
+        "version",
+    ]
+    return {field: case[field] for field in keep} | overrides
+
+
+# Move case_id to status `to` as user_id, expecting success
+def move(as_, user_id, case_id, to, note=None):
+    res = as_(user_id).post(
+        f"/author/cases/{case_id}/status", {"to": to, "note": note}
+    )
+    assert res.status_code == 200, res.text
+    return res.json()
+
+
+# --- Who may use the authoring API ---
+
+
+# Players are refused outright; no token is 401
+def test_staff_only(as_, client):
+    assert error_of(as_(STUDENT).get("/author/cases")) == (403, "FORBIDDEN")
+    assert client.get("/author/cases").status_code == 401
+
+
+# --- Creating ---
+
+
+# A draft is created in the caller's org, version 1, with what the
+# author may do next
+def test_create_draft(as_, refs):
+    case = create(as_, AUTHOR, draft_doc(refs))
+    assert (case["status"], case["version"]) == ("draft", 1)
+    assert case["organization"]["id"] == NORTHFIELD
+    assert case["hasAttempts"] is False
+    assert case["nextStatuses"] == ["in_review"]
+    assert case["history"] == case["actions"] == []
+
+
+# Draft rules come back as a problem list; ids can't be borrowed
+def test_create_refusals(as_, refs):
+    bad = draft_doc(refs, title=" ", patientAge=200)
+    res = as_(AUTHOR).post("/author/cases", bad)
+    assert error_of(res) == (400, "INVALID_CASE")
+    assert problem_fields(res) == ["title", "patientAge"]
+
+    borrowed = draft_doc(
+        refs,
+        history=[{"id": SEED_CASES[0], "section": "x", "body": "y"}],
+    )
+    res = as_(AUTHOR).post("/author/cases", borrowed)
+    assert error_of(res) == (400, "UNKNOWN_ROW")
+
+    unknown = draft_doc(refs, disciplineId=SEED_CASES[0])
+    assert error_of(as_(AUTHOR).post("/author/cases", unknown)) == (
+        400,
+        "INVALID_INPUT",
+    )
+
+
+# --- Org isolation (S5) — the Phase 5 done-when ---
+
+
+# An author in another org can't list, read, save, delete, move,
+# preview or see the history of a case — each is a plain 404
+def test_other_org_cannot_see_or_edit(as_, refs):
+    case = create(as_, AUTHOR, ready_doc(refs))
+    path = f"/author/cases/{case['id']}"
+    rival = as_(RIVAL)
+
+    assert case["id"] not in [
+        c["id"] for c in rival.get("/author/cases").json()
+    ]
+    for res in (
+        rival.get(path),
+        rival.put(path, as_save(case, title="Taken over")),
+        rival.delete(path),
+        rival.post(f"{path}/status", {"to": "in_review"}),
+        rival.get(f"{path}/history"),
+        rival.get(f"{path}/preview"),
+    ):
+        assert error_of(res) == (404, "NOT_FOUND")
+
+    # Nothing changed, and the owning org still sees it
+    after = as_(AUTHOR).get(path).json()
+    assert (after["title"], after["version"]) == (case["title"], 1)
+    # Internal admins see every org
+    ids = [c["id"] for c in as_(ADMIN).get("/author/cases").json()]
+    assert case["id"] in ids
+
+
+# --- Saving ---
+
+
+# A whole-document save: new rows by key, a symptom revealed by a new
+# action, reorders, a label swap and a delete, all in one go
+def test_save_document(as_, refs):
+    case = create(as_, AUTHOR, ready_doc(refs))
+    ctpa, ddimer, consult = case["actions"]
+    filling = case["symptoms"][1]
+    assert filling["revealedBy"] == ctpa["id"]
+
+    doc = as_save(
+        case,
+        title="Sudden breathlessness (revised)",
+        actions=[
+            ddimer | {"label": "CTPA"},
+            ctpa | {"label": "D-dimer"},
+            {
+                "key": "cxr",
+                "kind": "investigation",
+                "label": "CXR",
+                "cost": 1,
+                "resultTitle": "CXR",
+                "resultBody": "Clear",
+            },
+        ],
+        symptoms=[
+            case["symptoms"][0],
+            filling | {"revealedBy": ddimer["id"]},
+            {"name": "Normal lung fields", "revealedBy": "cxr"},
+        ],
+    )
+    res = as_(AUTHOR).put(f"/author/cases/{case['id']}", doc)
+    assert res.status_code == 200, res.text
+    after = res.json()
+    assert after["version"] == 2
+    assert [a["label"] for a in after["actions"]] == ["CTPA", "D-dimer", "CXR"]
+    assert after["actions"][0]["id"] == ddimer["id"]  # same row, moved
+    by_name = {s["name"]: s["revealedBy"] for s in after["symptoms"]}
+    assert by_name["Filling defect"] == ddimer["id"]
+    assert by_name["Normal lung fields"] == after["actions"][2]["id"]
+    assert consult["id"] not in [a["id"] for a in after["actions"]]
+
+
+# A save based on an old version is refused, and changes nothing
+def test_stale_version(as_, refs):
+    case = create(as_, AUTHOR, draft_doc(refs))
+    path = f"/author/cases/{case['id']}"
+    assert (
+        as_(AUTHOR).put(path, as_save(case, title="First")).status_code == 200
+    )
+    stale = as_(ORG_ADMIN).put(path, as_save(case, title="Second"))
+    assert error_of(stale) == (409, "EDIT_CONFLICT")
+    assert as_(AUTHOR).get(path).json()["title"] == "First"
+
+
+# A draft nobody played can be deleted; then it's gone
+def test_delete_draft(as_, refs):
+    case = create(as_, AUTHOR, draft_doc(refs))
+    path = f"/author/cases/{case['id']}"
+    assert as_(AUTHOR).delete(path).status_code == 204
+    assert error_of(as_(AUTHOR).get(path)) == (404, "NOT_FOUND")
+
+
+# --- Review lifecycle (S12) ---
+
+
+# Draft -> review -> rejected with a note -> review -> published ->
+# unpublished, each step by the right person and on record
+def test_review_lifecycle(as_, refs):
+    case = create(as_, AUTHOR, draft_doc(refs))
+    case_id = case["id"]
+    path = f"/author/cases/{case_id}"
+
+    # An incomplete case can't go to review; every gap is listed
+    res = as_(AUTHOR).post(f"{path}/status", {"to": "in_review"})
+    assert error_of(res) == (422, "CASE_NOT_READY")
+    assert "correctCategoryId" in problem_fields(res)
+
+    filled = as_(AUTHOR).put(path, as_save(case, **ready_doc(refs)))
+    assert filled.status_code == 200, filled.text
+    move(as_, AUTHOR, case_id, "in_review")
+    locked = as_(AUTHOR).put(path, as_save(as_(AUTHOR).get(path).json()))
+    assert error_of(locked) == (409, "CASE_LOCKED")
+
+    # Authors can't approve; rejecting needs a note
+    approve = as_(AUTHOR).post(f"{path}/status", {"to": "published"})
+    assert error_of(approve) == (403, "FORBIDDEN")
+    bare = as_(ORG_ADMIN).post(f"{path}/status", {"to": "draft"})
+    assert error_of(bare) == (400, "NOTE_REQUIRED")
+    move(as_, ORG_ADMIN, case_id, "draft", "Add the ECG result")
+
+    # The org admin's queue holds it once resubmitted
+    move(as_, AUTHOR, case_id, "in_review")
+    queue = as_(ORG_ADMIN).get("/author/cases?status=in_review").json()
+    assert [c["id"] for c in queue] == [case_id]
+    published = move(as_, ORG_ADMIN, case_id, "published")
+    assert published["nextStatuses"] == ["draft"]
+
+    # Northfield players see it; players outside don't (S7)
+    assert as_(STUDENT).get(f"/cases/{case_id}").status_code == 200
+    assert as_(OUTSIDER).get(f"/cases/{case_id}").status_code == 404
+
+    move(as_, ORG_ADMIN, case_id, "draft")
+    assert as_(STUDENT).get(f"/cases/{case_id}").status_code == 404
+
+    history = as_(AUTHOR).get(f"{path}/history").json()
+    assert [(h["fromStatus"], h["toStatus"]) for h in history] == [
+        ("draft", "in_review"),
+        ("in_review", "draft"),
+        ("draft", "in_review"),
+        ("in_review", "published"),
+        ("published", "draft"),
+    ]
+    assert history[1]["note"] == "Add the ECG result"
+    assert history[1]["changedByName"] == "Prof. Ruth Okafor"
+
+
+# Only an internal admin can publish to the public library
+def test_public_needs_internal_admin(as_, refs):
+    case = create(as_, AUTHOR, ready_doc(refs, visibility="public"))
+    path = f"/author/cases/{case['id']}"
+    move(as_, AUTHOR, case["id"], "in_review")
+    res = as_(ORG_ADMIN).post(f"{path}/status", {"to": "published"})
+    assert error_of(res) == (403, "PUBLIC_NEEDS_ADMIN")
+    move(as_, ADMIN, case["id"], "published")
+    assert as_(OUTSIDER).get(f"/cases/{case['id']}").status_code == 200
+
+
+# The preview shows every result and the answer
+def test_preview(as_, refs):
+    case = create(as_, AUTHOR, ready_doc(refs))
+    preview = as_(ORG_ADMIN).get(f"/author/cases/{case['id']}/preview")
+    body = preview.json()
+    assert body["status"] == "draft"
+    assert body["actions"][0]["resultBody"] == "Clot"
+    assert body["correctCategory"]["id"] == refs["answer"]
+    assert body["discipline"]["slug"] == "internal-medicine"
+
+
+# --- Played cases ---
+
+
+# Once played, a case takes text edits but nothing that would change
+# a past attempt, and it can't be deleted
+def test_played_case_lock(as_, refs, admin_db):
+    case = create(as_, AUTHOR, ready_doc(refs))
+    case_id = case["id"]
+    path = f"/author/cases/{case_id}"
+    move(as_, AUTHOR, case_id, "in_review")
+    move(as_, ORG_ADMIN, case_id, "published")
+    admin_db.execute(
+        """
+        insert into player_sessions (
+          user_id, case_id, moves_remaining, starting_points,
+          points_remaining
+        ) values (%s, %s, 10, 1000, 1000)
+        """,
+        [STUDENT, case_id],
+    )
+    case = move(as_, ORG_ADMIN, case_id, "draft")
+    assert case["hasAttempts"] is True
+
+    actions = case["actions"]
+    costlier = as_save(
+        case, actions=[actions[0], actions[1] | {"cost": 2}, actions[2]]
+    )
+    res = as_(AUTHOR).put(path, costlier)
+    assert error_of(res) == (409, "CASE_HAS_ATTEMPTS")
+    assert problem_fields(res) == ["actions[1].cost"]
+
+    reworded = as_save(
+        case,
+        title="Sudden breathlessness, reworded",
+        actions=[actions[0] | {"resultBody": "Saddle embolus"}, *actions[1:]],
+    )
+    assert as_(AUTHOR).put(path, reworded).status_code == 200
+    assert error_of(as_(AUTHOR).delete(path)) == (409, "CASE_HAS_ATTEMPTS")

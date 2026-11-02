@@ -123,12 +123,16 @@ browser ──Bearer token──▶ API
   signed with a guessed shared secret or `alg: none` is refused.
 - **Claims:** issuer must be our Supabase, audience `authenticated`,
   not expired, not an anonymous guest, and the subject must be a UUID.
-- **Only the user id is used.** `user_metadata` is editable by the
-  user, so a token saying `"role": "admin"` changes nothing — there's
-  a test for exactly that.
+- **Only the user id and email are used.** `user_metadata` is
+  editable by the user, so a token saying `"role": "admin"` changes
+  nothing — there's a test for exactly that. The `email` claim is the
+  login's own address (Supabase changes it only after the user
+  confirms), stored on the profile for member lists (Phase 5).
 - **First login:** the browser calls `POST /me` once the player has
   accepted the terms. The API always creates a `player` with no org.
-  Any `role` or `organizationId` in the body is thrown away.
+  Any `role` or `organizationId` in the body is thrown away. A
+  repeat call only refreshes the stored email from the token; a token
+  without an email gets 401.
 
 ## 4. Playing safely (S6–S8, S10, S11)
 

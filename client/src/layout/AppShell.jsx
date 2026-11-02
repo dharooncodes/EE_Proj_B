@@ -6,8 +6,10 @@
 import { Link, NavLink, Outlet, useLocation } from "react-router"
 import { useAuth } from "../auth/auth.js"
 import { AuthModal } from "../auth/AuthModal.jsx"
+import { useProfile } from "../auth/profile.js"
 import { DisclaimerLink } from "../components/Disclaimer.jsx"
 import { ThemeToggle } from "../components/ThemeToggle.jsx"
+import { STAFF_LINKS, hasRole } from "../lib/roles.js"
 
 // Logo mark + wordmark, linking home
 function Logo() {
@@ -39,7 +41,34 @@ const NAV_LINK =
   "text-sm font-semibold uppercase tracking-wider text-muted " +
   "transition hover:text-accent aria-[current=page]:text-accent"
 
-// Cases and History for players, About for everyone
+// Links for a signed-in user: playing, their profile, and the staff
+// pages their role opens (none until the profile has loaded)
+function SignedInLinks() {
+  const profile = useProfile()
+  const role = profile.data?.role
+  return (
+    <>
+      <NavLink to="/disciplines" className={NAV_LINK}>
+        Cases
+      </NavLink>
+      <NavLink to="/history" className={NAV_LINK}>
+        History
+      </NavLink>
+      {role &&
+        STAFF_LINKS.filter((link) => hasRole(role, link.roles)).map((link) => (
+          <NavLink key={link.to} to={link.to} className={NAV_LINK}>
+            {link.label}
+          </NavLink>
+        ))}
+      <NavLink to="/profile" className={NAV_LINK}>
+        Profile
+      </NavLink>
+    </>
+  )
+}
+
+// Cases, History, staff pages and Profile when signed in; About for
+// everyone
 function NavLinks() {
   const { session } = useAuth()
   return (
@@ -47,16 +76,7 @@ function NavLinks() {
       aria-label="Main"
       className="flex flex-wrap items-center gap-x-6 gap-y-2"
     >
-      {session && (
-        <>
-          <NavLink to="/disciplines" className={NAV_LINK}>
-            Cases
-          </NavLink>
-          <NavLink to="/history" className={NAV_LINK}>
-            History
-          </NavLink>
-        </>
-      )}
+      {session && <SignedInLinks />}
       <NavLink to="/about" className={NAV_LINK}>
         About Us
       </NavLink>
