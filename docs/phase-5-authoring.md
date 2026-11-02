@@ -76,7 +76,10 @@ loaded on demand, so players never download them.
   nav and a sticky status bar (status, "Saved · vN" or "Unsaved
   changes", Save, Submit for review, Preview, Delete).
 - **Rows** are added, removed and moved with buttons, so everything
-  works by keyboard. A row's place in its list is its position.
+  works by keyboard. A row's place in its list is its position. The
+  timeline (by day and time) and symptoms (known from the start, then
+  by the action that reveals them) are ordered by the server, so they
+  have no Up/Down buttons.
 - **New rows** carry a client key (`new-3`) until saved, so a symptom
   can be "revealed by" an investigation added in the same save.
 - **Problems** from the server come back as `{field, message}` pairs
@@ -86,7 +89,10 @@ loaded on demand, so players never download them.
 - **Locks:** a case in review or published is read-only. A played case
   keeps its stored rows and freezes the answer, starting moves, hint
   limit, difficulty, action kind and cost, and what reveals each
-  symptom (and which are key).
+  symptom (and which are key). A new symptom needs a new action to
+  reveal it, so past attempts never gain one they didn't see.
+- **Saving** locks the form until the reply arrives, since the reply
+  replaces it.
 - **Leaving** with unsaved changes asks first (in the app, and the
   browser's own prompt on close or reload).
 
@@ -138,6 +144,7 @@ ones. Bodies are validated (S13): text up to 5,000 characters, up to
 | `INVALID_ROLE` | 400 | A role that can't sit in that org (e.g. a player in the internal org) |
 | `ORG_EXISTS` | 409 | Provisioning a name that's taken |
 | `EMAIL_NOT_FOUND` | 404 | Provisioning with an unknown org admin email |
+| `EMAIL_AMBIGUOUS` | 409 | More than one profile has that email (a lagging copy); place the org admin from the user list |
 
 ## 5. Rules (S4, S5, S12)
 
@@ -176,8 +183,13 @@ ones. Bodies are validated (S13): text up to 5,000 characters, up to
   reorders and swaps can't trip the unique constraints, and symptom
   links are cleared before deletes so a removed action can't cascade
   into a symptom being re-pointed.
-- **`POST /me`** stores the token's `email` claim; a repeat call
-  refreshes it. A token without one gets 401.
+- **Email:** `POST /me` stores the token's `email` claim (a token
+  without one gets 401), and any later request whose token carries a
+  different address updates it. The copy isn't unique — Supabase Auth
+  owns that — so a stale address can never block someone's sign-up.
+- **Audit history keeps orgs:** `role_changes` points at organisations
+  with `on delete restrict`, so an org with history can't be deleted
+  and its history is never blanked.
 
 ## 7. The files
 
@@ -193,13 +205,13 @@ ones. Bodies are validated (S13): text up to 5,000 characters, up to
 
 ## 8. Tests
 
-- **Server:** 222 unit tests (domain at 100% line and branch
-  coverage) and 144 DB/API tests — org isolation on every authoring
+- **Server:** 225 unit tests (domain at 100% line and branch
+  coverage) and 147 DB/API tests — org isolation on every authoring
   route, whole-document saves (reorder, label swap, delete, new
   action revealing a new symptom), stale versions, the full review
   lifecycle with audit rows, the played-case lock, join/rotate/leave,
   member management, provisioning and user placement.
-- **Client:** 202 Vitest tests — role links and guards, profile, the
+- **Client:** 205 Vitest tests — role links and guards, profile, the
   editor's form state and every editor flow, review, preview, portal
   and command centre, with axe checks on each page.
 - **Mutation checks:** key rules were broken one at a time to confirm

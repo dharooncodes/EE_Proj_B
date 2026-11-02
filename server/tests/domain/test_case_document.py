@@ -453,6 +453,30 @@ def test_played_case_locks(change, fields):
     assert problem_fields(caught.value) == fields
 
 
+# New symptoms on a played case need a new action to reveal them
+@pytest.mark.parametrize(
+    ("revealed_by", "refused"),
+    [(None, True), ("a2", True), ("new-cxr", False)],
+    ids=["from-start", "old-action", "new-action"],
+)
+def test_played_case_new_symptoms(revealed_by, refused):
+    stored = ready_case()
+    incoming = replace(
+        stored,
+        actions=(*stored.actions, investigation("CXR", key="new-cxr")),
+        symptoms=(
+            *stored.symptoms,
+            SymptomRow("Crackles", revealed_by=revealed_by),
+        ),
+    )
+    if not refused:
+        plan_save(stored, incoming, has_attempts=True)
+        return
+    with raises_domain("CASE_HAS_ATTEMPTS") as caught:
+        plan_save(stored, incoming, has_attempts=True)
+    assert problem_fields(caught.value) == ["symptoms[2].revealedBy"]
+
+
 # The same edits are fine before anyone has played
 def test_unplayed_case_unlocked():
     stored = ready_case()

@@ -65,8 +65,9 @@ function EditorSection({ id, title, listPath, children }) {
 // Rows of one list, each in a fieldset with move/remove buttons, and
 // an Add button. renderRow(row, index, field) draws one row's inputs;
 // field(name) gives an input its value, setter, path and lock.
-function RowList({ list, noun, renderRow }) {
-  const { state, dispatch, readOnly, played } = useEditor()
+// orderable=false hides Up/Down for lists the server orders itself.
+function RowList({ list, noun, renderRow, orderable = true }) {
+  const { state, dispatch, readOnly, played, saving } = useEditor()
   const rows = state[list]
 
   // Props for row field `name`: value, setter, API path, lock
@@ -99,33 +100,48 @@ function RowList({ list, noun, renderRow }) {
             {renderRow(row, index, fieldFor(row, index))}
             {!readOnly && (
               <div className="flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  aria-label={`Move ${label} up`}
-                  disabled={index === 0}
-                  onClick={() =>
-                    dispatch({ type: "moveRow", list, key: row.key, step: -1 })
-                  }
-                  className={SMALL_BUTTON}
-                >
-                  Up
-                </button>
-                <button
-                  type="button"
-                  aria-label={`Move ${label} down`}
-                  disabled={index === rows.length - 1}
-                  onClick={() =>
-                    dispatch({ type: "moveRow", list, key: row.key, step: 1 })
-                  }
-                  className={SMALL_BUTTON}
-                >
-                  Down
-                </button>
+                {orderable && (
+                  <>
+                    <button
+                      type="button"
+                      aria-label={`Move ${label} up`}
+                      disabled={saving || index === 0}
+                      onClick={() =>
+                        dispatch({
+                          type: "moveRow",
+                          list,
+                          key: row.key,
+                          step: -1,
+                        })
+                      }
+                      className={SMALL_BUTTON}
+                    >
+                      Up
+                    </button>
+                    <button
+                      type="button"
+                      aria-label={`Move ${label} down`}
+                      disabled={saving || index === rows.length - 1}
+                      onClick={() =>
+                        dispatch({
+                          type: "moveRow",
+                          list,
+                          key: row.key,
+                          step: 1,
+                        })
+                      }
+                      className={SMALL_BUTTON}
+                    >
+                      Down
+                    </button>
+                  </>
+                )}
                 {/* Played cases keep every row (past attempts use them) */}
                 {!(played && row.id) && (
                   <button
                     type="button"
                     aria-label={`Remove ${label}`}
+                    disabled={saving}
                     onClick={() =>
                       dispatch({ type: "removeRow", list, key: row.key })
                     }
@@ -145,6 +161,7 @@ function RowList({ list, noun, renderRow }) {
       {!readOnly && (
         <button
           type="button"
+          disabled={saving}
           onClick={() => dispatch({ type: "addRow", list })}
           className="rounded border border-accent px-3 py-1.5 text-sm
             font-semibold uppercase tracking-wider text-accent
@@ -291,6 +308,7 @@ function Timeline() {
       <RowList
         list="timeline"
         noun="Event"
+        orderable={false}
         renderRow={(_row, _index, field) => (
           <>
             <div className="grid gap-3 sm:grid-cols-3">
@@ -421,9 +439,14 @@ function Symptoms() {
   ]
   return (
     <EditorSection id="symptoms" title="Symptoms" listPath="symptoms">
+      <p className="text-sm text-muted">
+        Players see symptoms known from the start first, then each one as its
+        investigation is done.
+      </p>
       <RowList
         list="symptoms"
         noun="Symptom"
+        orderable={false}
         renderRow={(_row, _index, field) => (
           <div className="grid items-end gap-3 sm:grid-cols-3">
             <TextField label="Name" maxLength={200} {...field("name")} />

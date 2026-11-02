@@ -23,9 +23,10 @@ export const SECTIONS = [
 ]
 
 // What every editor control needs: the form state and dispatch,
-// problems by path, and the locks (not a draft; played)
+// problems by path, and the locks (not a draft; played; saving)
 export const EditorContext = createContext({
   problems: new Map(),
   readOnly: false,
   played: false,
+  saving: false,
 })

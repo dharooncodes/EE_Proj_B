@@ -11,7 +11,7 @@ from psycopg_pool import ConnectionPool
 
 from app.api.errors import HttpError, not_found
 from app.auth.tokens import Identity, InvalidTokenError, TokenVerifier
-from app.db.users import find_user
+from app.db.users import find_user, refresh_email
 from app.domain.models import Actor
 
 # "Bearer <token>"; the scheme name is case-insensitive (RFC 7235)
@@ -45,15 +45,18 @@ def current_user_id(
     return identity.id
 
 
-# The caller's profile (an Actor); 403 until POST /me created it
+# The caller's profile (an Actor); 403 until POST /me created it. A
+# changed login email is copied to the profile on the way.
 def current_user(
-    user_id: UUID = Depends(current_user_id),
+    identity: Identity = Depends(current_identity),
     pool: ConnectionPool = Depends(get_pool),
 ) -> Actor:
     with pool.connection() as conn:
-        row = find_user(conn, user_id)
-    if row is None:
-        raise HttpError(403, "PROFILE_REQUIRED", "Create a profile")
+        row = find_user(conn, identity.id)
+        if row is None:
+            raise HttpError(403, "PROFILE_REQUIRED", "Create a profile")
+        if identity.email and identity.email != row["email"]:
+            refresh_email(conn, identity.id, identity.email)
     return Actor(row["id"], row["role"], row["organization_id"])
 
 

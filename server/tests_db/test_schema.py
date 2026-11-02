@@ -396,14 +396,35 @@ def test_api_updates_member_columns(api):
     assert row == {"display_name": "Dr. A", "email": "renamed@example.com"}
 
 
-# Emails are unique whatever their case
-def test_email_unique_ignoring_case(api):
-    code = error_code(
-        api,
-        "update users set email = 'ADMIN@example.com' where id = %s",
+# Stored emails are copies that can lag behind a change, so two
+# profiles may briefly share one; Supabase Auth owns uniqueness
+def test_email_copies_may_repeat(api):
+    row = api.execute(
+        "update users set email = 'ADMIN@example.com' where id = %s"
+        " returning email",
         [AUTHOR_ID],
+    ).fetchone()
+    assert row["email"] == "ADMIN@example.com"
+
+
+# An org's audit history keeps it from being deleted (never blanked)
+def test_org_with_history_cannot_be_deleted(admin):
+    org_id = admin.execute(
+        "insert into organizations (name, type) values ('Gone', 'university')"
+        " returning id"
+    ).fetchone()["id"]
+    admin.execute(
+        """
+        insert into role_changes (
+          user_id, changed_by, from_role, to_role, to_org_id, reason
+        ) values (%s, %s, 'player', 'player', %s, 'join')
+        """,
+        [PLAYER_ID, PLAYER_ID, org_id],
     )
-    assert code == UNIQUE_VIOLATION
+    code = error_code(
+        admin, "delete from organizations where id = %s", [org_id]
+    )
+    assert code == FOREIGN_KEY_VIOLATION
 
 
 # Display names are 1-80 characters, not just spaces

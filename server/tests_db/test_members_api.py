@@ -357,6 +357,20 @@ def test_create_org_refusals(as_, admin_db):
     assert count["n"] == 3
 
 
+# Two profiles sharing an email (a lagging copy) can't be guessed
+# between; the admin is told to use the user list
+def test_create_org_ambiguous_email(as_, admin_db):
+    admin_db.execute(
+        "update users set email = 'mem-test-3@example.com' where id = %s",
+        [RIVAL],
+    )
+    res = as_(ADMIN).post(
+        "/admin/orgs",
+        {"name": "Twin School", "orgAdminEmail": "mem-test-3@example.com"},
+    )
+    assert error_of(res) == (409, "EMAIL_AMBIGUOUS")
+
+
 # Search by email or name, a page at a time; wildcards are literal
 def test_search_users(as_):
     page = as_(ADMIN).get("/admin/users?q=mem-test").json()

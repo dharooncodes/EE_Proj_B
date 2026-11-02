@@ -10,13 +10,15 @@ import { EditorContext } from "./editorShared.js"
 
 // The problem for path and the ids that tie it to its input
 function useFieldState(path) {
-  const { problems, readOnly } = useContext(EditorContext)
+  const { problems, readOnly, saving } = useContext(EditorContext)
   const id = fieldId(path)
   const problem = problems.get(path)
   return {
     id,
     problem,
-    readOnly,
+    // Nothing changes while a save is on its way: the reply replaces
+    // the form, and edits typed meanwhile would be lost
+    readOnly: readOnly || saving,
     describedBy: problem ? `${id}-problem` : undefined,
   }
 }

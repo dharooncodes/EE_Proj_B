@@ -198,7 +198,11 @@ function EditorForm({ doc }) {
   // Delete the draft and go back to the list
   const confirmRemove = async () => {
     setConfirmDelete(false)
-    await remove.mutateAsync()
+    try {
+      await remove.mutateAsync()
+    } catch {
+      return // shown with the other errors above the form
+    }
     skipGuard.current = true
     navigate("/author")
   }
@@ -212,8 +216,9 @@ function EditorForm({ doc }) {
       ),
       readOnly,
       played: doc?.hasAttempts ?? false,
+      saving: create.isPending || save.isPending,
     }),
-    [state, problems, readOnly, doc],
+    [state, problems, readOnly, doc, create.isPending, save.isPending],
   )
   const canSubmit = doc?.nextStatuses.includes("in_review")
   const canDelete = doc && doc.status === "draft" && !doc.hasAttempts

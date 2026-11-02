@@ -8,6 +8,7 @@ from uuid import UUID
 
 from psycopg import Connection
 
+from app.db.users import USER_NAME
 from app.domain.models import CaseDocument, SavePlan, StatusChange
 
 # Case columns an author edits, in CaseDocument field order
@@ -25,9 +26,6 @@ CASE_FIELDS = (
     "patient_sex",
     "patient_occupation",
 )
-
-# Display name, falling back to email, of the users row u
-USER_NAME = "coalesce(u.display_name, u.email)"
 
 # --- Reads ---
 

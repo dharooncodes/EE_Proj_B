@@ -7,10 +7,8 @@ from uuid import UUID
 
 from psycopg import Connection
 
+from app.db.users import USER_NAME
 from app.domain.models import RoleChange
-
-# Display name, falling back to email, of the users row u
-USER_NAME = "coalesce(u.display_name, u.email)"
 
 # A user's org as {id, name}, or null; needs "left join organizations o"
 ORG_REF = """
@@ -42,13 +40,14 @@ def lock_user(conn: Connection, user_id: UUID) -> dict | None:
     ).fetchone()
 
 
-# The user with this email (any case), or None
-def find_user_by_email(conn: Connection, email: str) -> dict | None:
+# Users with this email (any case): normally one, but stored emails
+# are copies and may briefly lag behind a change
+def find_users_by_email(conn: Connection, email: str) -> list[dict]:
     return conn.execute(
         "select id, role, organization_id from users"
         " where lower(email) = lower(%s)",
         [email],
-    ).fetchone()
+    ).fetchall()
 
 
 # Set a user's display name (None clears it)
@@ -84,9 +83,11 @@ def save_role_change(conn: Connection, change: RoleChange) -> None:
     )
 
 
-# Members of one org, by name; joined_at is when they last arrived
-# (null for accounts placed before audit records began)
-def list_members(conn: Connection, org_id: UUID) -> list[dict]:
+# Members of one org (or just member_id), by name; joined_at is when
+# they last arrived (null for accounts placed before audit records)
+def list_members(
+    conn: Connection, org_id: UUID, member_id: UUID | None = None
+) -> list[dict]:
     return conn.execute(
         f"""
         select u.id, u.email, u.display_name, u.role,
@@ -96,10 +97,11 @@ def list_members(conn: Connection, org_id: UUID) -> list[dict]:
                    and r.from_org_id is distinct from r.to_org_id)
                  as joined_at
           from users u
-         where u.organization_id = %s
+         where u.organization_id = %(org_id)s
+           and (%(member_id)s::uuid is null or u.id = %(member_id)s)
          order by lower({USER_NAME}), u.id
         """,
-        [org_id],
+        {"org_id": org_id, "member_id": member_id},
     ).fetchall()
 
 

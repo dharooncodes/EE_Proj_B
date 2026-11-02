@@ -19,7 +19,10 @@ update users u
 
 alter table users alter column email set not null;
 
-create unique index users_email_key on users (lower(email));
+-- Not unique: Supabase Auth owns uniqueness, and this is a copy that
+-- can lag behind an email change (refreshed on the user's next
+-- request). A unique index would let a stale copy block a sign-up.
+create index users_email_idx on users (lower(email));
 
 -- --- Organisations: join codes ---
 
@@ -41,8 +44,10 @@ create table role_changes (
   changed_by uuid references users (id) on delete set null,
   from_role user_role not null,
   to_role user_role not null,
-  from_org_id uuid references organizations (id) on delete set null,
-  to_org_id uuid references organizations (id) on delete set null,
+  -- Restrict, not set null: an org with history keeps it (and the
+  -- check below could not hold for a join whose org vanished)
+  from_org_id uuid references organizations (id) on delete restrict,
+  to_org_id uuid references organizations (id) on delete restrict,
   reason text not null check (
     reason in ('join', 'leave', 'promote', 'demote', 'remove', 'assign')
   ),

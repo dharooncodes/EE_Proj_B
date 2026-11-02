@@ -322,6 +322,66 @@ describe("Case editor: saving", () => {
   })
 })
 
+describe("Case editor: review fixes", () => {
+  // The server orders timeline (by day) and symptoms (by reveal), so
+  // the editor doesn't offer moves it can't keep
+  it("offers no moves for server-ordered lists", async () => {
+    serveAuthor()
+    renderRoute("/author/cases/case-1", signedIn)
+    await editorReady()
+    expect(screen.queryByRole("button", { name: "Move Event 1 up" })).toBeNull()
+    expect(
+      screen.queryByRole("button", { name: "Move Symptom 1 down" }),
+    ).toBeNull()
+    expect(
+      screen.getByRole("button", { name: "Move Action 1 up" }),
+    ).toBeInTheDocument()
+  })
+
+  // Nothing can be typed while a save is on its way
+  it("locks the form while saving", async () => {
+    serveAuthor()
+    let release
+    server.use(
+      http.put(apiUrl("/author/cases/:id"), async ({ request }) => {
+        const body = await request.json()
+        await new Promise((resolve) => {
+          release = resolve
+        })
+        return HttpResponse.json({ ...DOC, ...body, version: 2 })
+      }),
+    )
+    renderRoute("/author/cases/case-1", signedIn)
+    await editorReady()
+    await user.type(screen.getByLabelText("Title"), "!")
+    await user.click(screen.getByRole("button", { name: "Save" }))
+    await waitFor(() => expect(screen.getByLabelText("Title")).toBeDisabled())
+    expect(screen.getByRole("button", { name: "Add action" })).toBeDisabled()
+    release()
+    expect(await screen.findByText("Saved · v2")).toBeInTheDocument()
+    expect(screen.getByLabelText("Title")).toBeEnabled()
+  })
+
+  // A refused delete is explained and the editor stays put
+  it("reports a refused delete", async () => {
+    serveAuthor()
+    server.use(
+      http.delete(apiUrl("/author/cases/:id"), () =>
+        apiError(409, "CASE_HAS_ATTEMPTS", "Players have attempted this case"),
+      ),
+    )
+    const { router } = renderRoute("/author/cases/case-1", signedIn)
+    await editorReady()
+    await user.click(screen.getByRole("button", { name: "Delete" }))
+    const dialog = screen.getByRole("dialog", { name: "Delete this draft?" })
+    await user.click(within(dialog).getByRole("button", { name: "Delete" }))
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Players have attempted this case",
+    )
+    expect(router.state.location.pathname).toBe("/author/cases/case-1")
+  })
+})
+
 describe("Case editor: review and locks", () => {
   // Gaps found on submit are listed under their own title
   it("lists what a case needs before review", async () => {

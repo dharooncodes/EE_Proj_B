@@ -32,7 +32,6 @@ class TestIssuer:
         now = int(time.time())
         payload = {
             "sub": str(user_id),
-            "email": f"user-{user_id}@example.test",
             "role": "authenticated",
             "is_anonymous": False,
             "iss": SETTINGS.issuer,

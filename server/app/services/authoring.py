@@ -5,7 +5,6 @@
 
 from collections.abc import Callable
 from dataclasses import replace
-from datetime import UTC, datetime
 from uuid import UUID
 
 from psycopg import Connection
@@ -27,6 +26,7 @@ from app.domain.models import (
     TimelineRow,
     VitalRow,
 )
+from app.services.clock import utc_now
 
 STATUSES = ("draft", "in_review", "published")
 
@@ -40,11 +40,6 @@ ROW_TYPES = {
 }
 
 # --- Helpers ---
-
-
-# Now, in UTC (one place, so audit rows agree)
-def _now() -> datetime:
-    return datetime.now(UTC)
 
 
 # Org whose cases user may see: None means every org (admins)
@@ -102,7 +97,7 @@ def _next_statuses(row: dict, user: Actor) -> list[str]:
         for status in STATUSES
         if status != row["status"]
         and _permits(
-            lambda s=status: transition_case_status(case, s, user, _now())
+            lambda s=status: transition_case_status(case, s, user, utc_now())
         )
     ]
 
@@ -239,7 +234,9 @@ def change_status(
 ) -> None:
     with transaction(pool) as conn:
         row = _visible(db.lock_case(conn, case_id), user)
-        _, change = transition_case_status(_for_review(row), to, user, _now())
+        _, change = transition_case_status(
+            _for_review(row), to, user, utc_now()
+        )
         if (row["status"], to) == ("in_review", "draft") and not note:
             raise DomainError("NOTE_REQUIRED", "Tell the author what to change")
         if to in ("in_review", "published"):

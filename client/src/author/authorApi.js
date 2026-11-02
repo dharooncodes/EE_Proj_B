@@ -70,14 +70,14 @@ export const useChangeStatus = (id) =>
     api(`/author/cases/${id}/status`, { method: "POST", body: { to, note } }),
   )
 
-// Delete a draft nobody has played
+// Delete a draft nobody has played. Its cached document is left to
+// expire: removing it while the editor still shows it would refetch
+// the deleted case before the page moves on.
 export function useDeleteCase(id) {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: () => api(`/author/cases/${id}`, { method: "DELETE" }),
-    onSuccess: () => {
-      queryClient.removeQueries({ queryKey: keys.authorCase(id) })
-      queryClient.invalidateQueries({ queryKey: keys.authorLists })
-    },
+    onSuccess: () =>
+      queryClient.invalidateQueries({ queryKey: keys.authorLists }),
   })
 }

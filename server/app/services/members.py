@@ -4,7 +4,6 @@
 #              admins managing orgs and users. Each role or org change
 #              is checked by the domain rules and audited (S4).
 
-from datetime import UTC, datetime
 from uuid import UUID
 
 from psycopg import Connection
@@ -23,17 +22,13 @@ from app.domain.membership import (
     normalize_join_code,
 )
 from app.domain.models import Actor, Org, RoleChange
+from app.services.clock import utc_now
 
 USERS_PAGE_SIZE = 25
 # Fresh codes tried before giving up; a clash is ~1 in 10^11 per try
 CODE_ATTEMPTS = 3
 
 # --- Helpers ---
-
-
-# Now, in UTC
-def _now() -> datetime:
-    return datetime.now(UTC)
 
 
 # A users row as an Actor
@@ -104,7 +99,7 @@ def join_org(pool: ConnectionPool, user: Actor, typed: str) -> dict:
                 404, "INVALID_CODE", "That code doesn't match a university"
             )
         me = _actor(db.lock_user(conn, user.id))
-        _apply(conn, join(me, Org(org["id"], org["type"]), _now()))
+        _apply(conn, join(me, Org(org["id"], org["type"]), utc_now()))
         return db.find_profile(conn, user.id)
 
 
@@ -112,7 +107,7 @@ def join_org(pool: ConnectionPool, user: Actor, typed: str) -> dict:
 def leave_org(pool: ConnectionPool, user: Actor) -> dict:
     with transaction(pool) as conn:
         me = _actor(db.lock_user(conn, user.id))
-        _apply(conn, leave(me, _now()))
+        _apply(conn, leave(me, utc_now()))
         return db.find_profile(conn, user.id)
 
 
@@ -156,12 +151,8 @@ def set_member_role(
     with transaction(pool) as conn:
         target = _lock_member(conn, member_id, user.organization_id)
         to_org = _org(conn, user.organization_id)
-        _apply(conn, change_role(user, target, role, to_org, _now()))
-        (member,) = [
-            m
-            for m in db.list_members(conn, user.organization_id)
-            if m["id"] == member_id
-        ]
+        _apply(conn, change_role(user, target, role, to_org, utc_now()))
+        (member,) = db.list_members(conn, user.organization_id, member_id)
         return member
 
 
@@ -169,7 +160,7 @@ def set_member_role(
 def remove_member(pool: ConnectionPool, user: Actor, member_id: UUID) -> None:
     with transaction(pool) as conn:
         target = _lock_member(conn, member_id, user.organization_id)
-        _apply(conn, change_role(user, target, "player", None, _now()))
+        _apply(conn, change_role(user, target, "player", None, utc_now()))
 
 
 # --- Internal admins ---
@@ -217,14 +208,23 @@ def create_org(
                 409, "ORG_EXISTS", "An organisation has that name"
             ) from None
         if admin_email:
-            found = db.find_user_by_email(conn, admin_email)
-            if found is None:
+            found = db.find_users_by_email(conn, admin_email)
+            if not found:
                 raise HttpError(
                     404, "EMAIL_NOT_FOUND", "No account has that email"
                 )
-            target = _lock_member(conn, found["id"], None)
+            if len(found) > 1:
+                raise HttpError(
+                    409,
+                    "EMAIL_AMBIGUOUS",
+                    "More than one account has that email; place the"
+                    " org admin from the user list instead",
+                )
+            target = _lock_member(conn, found[0]["id"], None)
             to_org = Org(org_id, "university")
-            _apply(conn, change_role(user, target, "org_admin", to_org, _now()))
+            _apply(
+                conn, change_role(user, target, "org_admin", to_org, utc_now())
+            )
         return org_id
 
 
@@ -253,5 +253,5 @@ def place_user(
     with transaction(pool) as conn:
         target = _lock_member(conn, target_id, None)
         to_org = _org(conn, org_id)
-        _apply(conn, change_role(user, target, role, to_org, _now()))
+        _apply(conn, change_role(user, target, role, to_org, utc_now()))
         return db.find_profile(conn, target_id)

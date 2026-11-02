@@ -318,6 +318,21 @@ def _locked_problems(
     problems += _locked_row_problems(
         stored.symptoms, incoming.symptoms, "symptoms", LOCKED_SYMPTOM_FIELDS
     )
+    # A new symptom known from the start, or revealed by an action
+    # someone may already have taken, would change what past attempts
+    # saw; it must come with a new action of its own
+    stored_actions = {str(action.id) for action in stored.actions}
+    problems += [
+        Problem(
+            f"symptoms[{index}].revealedBy",
+            "Once played, a new symptom needs a new action to reveal it",
+        )
+        for index, symptom in enumerate(incoming.symptoms)
+        if symptom.id is None
+        and (
+            symptom.revealed_by is None or symptom.revealed_by in stored_actions
+        )
+    ]
     return problems
 
 
