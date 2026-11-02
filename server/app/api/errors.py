@@ -11,7 +11,7 @@ from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-from app.domain.errors import DomainError
+from app.domain.errors import CaseProblemsError, DomainError
 
 log = logging.getLogger("app")
 
@@ -43,6 +43,12 @@ DOMAIN_STATUS = {
     "WRONG_CASE": 400,
     "INVALID_ACTION_KIND": 400,
     "INVALID_CONFIDENCE": 400,
+    # Authoring: a bad document or request, not a conflict
+    "INVALID_CASE": 400,
+    "UNKNOWN_ROW": 400,
+    "NOTE_REQUIRED": 400,
+    "INVALID_ROLE": 400,
+    "CASE_NOT_READY": 422,
 }
 
 # Codes for framework errors (unknown route, wrong method, ...)
@@ -53,15 +59,19 @@ STATUS_CODES = {
 }
 
 
-# The JSON body every error reply uses
+# The JSON body every error reply uses; problems (field + message
+# pairs) say where a case document went wrong
 def error_response(
-    status: int, code: str, message: str, headers: dict | None = None
+    status: int,
+    code: str,
+    message: str,
+    headers: dict | None = None,
+    problems: list[dict] | None = None,
 ) -> JSONResponse:
-    return JSONResponse(
-        {"error": {"code": code, "message": message}},
-        status_code=status,
-        headers=headers,
-    )
+    error = {"code": code, "message": message}
+    if problems is not None:
+        error["problems"] = problems
+    return JSONResponse({"error": error}, status_code=status, headers=headers)
 
 
 # --- Handlers ---
@@ -74,10 +84,13 @@ def _http_error(_request: Request, error: HttpError) -> JSONResponse:
     return error_response(error.status, error.code, error.message, headers)
 
 
-# A broken game rule -> 403 / 400 / 409
+# A broken game or authoring rule -> 403 / 400 / 409 / 422
 def _domain_error(_request: Request, error: DomainError) -> JSONResponse:
     status = DOMAIN_STATUS.get(error.code, 409)
-    return error_response(status, error.code, error.message)
+    problems = None
+    if isinstance(error, CaseProblemsError):
+        problems = [problem._asdict() for problem in error.problems]
+    return error_response(status, error.code, error.message, None, problems)
 
 
 # Body failed its pydantic model -> 400 naming the first bad field

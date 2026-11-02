@@ -1,0 +1,247 @@
+# Author:      Wajid Ali Saleem Chaudhry
+# Description: Authoring flows — create, save, delete, review and
+#              preview cases. An author's org always comes from their
+#              profile (S5); another org's case is a plain 404.
+
+from collections.abc import Callable
+from dataclasses import replace
+from datetime import UTC, datetime
+from uuid import UUID
+
+from psycopg import Connection
+from psycopg_pool import ConnectionPool
+
+from app.api.errors import HttpError, not_found
+from app.db import authoring as db
+from app.db.pool import transaction
+from app.domain.case_document import check_draft, check_ready, plan_save
+from app.domain.case_status import transition_case_status
+from app.domain.errors import DomainError
+from app.domain.models import (
+    ActionRow,
+    Actor,
+    CaseDocument,
+    CaseForReview,
+    HistoryRow,
+    SymptomRow,
+    TimelineRow,
+    VitalRow,
+)
+
+STATUSES = ("draft", "in_review", "published")
+
+# Rows of each document list, built from a dict of their fields
+ROW_TYPES = {
+    "history": HistoryRow,
+    "vitals": VitalRow,
+    "timeline": TimelineRow,
+    "actions": ActionRow,
+    "symptoms": SymptomRow,
+}
+
+# --- Helpers ---
+
+
+# Now, in UTC (one place, so audit rows agree)
+def _now() -> datetime:
+    return datetime.now(UTC)
+
+
+# Org whose cases user may see: None means every org (admins)
+def scope_org(user: Actor) -> UUID | None:
+    return None if user.role == "admin" else user.organization_id
+
+
+# True if user may see a case owned by org_id
+def _in_scope(user: Actor, org_id: UUID) -> bool:
+    return user.role == "admin" or org_id == user.organization_id
+
+
+# A document built from plain dicts (request body or database rows).
+# Stored action ids become text, the form references are compared in.
+def to_document(fields: dict, children: dict[str, list[dict]]) -> CaseDocument:
+    lists = {
+        name: tuple(row_type(**row) for row in children.get(name, []))
+        for name, row_type in ROW_TYPES.items()
+    }
+    lists["symptoms"] = tuple(
+        replace(row, revealed_by=str(row.revealed_by))
+        if row.revealed_by is not None
+        else row
+        for row in lists["symptoms"]
+    )
+    case_fields = {field: fields[field] for field in db.CASE_FIELDS}
+    return CaseDocument(**case_fields, **lists)
+
+
+# The case as CaseForReview, for the lifecycle rules
+def _for_review(row: dict) -> CaseForReview:
+    return CaseForReview(
+        id=row["id"],
+        organization_id=row["organization_id"],
+        status=row["status"],
+        visibility=row["visibility"],
+        correct_category_id=row["correct_category_id"],
+    )
+
+
+# True when fn() runs without a domain rule refusing it
+def _permits(fn: Callable[[], object]) -> bool:
+    try:
+        fn()
+    except DomainError:
+        return False
+    return True
+
+
+# Statuses this user may move this case to right now
+def _next_statuses(row: dict, user: Actor) -> list[str]:
+    case = _for_review(row)
+    return [
+        status
+        for status in STATUSES
+        if status != row["status"]
+        and _permits(
+            lambda s=status: transition_case_status(case, s, user, _now())
+        )
+    ]
+
+
+# The case row if user may see it, else the same 404 as a missing one
+def _visible(row: dict | None, user: Actor) -> dict:
+    if row is None or not _in_scope(user, row["organization_id"]):
+        raise not_found("Case")
+    return row
+
+
+# 400 unless the document's discipline and answer exist
+def _check_references(conn: Connection, doc: CaseDocument) -> None:
+    if not db.discipline_exists(conn, doc.discipline_id):
+        raise HttpError(400, "INVALID_INPUT", "disciplineId: unknown")
+    if (
+        doc.correct_category_id is not None
+        and db.find_category(conn, doc.correct_category_id) is None
+    ):
+        raise HttpError(400, "INVALID_INPUT", "correctCategoryId: unknown")
+
+
+# The stored document of a locked or fetched case row
+def _stored_document(conn: Connection, row: dict) -> CaseDocument:
+    return to_document(row, db.find_children(conn, row["id"]))
+
+
+# --- Reads ---
+
+
+# Cases user may author or review, optionally in one status
+def list_cases(
+    pool: ConnectionPool, user: Actor, status: str | None
+) -> list[dict]:
+    with pool.connection() as conn:
+        return db.list_cases(conn, scope_org(user), status)
+
+
+# The full editor document of one case, answer included
+def describe_case(pool: ConnectionPool, case_id: UUID, user: Actor) -> dict:
+    with pool.connection() as conn:
+        row = _visible(db.find_case(conn, case_id), user)
+        children = db.find_children(conn, case_id)
+    return row | children | {"next_statuses": _next_statuses(row, user)}
+
+
+# Status history of one case, oldest first
+def case_history(
+    pool: ConnectionPool, case_id: UUID, user: Actor
+) -> list[dict]:
+    with pool.connection() as conn:
+        _visible(db.find_case(conn, case_id), user)
+        return db.list_status_changes(conn, case_id)
+
+
+# The case as players will see it, every result unlocked, plus answer
+def preview_case(pool: ConnectionPool, case_id: UUID, user: Actor) -> dict:
+    with pool.connection() as conn:
+        row = _visible(db.find_case(conn, case_id), user)
+        children = db.find_children(conn, case_id)
+        category = db.find_category(conn, row["correct_category_id"])
+        discipline = conn.execute(
+            "select slug, name from disciplines where id = %s",
+            [row["discipline_id"]],
+        ).fetchone()
+    return (
+        row
+        | children
+        | {"discipline": discipline, "correct_category": category}
+    )
+
+
+# --- Writes ---
+
+
+# Create a draft in the caller's own org; returns its id
+def create_case(pool: ConnectionPool, user: Actor, doc: CaseDocument) -> UUID:
+    check_draft(doc)
+    with transaction(pool) as conn:
+        _check_references(conn, doc)
+        case_id = db.insert_case(conn, user.organization_id, user.id, doc)
+        empty = CaseDocument(**{f: getattr(doc, f) for f in db.CASE_FIELDS})
+        db.apply_plan(conn, case_id, doc, plan_save(empty, doc, False))
+    return case_id
+
+
+# Save the whole document over a draft based on version. Refused if
+# someone saved since (EDIT_CONFLICT), the case isn't a draft
+# (CASE_LOCKED), or a played case would change (CASE_HAS_ATTEMPTS).
+def save_case(
+    pool: ConnectionPool,
+    case_id: UUID,
+    user: Actor,
+    doc: CaseDocument,
+    version: int,
+) -> None:
+    check_draft(doc)
+    with transaction(pool) as conn:
+        row = _visible(db.lock_case(conn, case_id), user)
+        if row["version"] != version:
+            raise DomainError(
+                "EDIT_CONFLICT", "Someone else saved this case; reload it"
+            )
+        if row["status"] != "draft":
+            raise DomainError("CASE_LOCKED", "Only drafts can be edited")
+        _check_references(conn, doc)
+        stored = _stored_document(conn, row)
+        plan = plan_save(stored, doc, row["has_attempts"])
+        db.update_case(conn, case_id, doc)
+        db.apply_plan(conn, case_id, doc, plan)
+
+
+# Delete a draft nobody has ever played
+def delete_case(pool: ConnectionPool, case_id: UUID, user: Actor) -> None:
+    with transaction(pool) as conn:
+        row = _visible(db.lock_case(conn, case_id), user)
+        if row["status"] != "draft":
+            raise DomainError("CASE_LOCKED", "Only drafts can be deleted")
+        if row["has_attempts"]:
+            raise DomainError(
+                "CASE_HAS_ATTEMPTS", "Players have attempted this case"
+            )
+        db.delete_case(conn, case_id)
+
+
+# Move a case along its lifecycle (S12). Submitting or publishing
+# needs a complete case; sending one back needs a note for the author.
+def change_status(
+    pool: ConnectionPool,
+    case_id: UUID,
+    user: Actor,
+    to: str,
+    note: str | None,
+) -> None:
+    with transaction(pool) as conn:
+        row = _visible(db.lock_case(conn, case_id), user)
+        _, change = transition_case_status(_for_review(row), to, user, _now())
+        if (row["status"], to) == ("in_review", "draft") and not note:
+            raise DomainError("NOTE_REQUIRED", "Tell the author what to change")
+        if to in ("in_review", "published"):
+            check_ready(_stored_document(conn, row))
+        db.save_status_change(conn, change, note or None)

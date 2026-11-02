@@ -57,6 +57,17 @@ def current_user(
     return Actor(row["id"], row["role"], row["organization_id"])
 
 
+# Roles that write and review cases
+STAFF_ROLES = ("author", "org_admin", "admin")
+
+
+# The caller's profile if they author or review cases, else 403
+def staff_user(user: Actor = Depends(current_user)) -> Actor:
+    if user.role not in STAFF_ROLES:
+        raise HttpError(403, "FORBIDDEN", "Authors and reviewers only")
+    return user
+
+
 # Text to UUID; anything malformed is simply "not found" (not a 422),
 # so a bad id looks exactly like a missing one
 def _parse_id(raw: str, what: str) -> UUID:
