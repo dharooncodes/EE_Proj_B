@@ -57,11 +57,18 @@ def lock_own_session(
 def list_own_sessions(conn: Connection, user_id: UUID) -> list[dict]:
     return conn.execute(
         """
-        select id, case_id, attempt, status, moves_remaining,
-               points_remaining, started_at, completed_at
-          from player_sessions
-         where user_id = %(user_id)s
-         order by started_at desc, attempt desc
+        select ps.id, ps.case_id, c.title as case_title,
+               c.difficulty, c.starting_moves, ps.attempt, ps.status,
+               ps.moves_remaining, ps.points_remaining, ps.revealed_at,
+               ps.revealed_at is not null as revealed,
+               s.is_correct, s.score_delta as score,
+               s.confidence_level::text as confidence,
+               ps.started_at, ps.completed_at
+          from player_sessions ps
+          join cases c on c.id = ps.case_id
+          left join submissions s on s.session_id = ps.id
+         where ps.user_id = %(user_id)s
+         order by ps.started_at desc, ps.attempt desc
         """,
         {"user_id": user_id},
     ).fetchall()

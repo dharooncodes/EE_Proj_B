@@ -30,7 +30,6 @@ from app.api.schemas import (
 from app.db.sessions import (
     delete_own_note,
     insert_own_note,
-    list_own_sessions,
     update_own_note,
 )
 from app.domain.models import Actor
@@ -63,8 +62,7 @@ def start_session(
 # The caller's own attempts at every case, newest first
 @router.get("", response_model=list[SessionSummary])
 def list_sessions(user: Actor = Player, pool: ConnectionPool = Pool):
-    with pool.connection() as conn:
-        return list_own_sessions(conn, user.id)
+    return play.list_sessions(pool, user.id)
 
 
 # Current state of one of the caller's attempts

@@ -19,7 +19,8 @@ medical conclusion.
 - **Resource Management:** Players get a limited number of "moves" to spend
   on investigation actions such as ordering ECGs, reviewing blood results,
   or interviewing the patient.
-- **Expert Assistance:** Spend moves to consult senior doctors.
+- **Expert Assistance:** Free hints from a senior consultant (one or
+  two per case).
 - **Risk & Reward Scoring:** Submit a diagnosis by choosing a hypothesis
   category and a confidence level. High confidence earns more when right
   and costs more when wrong.
@@ -45,8 +46,15 @@ cd EE_Proj_B
 npm install                               # client + repo tooling
 uv sync --directory server                # Python + server packages
 cp server/.env.example server/.env        # Windows: copy ...
+cp client/.env.example client/.env        # then paste the anon key
 npx supabase start                        # first run downloads images
 ```
+
+`npx supabase status` prints the local `ANON_KEY`; paste it into
+`client/.env` as `VITE_SUPABASE_ANON_KEY`. Sign-up and sign-in use a
+Cloudflare Turnstile CAPTCHA; locally it runs on Cloudflare's public
+test keys (already in `client/.env.example` and
+`supabase/config.toml`), which always pass but need internet access.
 
 Run `npm install` from the repo root only. The API server is a Python
 project in `server/` (`pyproject.toml` + `uv.lock`); `uv sync` creates
@@ -95,7 +103,7 @@ on `main`.
 | Command | Does |
 |---|---|
 | `npm run dev` | Client and server together, with live reload |
-| `npm test` | Server unit tests (pytest) — no database needed; fails below 100% coverage of `server/app/domain` |
+| `npm test` | Client tests (Vitest) and server unit tests (pytest) — no database needed; the server part fails below 100% coverage of `server/app/domain` |
 | `npm run test:db` | Database and API integration tests — needs `npx supabase start` |
 | `npm run lint` | ESLint on the client, ruff on the server |
 | `npm run format` | Format everything (Prettier + ruff) |
@@ -111,17 +119,19 @@ scan on every pull request.
 client/      React app (Vite + Tailwind)
 server/      Python API (FastAPI) — app/, tests/, tests_db/
 supabase/    Local Supabase config (auth settings live here)
-index.html   Landing page prototype (reference)
-homepage.html  Game screen prototype (reference)
+docs/        Notes for each finished phase
 ```
 
 ## 🛠️ Architecture & Plan
 
 The game screen is divided into three panels:
 
-1. **Patient Story (left):** chronological events and quick notes.
-2. **Case Workspace (centre):** symptom timelines and evidence unlocking.
-3. **Decision Panel (right):** choose a hypothesis, set confidence, submit.
+1. **Patient Story (left):** the patient file, vitals, history and a
+   timeline of events.
+2. **Case Workspace (centre):** investigations and their results, the
+   symptoms found so far, and the player's notes.
+3. **Decision Panel (right):** moves and points left, hints, and the
+   diagnosis — a hypothesis category plus a confidence level.
 
 - **[BUILD_PLAN.md](BUILD_PLAN.md)** — architecture, data model, security
   measures (S1–S22) and the phase-by-phase build order.

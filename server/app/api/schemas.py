@@ -89,11 +89,22 @@ class Category(ApiModel):
     name: str
 
 
+class DisciplineRef(ApiModel):
+    slug: str
+    name: str
+
+
+class Discipline(DisciplineRef):
+    id: UUID
+    # Published cases the caller can see; hidden ones never count (S7)
+    case_count: int
+
+
 class CaseSummary(ApiModel):
     id: UUID
     title: str
     summary: str
-    category: str
+    discipline: DisciplineRef
     difficulty: str
     visibility: str
     starting_moves: int
@@ -180,12 +191,19 @@ class SubmissionOut(ApiModel):
 class SessionSummary(ApiModel):
     id: UUID
     case_id: UUID
+    case_title: str
     attempt: int
     status: str
     moves_remaining: int
     points_remaining: int
+    # Outcome: null until submitted (and for failed attempts)
+    is_correct: bool | None
+    score: int | None
+    revealed_at: datetime | None
     started_at: datetime
     completed_at: datetime | None
+    can_retry: bool
+    can_reveal: bool
 
 
 class SessionView(ApiModel):

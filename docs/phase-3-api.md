@@ -75,11 +75,12 @@ All except `POST /me` also need a profile (see §3).
 | `POST /me` | Create the caller's profile — always `player`, no org. Body `{ "acceptedTerms": true }`. 201 new, 200 if it already existed |
 | `GET /me` | Caller's id, role, org and terms acceptance |
 | `GET /me/stats` | Total score, current streak, cases completed |
-| `GET /cases` | Case library the caller may play |
+| `GET /disciplines` | The discipline grid in order: id, slug, name and `caseCount` — only cases the caller may see are counted |
+| `GET /cases` | Case library the caller may play, each with its `discipline { slug, name }`. `?discipline=<slug>` narrows it; an unknown slug gives `[]`, not 404 |
 | `GET /cases/{id}` | Briefing: patient, history, vitals, story, symptoms known from the start, and the action menu (labels and costs only) |
 | `GET /hypothesis-categories` | The answer options |
 | `POST /sessions` | `{ caseId }` — resume the open attempt (200) or start the next one (201) |
-| `GET /sessions` | The caller's own attempts, newest first (id, case, attempt, status, moves and points left, times) |
+| `GET /sessions` | The caller's own attempts, newest first: id, case id and title, attempt, status, moves and points left, outcome (`isCorrect`, `score`, `revealedAt`), times, and `canRetry` / `canReveal` (only ever true on a case's latest attempt) |
 | `GET /sessions/{id}` | Progress, unlocked results and symptoms, questions, notes, submission, `canRetry` / `canReveal` |
 | `POST /sessions/{id}/actions` | `{ actionId }` — spend an investigation or a free hint (201) |
 | `POST /sessions/{id}/questions` | `{ body }` — ask ARIA (2 moves, −15%); answered by a stub for now |

@@ -1,0 +1,67 @@
+// Author:      Wajid Ali Saleem Chaudhry
+// Description: Sample API responses and a helper that serves them, so
+//              page tests read like the data they show.
+
+import { HttpResponse, http } from "msw"
+import { apiUrl, server } from "./server.js"
+
+export const PROFILE = { id: "u1", role: "player", organizationId: null }
+
+export const STATS = { totalScore: 1080, currentStreak: 2, casesCompleted: 3 }
+
+export const DISCIPLINES = [
+  {
+    id: "d1",
+    slug: "internal-medicine",
+    name: "Internal Medicine",
+    caseCount: 1,
+  },
+  { id: "d2", slug: "family-medicine", name: "Family Medicine", caseCount: 0 },
+  { id: "d3", slug: "geriatrics", name: "Geriatrics", caseCount: 2 },
+]
+
+export const CASE = {
+  id: "c1",
+  title: "The Man Who Couldn't Stop Coughing",
+  summary: "Mr. Hargreaves, 67, was admitted this morning.",
+  discipline: { slug: "internal-medicine", name: "Internal Medicine" },
+  difficulty: "medium",
+  visibility: "public",
+  startingMoves: 10,
+  hintLimit: 1,
+}
+
+// One GET /sessions row
+export const summary = (fields = {}) => ({
+  id: "s1",
+  caseId: "c1",
+  caseTitle: CASE.title,
+  attempt: 1,
+  status: "in_progress",
+  movesRemaining: 10,
+  pointsRemaining: 1000,
+  isCorrect: null,
+  score: null,
+  revealedAt: null,
+  startedAt: "2026-10-30T10:00:00Z",
+  completedAt: null,
+  canRetry: false,
+  canReveal: false,
+  ...fields,
+})
+
+// Serve the player-page reads; override any of them per test
+export function servePlayerApi({
+  disciplines = DISCIPLINES,
+  cases = [CASE],
+  sessions = [],
+  stats = STATS,
+} = {}) {
+  server.use(
+    http.get(apiUrl("/me"), () => HttpResponse.json(PROFILE)),
+    http.get(apiUrl("/me/stats"), () => HttpResponse.json(stats)),
+    http.get(apiUrl("/disciplines"), () => HttpResponse.json(disciplines)),
+    http.get(apiUrl("/cases"), () => HttpResponse.json(cases)),
+    http.get(apiUrl("/sessions"), () => HttpResponse.json(sessions)),
+  )
+}

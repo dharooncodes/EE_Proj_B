@@ -26,6 +26,9 @@ from tests_db.helpers import ADMIN_URL, API_URL
 
 SUPABASE_URL = os.environ.get("SUPABASE_URL", "http://127.0.0.1:54321")
 
+# Cloudflare's dummy token, accepted by the test secret in config.toml
+TURNSTILE_TEST_TOKEN = "XXXX.DUMMY.TOKEN.XXXX"
+
 # --- Fixtures data ---
 
 # Seed content (supabase/seed.sql)
@@ -299,6 +302,54 @@ def test_briefing_has_no_answer(as_, categories):
     assert "Bradycardia (HR 48)" not in names
 
 
+# Case cards name their discipline
+def test_case_has_discipline(as_):
+    [case] = as_(ALICE).get("/cases").json()
+    assert "category" not in case
+    assert case["discipline"] == {
+        "slug": "internal-medicine",
+        "name": "Internal Medicine",
+    }
+
+
+# Case count per discipline for a player (only non-zero ones)
+def counts_for(as_, user_id):
+    res = as_(user_id).get("/disciplines")
+    assert res.status_code == 200
+    body = res.json()
+    assert len(body) == 40
+    assert body[0]["name"] == "Internal Medicine"  # grid order
+    return {d["slug"]: d["caseCount"] for d in body if d["caseCount"]}
+
+
+# Counts include only cases the player may see (S7)
+def test_discipline_counts(as_):
+    assert counts_for(as_, ALICE) == {"internal-medicine": 1}
+    assert counts_for(as_, STUDENT) == {
+        "internal-medicine": 1,
+        "geriatrics": 1,
+    }
+
+
+# One discipline's cases; another org's case stays hidden
+def test_cases_by_discipline(as_):
+    path = "/cases?discipline=geriatrics"
+    assert as_(ALICE).get(path).json() == []
+    ids = [c["id"] for c in as_(STUDENT).get(path).json()]
+    assert ids == [ORG_CASE_ID]
+
+
+# An unknown discipline is an empty list, not an error
+def test_unknown_discipline(as_):
+    res = as_(STUDENT).get("/cases?discipline=no-such-thing")
+    assert (res.status_code, res.json()) == (200, [])
+
+
+# The disciplines list needs a login like everything else
+def test_disciplines_need_login(client):
+    assert client.get("/disciplines").status_code == 401
+
+
 # The answer options are listed
 def test_lists_categories(as_):
     assert len(as_(ALICE).get("/hypothesis-categories").json()) == 8
@@ -351,8 +402,32 @@ def test_lists_own_sessions(as_, start):
     assert row["id"] == session["id"]
     assert (row["caseId"], row["attempt"]) == (PUBLIC_CASE_ID, 1)
     assert (row["status"], row["movesRemaining"]) == ("in_progress", 10)
+    assert row["caseTitle"] == "The Man Who Couldn't Stop Coughing"
+    assert (row["isCorrect"], row["score"], row["revealedAt"]) == (
+        None,
+        None,
+        None,
+    )
     assert "actions" not in row  # a summary, not the full view
     assert as_(BOB).get("/sessions").json() == []
+
+
+# Each attempt's outcome, and only the latest can be retried/revealed
+def test_session_list_outcomes(as_, start, submit):
+    first = start(ALICE)
+    submit(ALICE, first["id"], "infection", "unsure")
+    [missed] = as_(ALICE).get("/sessions").json()
+    assert (missed["isCorrect"], missed["score"]) == (False, 0)
+    assert (missed["canRetry"], missed["canReveal"]) == (True, True)
+
+    retry = start(ALICE)
+    submit(ALICE, retry["id"], "adverse-drug-reaction", "unsure")
+    latest, oldest = as_(ALICE).get("/sessions").json()
+    assert (latest["attempt"], latest["isCorrect"]) == (2, True)
+    assert latest["score"] > 0
+    # Solved: nothing left to do with either attempt
+    assert (latest["canRetry"], latest["canReveal"]) == (False, False)
+    assert (oldest["canRetry"], oldest["canReveal"]) == (False, False)
 
 
 # Leaving the org stops play on its case; history stays readable
@@ -727,6 +802,8 @@ def real_login_token():
         json={
             "email": "player@example.com",
             "password": "diagnosis-local",  # gitleaks:allow
+            # CAPTCHA is on (S4); the local test secret accepts this
+            "gotrue_meta_security": {"captcha_token": TURNSTILE_TEST_TOKEN},
         },
         timeout=30,
     )
@@ -750,3 +827,19 @@ def test_real_supabase_token(pool):
     tampered = token[:-2] + flipped + token[-1]
     bad = live.get("/me", headers={"Authorization": f"Bearer {tampered}"})
     assert bad.status_code == 401
+
+
+# A connection that died while idle is replaced, not handed out
+def test_pool_replaces_dead_connection(admin):
+    pool = create_pool(API_URL)
+    try:
+        pool.wait()  # one idle connection, so it is the one reused
+        query = "select pg_backend_pid() as pid"
+        with pool.connection() as conn:
+            dead = conn.execute(query).fetchone()["pid"]
+        # Wait (up to 5 s) until the server has really dropped it
+        admin.execute("select pg_terminate_backend(%s, 5000)", [dead])
+        with pool.connection() as conn:
+            assert conn.execute(query).fetchone()["pid"] != dead
+    finally:
+        pool.close()

@@ -15,8 +15,10 @@
     "lint:server": "npm run ruff -- check . && npm run ruff -- format --diff .",
     "format": "prettier --write . && npm run ruff -- format .",
     "format:check": "prettier --check .",
-    "test": "uv run --directory server pytest --cov",
-    "test:db": "uv run --directory server pytest tests_db"
+    "test": "npm run test:client && npm run test:server",
+    "test:db": "uv run --directory server pytest tests_db",
+    "test:client": "npm test -w client",
+    "test:server": "uv run --directory server pytest --cov"
   },
   "engines": {
     "node": ">=20"

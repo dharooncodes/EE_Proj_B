@@ -15,21 +15,48 @@ VISIBLE_CASE = """
     and (c.visibility = 'public' or c.organization_id = %(org_id)s)
 """
 
-# Columns a player may see in the case list
+# Columns a player may see in the case list; needs the join below
 SUMMARY_COLUMNS = """
-    c.id, c.title, c.summary, c.category, c.difficulty, c.visibility,
-    c.starting_moves, c.hint_limit
+    c.id, c.title, c.summary,
+    json_build_object('slug', d.slug, 'name', d.name) as discipline,
+    c.difficulty, c.visibility, c.starting_moves, c.hint_limit
+"""
+
+# Cases with their discipline (every case has one)
+CASES_WITH_DISCIPLINE = """
+    cases c join disciplines d on d.id = c.discipline_id
 """
 
 
-# Case library for a player in org_id (None = public only)
-def list_visible_cases(conn: Connection, org_id: UUID | None) -> list[dict]:
+# Case library for a player in org_id (None = public only), optionally
+# one discipline's cases. An unknown slug simply matches nothing.
+def list_visible_cases(
+    conn: Connection, org_id: UUID | None, discipline: str | None = None
+) -> list[dict]:
     return conn.execute(
         f"""
         select {SUMMARY_COLUMNS}
-          from cases c
+          from {CASES_WITH_DISCIPLINE}
          where {VISIBLE_CASE}
+           and (%(discipline)s::text is null or d.slug = %(discipline)s)
          order by c.title
+        """,
+        {"org_id": org_id, "discipline": discipline},
+    ).fetchall()
+
+
+# Every discipline in grid order, with how many cases the player in
+# org_id can see in it (hidden cases are never counted, S7)
+def list_disciplines(conn: Connection, org_id: UUID | None) -> list[dict]:
+    return conn.execute(
+        f"""
+        select d.id, d.slug, d.name,
+               count(c.id)::int as case_count
+          from disciplines d
+          left join cases c
+            on c.discipline_id = d.id and {VISIBLE_CASE}
+         group by d.id
+         order by d.position
         """,
         {"org_id": org_id},
     ).fetchall()
@@ -43,7 +70,7 @@ def find_visible_case(
         f"""
         select {SUMMARY_COLUMNS}, c.patient_name, c.patient_age,
                c.patient_sex, c.patient_occupation
-          from cases c
+          from {CASES_WITH_DISCIPLINE}
          where {VISIBLE_CASE} and c.id = %(case_id)s
         """,
         {"org_id": org_id, "case_id": case_id},
