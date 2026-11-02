@@ -1,0 +1,257 @@
+# Author:      Wajid Ali Saleem Chaudhry
+# Description: Membership flows — profiles, joining and leaving with
+#              a code, org admins managing their members, internal
+#              admins managing orgs and users. Each role or org change
+#              is checked by the domain rules and audited (S4).
+
+from datetime import UTC, datetime
+from uuid import UUID
+
+from psycopg import Connection
+from psycopg import errors as pg_errors
+from psycopg_pool import ConnectionPool
+
+from app.api.errors import HttpError, not_found
+from app.db import members as db
+from app.db.pool import transaction
+from app.domain.membership import (
+    change_role,
+    format_join_code,
+    join,
+    leave,
+    new_join_code,
+    normalize_join_code,
+)
+from app.domain.models import Actor, Org, RoleChange
+
+USERS_PAGE_SIZE = 25
+# Fresh codes tried before giving up; a clash is ~1 in 10^11 per try
+CODE_ATTEMPTS = 3
+
+# --- Helpers ---
+
+
+# Now, in UTC
+def _now() -> datetime:
+    return datetime.now(UTC)
+
+
+# A users row as an Actor
+def _actor(row: dict) -> Actor:
+    return Actor(row["id"], row["role"], row["organization_id"])
+
+
+# The org with this id as membership rules see it, or a 400
+def _org(conn: Connection, org_id: UUID | None) -> Org | None:
+    if org_id is None:
+        return None
+    row = db.find_org_type(conn, org_id)
+    if row is None:
+        raise HttpError(400, "INVALID_INPUT", "organizationId: unknown")
+    return Org(row["id"], row["type"])
+
+
+# An org row as the API shows it: the code with its dash
+def _org_view(row: dict) -> dict:
+    code = row["join_code"]
+    return row | {"join_code": format_join_code(code) if code else None}
+
+
+# Apply change (unless None) to the locked target
+def _apply(conn: Connection, change: RoleChange | None) -> None:
+    if change is not None:
+        db.save_role_change(conn, change)
+
+
+# Run write(code) with fresh codes until one isn't taken
+def _with_new_code(conn: Connection, write) -> str:
+    for _ in range(CODE_ATTEMPTS):
+        code = new_join_code()
+        try:
+            with conn.transaction():
+                write(code)
+            return code
+        except pg_errors.UniqueViolation as error:
+            if "join_code" not in str(error):
+                raise
+    raise HttpError(503, "TRY_AGAIN", "Could not make a join code")
+
+
+# --- Profile ---
+
+
+# The caller's profile with their org
+def profile(pool: ConnectionPool, user_id: UUID) -> dict:
+    with pool.connection() as conn:
+        return db.find_profile(conn, user_id)
+
+
+# Set or clear the caller's display name
+def rename(pool: ConnectionPool, user: Actor, name: str | None) -> dict:
+    with transaction(pool) as conn:
+        db.set_display_name(conn, user.id, name)
+        return db.find_profile(conn, user.id)
+
+
+# Join the university whose code was typed. A code that can't exist
+# and one nobody uses get the same reply, so codes can't be probed.
+def join_org(pool: ConnectionPool, user: Actor, typed: str) -> dict:
+    code = normalize_join_code(typed)
+    with transaction(pool) as conn:
+        org = db.find_org_by_code(conn, code) if code else None
+        if org is None:
+            raise HttpError(
+                404, "INVALID_CODE", "That code doesn't match a university"
+            )
+        me = _actor(db.lock_user(conn, user.id))
+        _apply(conn, join(me, Org(org["id"], org["type"]), _now()))
+        return db.find_profile(conn, user.id)
+
+
+# Leave the caller's org (players only)
+def leave_org(pool: ConnectionPool, user: Actor) -> dict:
+    with transaction(pool) as conn:
+        me = _actor(db.lock_user(conn, user.id))
+        _apply(conn, leave(me, _now()))
+        return db.find_profile(conn, user.id)
+
+
+# --- Org admins: their own org ---
+
+
+# The org admin's org with its join code and member counts
+def own_org(pool: ConnectionPool, user: Actor) -> dict:
+    with pool.connection() as conn:
+        return _org_view(db.find_org(conn, user.organization_id))
+
+
+# Replace the org's join code; the old one stops working at once
+def rotate_code(pool: ConnectionPool, user: Actor) -> dict:
+    org_id = user.organization_id
+    with transaction(pool) as conn:
+        _with_new_code(conn, lambda code: db.set_join_code(conn, org_id, code))
+        return _org_view(db.find_org(conn, org_id))
+
+
+# Members of the caller's org
+def members(pool: ConnectionPool, user: Actor) -> list[dict]:
+    with pool.connection() as conn:
+        return db.list_members(conn, user.organization_id)
+
+
+# The locked member of org_id, or the same 404 as a missing user
+def _lock_member(
+    conn: Connection, member_id: UUID, org_id: UUID | None
+) -> Actor:
+    row = db.lock_user(conn, member_id)
+    if row is None or (org_id is not None and row["organization_id"] != org_id):
+        raise not_found("Member")
+    return _actor(row)
+
+
+# Make a member of the caller's org a player or an author
+def set_member_role(
+    pool: ConnectionPool, user: Actor, member_id: UUID, role: str
+) -> dict:
+    with transaction(pool) as conn:
+        target = _lock_member(conn, member_id, user.organization_id)
+        to_org = _org(conn, user.organization_id)
+        _apply(conn, change_role(user, target, role, to_org, _now()))
+        (member,) = [
+            m
+            for m in db.list_members(conn, user.organization_id)
+            if m["id"] == member_id
+        ]
+        return member
+
+
+# Remove a member from the caller's org (they become a player)
+def remove_member(pool: ConnectionPool, user: Actor, member_id: UUID) -> None:
+    with transaction(pool) as conn:
+        target = _lock_member(conn, member_id, user.organization_id)
+        _apply(conn, change_role(user, target, "player", None, _now()))
+
+
+# --- Internal admins ---
+
+
+# Platform-wide counts for the command centre
+def stats(pool: ConnectionPool) -> dict:
+    with pool.connection() as conn:
+        return db.platform_stats(conn)
+
+
+# Every org with its member count
+def orgs(pool: ConnectionPool) -> list[dict]:
+    with pool.connection() as conn:
+        return [_org_view(row) for row in db.list_orgs(conn)]
+
+
+# One org with its counts and members, or 404
+def org_detail(pool: ConnectionPool, org_id: UUID) -> dict:
+    with pool.connection() as conn:
+        row = db.find_org(conn, org_id)
+        if row is None:
+            raise not_found("Organisation")
+        return _org_view(row) | {"members": db.list_members(conn, org_id)}
+
+
+# Provision a university with a join code, optionally making an
+# existing account (found by email) its first org admin
+def create_org(
+    pool: ConnectionPool, user: Actor, name: str, admin_email: str | None
+) -> UUID:
+    with transaction(pool) as conn:
+        try:
+            with conn.transaction():
+                org_id = None
+
+                # Insert under the given code (retried on a clash)
+                def insert(code: str) -> None:
+                    nonlocal org_id
+                    org_id = db.insert_university(conn, name, code)
+
+                _with_new_code(conn, insert)
+        except pg_errors.UniqueViolation:
+            raise HttpError(
+                409, "ORG_EXISTS", "An organisation has that name"
+            ) from None
+        if admin_email:
+            found = db.find_user_by_email(conn, admin_email)
+            if found is None:
+                raise HttpError(
+                    404, "EMAIL_NOT_FOUND", "No account has that email"
+                )
+            target = _lock_member(conn, found["id"], None)
+            to_org = Org(org_id, "university")
+            _apply(conn, change_role(user, target, "org_admin", to_org, _now()))
+        return org_id
+
+
+# A page of users matching query (email or name)
+def users(pool: ConnectionPool, query: str | None, page: int) -> dict:
+    with pool.connection() as conn:
+        rows, total = db.search_users(
+            conn, query, USERS_PAGE_SIZE, (page - 1) * USERS_PAGE_SIZE
+        )
+    return {
+        "users": rows,
+        "total": total,
+        "page": page,
+        "page_size": USERS_PAGE_SIZE,
+    }
+
+
+# Place any user in any role and org the rules allow
+def place_user(
+    pool: ConnectionPool,
+    user: Actor,
+    target_id: UUID,
+    role: str,
+    org_id: UUID | None,
+) -> dict:
+    with transaction(pool) as conn:
+        target = _lock_member(conn, target_id, None)
+        to_org = _org(conn, org_id)
+        _apply(conn, change_role(user, target, role, to_org, _now()))
+        return db.find_profile(conn, target_id)

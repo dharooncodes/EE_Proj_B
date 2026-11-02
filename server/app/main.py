@@ -13,7 +13,7 @@ from app.api.errors import (
     CatchUnexpected,
     register_error_handlers,
 )
-from app.api.routes import author, cases, me, sessions
+from app.api.routes import admin, author, cases, me, org, sessions
 from app.auth.tokens import TokenVerifier
 from app.config import load_settings
 from app.db.pool import create_pool
@@ -40,6 +40,8 @@ def create_app(
         app.include_router(cases.router)
         app.include_router(sessions.router)
         app.include_router(author.router)
+        app.include_router(org.router)
+        app.include_router(admin.router)
 
     register_error_handlers(app)
     # Added last = runs first: size cap before anything reads a body

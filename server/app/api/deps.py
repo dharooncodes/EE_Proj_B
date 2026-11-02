@@ -68,6 +68,30 @@ def staff_user(user: Actor = Depends(current_user)) -> Actor:
     return user
 
 
+# The caller's profile if they are an org admin, else 403
+def org_admin_user(user: Actor = Depends(current_user)) -> Actor:
+    if user.role != "org_admin":
+        raise HttpError(403, "FORBIDDEN", "Organisation admins only")
+    return user
+
+
+# The caller's profile if they are an internal admin, else 403
+def admin_user(user: Actor = Depends(current_user)) -> Actor:
+    if user.role != "admin":
+        raise HttpError(403, "FORBIDDEN", "Admins only")
+    return user
+
+
+# {user_id} / {member_id} from the path
+def user_id_param(user_id: str) -> UUID:
+    return _parse_id(user_id, "User")
+
+
+# {org_id} from the path
+def org_id_param(org_id: str) -> UUID:
+    return _parse_id(org_id, "Organisation")
+
+
 # Text to UUID; anything malformed is simply "not found" (not a 422),
 # so a bad id looks exactly like a missing one
 def _parse_id(raw: str, what: str) -> UUID:

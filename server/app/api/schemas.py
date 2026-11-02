@@ -67,10 +67,18 @@ class SubmitDiagnosis(ApiModel):
 # --- Responses: profile ---
 
 
+class OrgRef(ApiModel):
+    id: UUID
+    name: str
+
+
 class Profile(ApiModel):
     id: UUID
     role: str
     organization_id: UUID | None
+    organization: OrgRef | None
+    email: str
+    display_name: str | None
     accepted_terms_at: datetime
 
 

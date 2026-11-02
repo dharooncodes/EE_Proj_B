@@ -8,10 +8,12 @@ from psycopg_pool import ConnectionPool
 
 from app.api.deps import current_identity, current_user, get_pool
 from app.api.errors import HttpError
+from app.api.member_schemas import JoinOrg, UpdateProfile
 from app.api.schemas import CreateProfile, Profile, Stats
 from app.auth.tokens import Identity
-from app.db.users import create_player, find_stats, find_user
+from app.db.users import create_player, find_stats
 from app.domain.models import Actor
+from app.services import members
 
 router = APIRouter(prefix="/me")
 
@@ -39,10 +41,9 @@ def create_profile(
             raise HttpError(
                 401, "UNAUTHENTICATED", "Account not found"
             ) from None
-        profile = find_user(conn, user_id)
     if not created:
         response.status_code = 200
-    return profile
+    return members.profile(pool, user_id)
 
 
 # The caller's role and org, read from our table (S3)
@@ -51,8 +52,36 @@ def read_profile(
     user: Actor = Depends(current_user),
     pool: ConnectionPool = Depends(get_pool),
 ):
-    with pool.connection() as conn:
-        return find_user(conn, user.id)
+    return members.profile(pool, user.id)
+
+
+# Set or clear the caller's display name
+@router.patch("", response_model=Profile)
+def update_profile(
+    body: UpdateProfile,
+    user: Actor = Depends(current_user),
+    pool: ConnectionPool = Depends(get_pool),
+):
+    return members.rename(pool, user, body.display_name or None)
+
+
+# Join a university with its join code (players only)
+@router.post("/org", response_model=Profile)
+def join_org(
+    body: JoinOrg,
+    user: Actor = Depends(current_user),
+    pool: ConnectionPool = Depends(get_pool),
+):
+    return members.join_org(pool, user, body.code)
+
+
+# Leave the caller's university (players only)
+@router.delete("/org", response_model=Profile)
+def leave_org(
+    user: Actor = Depends(current_user),
+    pool: ConnectionPool = Depends(get_pool),
+):
+    return members.leave_org(pool, user)
 
 
 # Total score, streak and completed cases

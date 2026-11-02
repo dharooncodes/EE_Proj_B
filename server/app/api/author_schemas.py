@@ -15,6 +15,7 @@ from app.api.schemas import (
     CaseDetail,
     Category,
     DisciplineRef,
+    OrgRef,
 )
 
 # --- Field types ---
@@ -172,11 +173,6 @@ class SymptomOutFull(ApiModel):
     name: str
     is_key_symptom: bool
     revealed_by: UUID | None
-
-
-class OrgRef(ApiModel):
-    id: UUID
-    name: str
 
 
 # The full document for the editor, answer included
