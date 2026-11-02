@@ -43,24 +43,20 @@ function Stats() {
   }
   const { organizations, users, cases, activeSessions } = stats.data
   const total = (counts) => Object.values(counts).reduce((a, b) => a + b, 0)
+  // "1 admin · 2 authors" from counts and their labels; plural adds
+  // an s to nouns (roles) but not to states ("in review")
+  const breakdown = (counts, labels, plural) =>
+    Object.entries(labels)
+      .map(([key, label]) => {
+        const count = counts[key] ?? 0
+        const s = plural && count !== 1 ? "s" : ""
+        return `${count} ${label.toLowerCase()}${s}`
+      })
+      .join(" · ")
   const tiles = [
     ["Organisations", organizations, null],
-    [
-      "Users",
-      total(users),
-      Object.entries(ROLE_LABELS)
-        .map(([role, label]) => `${users[role] ?? 0} ${label.toLowerCase()}`)
-        .join(" · "),
-    ],
-    [
-      "Cases",
-      total(cases),
-      Object.entries(STATUS_LABELS)
-        .map(
-          ([status, label]) => `${cases[status] ?? 0} ${label.toLowerCase()}`,
-        )
-        .join(" · "),
-    ],
+    ["Users", total(users), breakdown(users, ROLE_LABELS, true)],
+    ["Cases", total(cases), breakdown(cases, STATUS_LABELS, false)],
     ["Attempts in progress", activeSessions, null],
   ]
   return (

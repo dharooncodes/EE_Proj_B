@@ -232,9 +232,11 @@ describe("Command centre", () => {
     const users = (await screen.findByText("Users", { selector: "dt" }))
       .parentElement
     expect(users).toHaveTextContent("8")
-    expect(users).toHaveTextContent("1 admin · 0 org admin · 2 author")
+    expect(users).toHaveTextContent(
+      "1 admin · 0 org admins · 2 authors · 5 players",
+    )
     const cases = screen.getByText("Cases", { selector: "dt" }).parentElement
-    expect(cases).toHaveTextContent("3 published")
+    expect(cases).toHaveTextContent("1 draft · 0 in review · 3 published")
     expect(
       screen.getByText("Attempts in progress").parentElement,
     ).toHaveTextContent("4")
