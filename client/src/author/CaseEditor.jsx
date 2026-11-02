@@ -25,6 +25,7 @@ import {
   localProblems,
   toSaveBody,
 } from "./caseDoc.js"
+import { CaseHistory } from "./CaseHistory.jsx"
 import { CaseStatusChip } from "./CaseStatusChip.jsx"
 import { EditorContext, SECTIONS } from "./editorShared.js"
 import { EditorSections } from "./EditorSections.jsx"
@@ -268,6 +269,14 @@ function EditorForm({ doc }) {
                 Submit for review
               </button>
             )}
+            {doc && (
+              <Link
+                to={`/author/cases/${doc.id}/preview`}
+                className={SECONDARY}
+              >
+                Preview
+              </Link>
+            )}
             {canDelete && (
               <button
                 type="button"
@@ -328,6 +337,7 @@ function EditorForm({ doc }) {
             </p>
           )}
 
+          {doc && <CaseHistory caseId={doc.id} />}
           <EditorSections />
         </div>
       </div>

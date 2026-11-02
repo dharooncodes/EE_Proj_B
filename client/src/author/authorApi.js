@@ -24,11 +24,12 @@ export const useAuthorCase = (id) =>
     enabled: Boolean(id),
   })
 
-// Who changed the case's status, when, and why
-export const useCaseHistory = (id) =>
+// Who changed the case's status, when, and why (only while wanted)
+export const useCaseHistory = (id, enabled = true) =>
   useQuery({
     queryKey: keys.caseHistory(id),
     queryFn: () => api(`/author/cases/${id}/history`),
+    enabled,
   })
 
 // The case as players will see it, all unlocked, with the answer

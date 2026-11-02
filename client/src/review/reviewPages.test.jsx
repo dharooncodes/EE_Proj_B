@@ -1,0 +1,290 @@
+// Author:      Wajid Ali Saleem Chaudhry
+// Description: Tests for the review queue, the case preview and the
+//              editor's status history.
+
+import { screen, waitFor, within } from "@testing-library/react"
+import userEvent from "@testing-library/user-event"
+import { HttpResponse, http } from "msw"
+import { describe, expect, it } from "vitest"
+import { makeSession } from "../test/fakeAuth.js"
+import { DISCIPLINES, profileAs, servePlayerApi } from "../test/fixtures.js"
+import { a11yViolations, renderRoute } from "../test/render.jsx"
+import { apiUrl, server } from "../test/server.js"
+
+const signedIn = { session: makeSession() }
+const user = userEvent.setup()
+const ORG = { id: "o1", name: "Northfield University" }
+
+// One row of GET /author/cases
+const row = (fields) => ({
+  id: "case-1",
+  title: "Sudden breathlessness",
+  discipline: { slug: "internal-medicine", name: "Internal Medicine" },
+  status: "in_review",
+  visibility: "org",
+  version: 2,
+  organization: ORG,
+  authorName: "Dr. Hannah Abbott",
+  hasAttempts: false,
+  updatedAt: "2026-11-03T10:00:00Z",
+  ...fields,
+})
+
+// GET /author/cases/:id/preview
+const PREVIEW = {
+  id: "case-1",
+  status: "in_review",
+  title: "Sudden breathlessness",
+  summary: "Short of breath after surgery.",
+  discipline: { slug: "internal-medicine", name: "Internal Medicine" },
+  difficulty: "medium",
+  visibility: "org",
+  startingMoves: 10,
+  hintLimit: 1,
+  patientName: "Ada Patient",
+  patientAge: 54,
+  patientSex: "Female",
+  patientOccupation: null,
+  history: [{ section: "Presenting complaint", body: "Dyspnoea" }],
+  vitals: [{ label: "SpO2", value: "89", unit: "%" }],
+  timeline: [],
+  actions: [
+    {
+      id: "a1",
+      kind: "investigation",
+      label: "CTPA",
+      cost: 2,
+      resultTitle: "CTPA result",
+      resultBody: "Filling defect",
+      resultMedicalDetail: null,
+    },
+    {
+      id: "a2",
+      kind: "consult",
+      label: "Consultant",
+      cost: 0,
+      resultTitle: "Advice",
+      resultBody: "Think about her surgery",
+      resultMedicalDetail: null,
+    },
+  ],
+  symptoms: [
+    { name: "Chest pain", isKeySymptom: true, revealedBy: null },
+    { name: "Clot on scan", isKeySymptom: false, revealedBy: "a1" },
+  ],
+  correctCategory: { id: "cat", slug: "pe", name: "Pulmonary Embolism" },
+}
+
+// The review API for role; rows by status; records status changes
+function serveReview({ role = "org_admin", rows = {} } = {}) {
+  servePlayerApi({ profile: profileAs(role, ORG) })
+  const lists = { in_review: [row()], published: [], ...rows }
+  const moves = []
+  server.use(
+    http.get(apiUrl("/disciplines"), () => HttpResponse.json(DISCIPLINES)),
+    http.get(apiUrl("/author/cases"), ({ request }) => {
+      const status = new URL(request.url).searchParams.get("status")
+      return HttpResponse.json(lists[status] ?? [])
+    }),
+    http.get(apiUrl("/author/cases/:id/preview"), () =>
+      HttpResponse.json(PREVIEW),
+    ),
+    http.post(apiUrl("/author/cases/:id/status"), async ({ request }) => {
+      const body = await request.json()
+      moves.push(body)
+      return HttpResponse.json({ id: "case-1", status: body.to })
+    }),
+  )
+  return moves
+}
+
+describe("Review queue", () => {
+  // In-review cases link to their preview and can be approved
+  it("approves a case", async () => {
+    const moves = serveReview()
+    renderRoute("/review", signedIn)
+    const link = await screen.findByRole("link", {
+      name: "Sudden breathlessness",
+    })
+    expect(link).toHaveAttribute("href", "/author/cases/case-1/preview")
+    await user.click(screen.getByRole("button", { name: "Approve" }))
+    await waitFor(() =>
+      expect(moves).toEqual([{ to: "published", note: null }]),
+    )
+  })
+
+  // Sending back needs a note, which goes to the author
+  it("sends a case back with a note", async () => {
+    const moves = serveReview()
+    renderRoute("/review", signedIn)
+    await user.click(await screen.findByRole("button", { name: "Send back" }))
+    const dialog = screen.getByRole("dialog", {
+      name: "Send back “Sudden breathlessness”",
+    })
+    const send = within(dialog).getByRole("button", { name: "Send back" })
+    expect(send).toBeDisabled()
+    await user.type(
+      within(dialog).getByLabelText("What should the author change?"),
+      "  Add the ECG result ",
+    )
+    await user.click(send)
+    await waitFor(() =>
+      expect(moves).toEqual([{ to: "draft", note: "Add the ECG result" }]),
+    )
+  })
+
+  // Org admins can't publish to the public library
+  it("leaves public cases to internal admins", async () => {
+    serveReview({ rows: { in_review: [row({ visibility: "public" })] } })
+    renderRoute("/review", signedIn)
+    expect(
+      await screen.findByText("Public case: an internal admin publishes it"),
+    ).toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: "Approve" })).toBeNull()
+  })
+
+  // Published cases can be unpublished after confirming
+  it("unpublishes a case", async () => {
+    const moves = serveReview({
+      rows: { in_review: [], published: [row({ status: "published" })] },
+    })
+    renderRoute("/review", signedIn)
+    expect(
+      await screen.findByText("Nothing to review right now."),
+    ).toBeInTheDocument()
+    await user.click(await screen.findByRole("button", { name: "Unpublish" }))
+    const dialog = screen.getByRole("dialog", {
+      name: "Unpublish “Sudden breathlessness”?",
+    })
+    await user.click(within(dialog).getByRole("button", { name: "Unpublish" }))
+    await waitFor(() => expect(moves).toEqual([{ to: "draft", note: null }]))
+  })
+
+  // A refusal from the server is shown on the row
+  it("reports a refused move", async () => {
+    serveReview()
+    server.use(
+      http.post(apiUrl("/author/cases/:id/status"), () =>
+        HttpResponse.json(
+          {
+            error: {
+              code: "CASE_NOT_READY",
+              message: "2 problems in this case",
+              problems: [],
+            },
+          },
+          { status: 422 },
+        ),
+      ),
+    )
+    renderRoute("/review", signedIn)
+    await user.click(await screen.findByRole("button", { name: "Approve" }))
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "2 problems in this case",
+    )
+  })
+
+  it("is accessible", async () => {
+    serveReview({
+      rows: { published: [row({ id: "case-2", status: "published" })] },
+    })
+    const { container } = renderRoute("/review", signedIn)
+    await screen.findAllByRole("link", { name: "Sudden breathlessness" })
+    expect(await a11yViolations(container)).toEqual([])
+  })
+})
+
+describe("Case preview", () => {
+  // Every result, the answer, and how the case plays
+  it("shows everything a reviewer needs", async () => {
+    serveReview()
+    renderRoute("/author/cases/case-1/preview", signedIn)
+    expect(
+      await screen.findByText("Preview — not playable"),
+    ).toBeInTheDocument()
+    expect(screen.getByText("Pulmonary Embolism")).toBeInTheDocument()
+    expect(screen.getByText("Filling defect")).toBeInTheDocument()
+    expect(screen.getByText("Think about her surgery")).toBeInTheDocument()
+    const plays = screen.getByRole("complementary", { name: "How it plays" })
+    expect(plays).toHaveTextContent("CTPA2 moves")
+    expect(plays).toHaveTextContent("Clot on scanRevealed by CTPA")
+    expect(plays).toHaveTextContent("Chest pain (key)Known from the start")
+    // No notes panel: nothing is being played
+    expect(screen.queryByText(/Your notes/)).toBeNull()
+    expect(screen.getByRole("button", { name: "Approve" })).toBeInTheDocument()
+  })
+
+  // Authors see the preview but no review buttons
+  it("has no review buttons for authors", async () => {
+    serveReview({ role: "author" })
+    renderRoute("/author/cases/case-1/preview", signedIn)
+    await screen.findByText("Preview — not playable")
+    expect(screen.queryByRole("button", { name: "Approve" })).toBeNull()
+    expect(screen.queryByRole("button", { name: "Send back" })).toBeNull()
+  })
+
+  it("is accessible", async () => {
+    serveReview()
+    const { container } = renderRoute("/author/cases/case-1/preview", signedIn)
+    await screen.findByText("Preview — not playable")
+    expect(await a11yViolations(container)).toEqual([])
+  })
+})
+
+describe("Status history", () => {
+  // Opening the panel loads who moved the case, and the note
+  it("shows the history with notes", async () => {
+    servePlayerApi({ profile: profileAs("author", ORG) })
+    server.use(
+      http.get(apiUrl("/disciplines"), () => HttpResponse.json(DISCIPLINES)),
+      http.get(apiUrl("/hypothesis-categories"), () => HttpResponse.json([])),
+      http.get(apiUrl("/author/cases/:id"), () =>
+        HttpResponse.json({
+          ...PREVIEW,
+          status: "draft",
+          version: 3,
+          organization: ORG,
+          hasAttempts: false,
+          updatedAt: "2026-11-03T10:00:00Z",
+          nextStatuses: ["in_review"],
+          disciplineId: "d1",
+          correctCategoryId: null,
+          history: [{ id: "h1", section: "Complaint", body: "Dyspnoea" }],
+          vitals: [],
+          timeline: [],
+          actions: [],
+          symptoms: [],
+        }),
+      ),
+      http.get(apiUrl("/author/cases/:id/history"), () =>
+        HttpResponse.json([
+          {
+            fromStatus: "draft",
+            toStatus: "in_review",
+            changedByName: "Dr. Hannah Abbott",
+            changedAt: "2026-11-03T09:00:00Z",
+            note: null,
+          },
+          {
+            fromStatus: "in_review",
+            toStatus: "draft",
+            changedByName: "Prof. Ruth Okafor",
+            changedAt: "2026-11-03T09:30:00Z",
+            note: "Add the ECG result",
+          },
+        ]),
+      ),
+    )
+    renderRoute("/author/cases/case-1", signedIn)
+    await user.click(await screen.findByText("Status history"))
+    const note = await screen.findByText("Add the ECG result")
+    const latest = note.closest("li")
+    expect(latest).toHaveTextContent("Prof. Ruth Okafor")
+    expect(latest).toHaveTextContent("In review → Draft")
+    expect(latest).toHaveTextContent("Add the ECG result")
+    expect(screen.getByRole("link", { name: "Preview" })).toHaveAttribute(
+      "href",
+      "/author/cases/case-1/preview",
+    )
+  })
+})

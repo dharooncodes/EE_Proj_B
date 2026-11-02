@@ -68,6 +68,11 @@ export const routes = [
               "CaseEditor",
             ),
             lazyPage(
+              "/author/cases/:caseId/preview",
+              () => import("./author/CasePreview.jsx"),
+              "CasePreview",
+            ),
+            lazyPage(
               "/author/cases/:caseId",
               () => import("./author/CaseEditor.jsx"),
               "CaseEditor",
