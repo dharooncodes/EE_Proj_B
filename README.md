@@ -93,6 +93,10 @@ Local test accounts (password `diagnosis-local`, local only):
 | author@example.com | author | Northfield University Medical School |
 | player@example.com | player | none — sees the public library only |
 | student@example.com | player | Northfield — also sees its org-only case |
+| orgadmin@example.com | org_admin | Northfield — reviews, manages members |
+| southbank-author@example.com | author | Southbank University |
+
+Join codes: Northfield `NRTH-FD26`, Southbank `STHB-NK27`.
 
 To add a schema change, create a new migration file
 (`npx supabase migration new <name>`) — never edit one that's already

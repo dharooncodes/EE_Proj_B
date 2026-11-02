@@ -10,7 +10,7 @@ from fastapi import Depends, Request
 from psycopg_pool import ConnectionPool
 
 from app.api.errors import HttpError, not_found
-from app.auth.tokens import InvalidTokenError, TokenVerifier
+from app.auth.tokens import Identity, InvalidTokenError, TokenVerifier
 from app.db.users import find_user
 from app.domain.models import Actor
 
@@ -23,19 +23,26 @@ def get_pool(request: Request) -> ConnectionPool:
     return request.app.state.pool
 
 
-# The caller's user id from a valid bearer token, else 401 (S2)
-def current_user_id(request: Request) -> UUID:
+# The caller's id and email from a valid bearer token, else 401 (S2)
+def current_identity(request: Request) -> Identity:
     match = BEARER.match(request.headers.get("authorization", ""))
     if not match:
         raise HttpError(401, "UNAUTHENTICATED", "Log in first")
     verifier: TokenVerifier = request.app.state.verifier
     try:
-        return verifier.verify(match.group(1))
+        return verifier.verify_identity(match.group(1))
     except InvalidTokenError:
         # Same reply for expired, forged or malformed tokens
         raise HttpError(
             401, "UNAUTHENTICATED", "Invalid or expired token"
         ) from None
+
+
+# The caller's user id from a valid bearer token, else 401 (S2)
+def current_user_id(
+    identity: Identity = Depends(current_identity),
+) -> UUID:
+    return identity.id
 
 
 # The caller's profile (an Actor); 403 until POST /me created it

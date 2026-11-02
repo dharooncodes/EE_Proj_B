@@ -4,7 +4,7 @@
 #              audience and algorithm.
 
 from collections.abc import Callable
-from typing import Any
+from typing import Any, NamedTuple
 from uuid import UUID
 
 import jwt
@@ -31,6 +31,13 @@ class InvalidTokenError(Exception):
     pass
 
 
+# Who a valid token belongs to. email is the login's address, which
+# Supabase only changes after the user confirms it; None if absent.
+class Identity(NamedTuple):
+    id: UUID
+    email: str | None
+
+
 # Key lookup backed by Supabase's JWKS endpoint, cached for 5 minutes
 def jwks_key_lookup(jwks_url: str) -> KeyLookup:
     client = jwt.PyJWKClient(jwks_url, cache_keys=True, lifespan=300)
@@ -46,10 +53,14 @@ class TokenVerifier:
         self._settings = settings
         self._key_lookup = key_lookup or jwks_key_lookup(settings.jwks_url)
 
-    # User id from a valid token; raises InvalidTokenError otherwise. Only
-    # the id is trusted — role and org come from our users table (S3),
-    # never from the token's user-editable user_metadata.
+    # User id from a valid token; raises InvalidTokenError otherwise
     def verify(self, token: str) -> UUID:
+        return self.verify_identity(token).id
+
+    # Id and email from a valid token; raises InvalidTokenError
+    # otherwise. Only these are trusted — role and org come from our
+    # users table (S3), never from the user-editable user_metadata.
+    def verify_identity(self, token: str) -> Identity:
         try:
             claims = jwt.decode(
                 token,
@@ -63,6 +74,10 @@ class TokenVerifier:
             # Guest sessions are not accounts; only a real user may play
             if claims.get("is_anonymous") is True:
                 raise InvalidTokenError("Anonymous session")
-            return UUID(claims["sub"])
+            email = claims.get("email")
+            return Identity(
+                UUID(claims["sub"]),
+                email if isinstance(email, str) and email else None,
+            )
         except (jwt.PyJWTError, ValueError, TypeError) as error:
             raise InvalidTokenError(str(error)) from error

@@ -18,18 +18,21 @@ def find_user(conn: Connection, user_id: UUID) -> dict | None:
     ).fetchone()
 
 
-# Create the caller's profile as a player with no org (S4). Returns
-# True if a row was created, False if it already existed.
-def create_player(conn: Connection, user_id: UUID) -> bool:
-    cursor = conn.execute(
+# Create the caller's profile as a player with no org (S4), or just
+# refresh the email of an existing one. True if a row was created.
+def create_player(conn: Connection, user_id: UUID, email: str) -> bool:
+    row = conn.execute(
         """
-        insert into users (id, role, organization_id, accepted_terms_at)
-        values (%(user_id)s, 'player', null, now())
-        on conflict (id) do nothing
+        insert into users (
+          id, role, organization_id, email, accepted_terms_at
+        )
+        values (%(user_id)s, 'player', null, %(email)s, now())
+        on conflict (id) do update set email = excluded.email
+        returning (xmax = 0) as created
         """,
-        {"user_id": user_id},
-    )
-    return cursor.rowcount == 1
+        {"user_id": user_id, "email": email},
+    ).fetchone()
+    return row["created"]
 
 
 # Score, streak and completed count; zeros before the first attempt

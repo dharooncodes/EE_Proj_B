@@ -73,6 +73,17 @@ def test_valid_token_returns_user_id(issuer):
     assert issuer.verifier.verify(token) == USER_ID
 
 
+# The login's email comes with the id; a missing or odd one is None
+@pytest.mark.parametrize(
+    ("email", "expected"),
+    [("a@example.com", "a@example.com"), (None, None), ("", None), (7, None)],
+    ids=["present", "missing", "blank", "not-text"],
+)
+def test_identity_email(issuer, email, expected):
+    token = issuer.sign(USER_ID, claims={"email": email})
+    assert issuer.verifier.verify_identity(token) == (USER_ID, expected)
+
+
 # A token stamped a few seconds in the future (Supabase's clock ahead
 # of ours) is still accepted
 def test_clock_leeway(issuer):

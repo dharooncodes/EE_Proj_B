@@ -80,9 +80,13 @@ def test_accounts(admin):
     )
     admin.execute(
         """
-        insert into users (id, organization_id, role, accepted_terms_at)
-        values (%s, null, 'player', now()), (%s, null, 'player', now()),
-               (%s, %s, 'player', now())
+        insert into users (
+          id, organization_id, role, email, accepted_terms_at
+        )
+        select p.id, p.org_id, 'player', a.email, now()
+          from (values (%s::uuid, null::uuid), (%s, null), (%s, %s))
+               as p (id, org_id)
+          join auth.users a on a.id = p.id
         """,
         [ALICE, BOB, STUDENT, NORTHFIELD_ORG_ID],
     )
@@ -242,6 +246,35 @@ def test_profile_for_missing_account(as_):
     ghost = "aaaaaaaa-aaaa-4aaa-8aaa-0000000000ff"
     res = as_(ghost).post("/me", {"acceptedTerms": True})
     assert res.status_code == 401
+
+
+# The profile keeps the login's email; a repeat call refreshes it
+def test_profile_email_from_token(client, issuer, admin):
+    # POST /me as the newcomer with this email in the token
+    def post(email):
+        return client.post(
+            "/me",
+            json={"acceptedTerms": True},
+            headers=issuer.auth(NEWCOMER, claims={"email": email}),
+        )
+
+    assert post("first@example.com").status_code == 201
+    assert post("changed@example.com").status_code == 200
+    row = admin.execute(
+        "select email from users where id = %s", [NEWCOMER]
+    ).fetchone()
+    admin.execute("delete from users where id = %s", [NEWCOMER])
+    assert row["email"] == "changed@example.com"
+
+
+# A token without an email cannot create a profile
+def test_profile_needs_token_email(client, issuer):
+    res = client.post(
+        "/me",
+        json={"acceptedTerms": True},
+        headers=issuer.auth(NEWCOMER, claims={"email": None}),
+    )
+    assert error_of(res) == (401, "UNAUTHENTICATED")
 
 
 # The role comes from our table, not the token
