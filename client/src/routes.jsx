@@ -62,6 +62,16 @@ export const routes = [
               () => import("./author/AuthorCases.jsx"),
               "AuthorCases",
             ),
+            lazyPage(
+              "/author/cases/new",
+              () => import("./author/CaseEditor.jsx"),
+              "CaseEditor",
+            ),
+            lazyPage(
+              "/author/cases/:caseId",
+              () => import("./author/CaseEditor.jsx"),
+              "CaseEditor",
+            ),
           ]),
           staffArea(REVIEW_ROLES, [
             lazyPage(

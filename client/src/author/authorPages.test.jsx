@@ -1,0 +1,437 @@
+// Author:      Wajid Ali Saleem Chaudhry
+// Description: Tests for the author's case list and the case editor —
+//              creating, saving, problems, conflicts, locks, submitting,
+//              deleting and the unsaved-changes guard.
+
+import { screen, waitFor, within } from "@testing-library/react"
+import userEvent from "@testing-library/user-event"
+import { HttpResponse, http } from "msw"
+import { describe, expect, it } from "vitest"
+import { makeSession } from "../test/fakeAuth.js"
+import { DISCIPLINES, profileAs, servePlayerApi } from "../test/fixtures.js"
+import { a11yViolations, renderRoute } from "../test/render.jsx"
+import { apiUrl, server } from "../test/server.js"
+
+const signedIn = { session: makeSession() }
+const user = userEvent.setup()
+
+const CATEGORIES = [
+  {
+    id: "cat-adr",
+    slug: "adverse-drug-reaction",
+    name: "Adverse Drug Reaction",
+  },
+  { id: "cat-inf", slug: "infection", name: "Infection" },
+]
+
+// A stored draft as GET /author/cases/:id returns it
+const DOC = {
+  id: "case-1",
+  status: "draft",
+  version: 1,
+  organization: { id: "o1", name: "Northfield University" },
+  hasAttempts: false,
+  updatedAt: "2026-11-03T10:00:00Z",
+  nextStatuses: ["in_review"],
+  title: "Sudden breathlessness",
+  summary: "Short of breath after surgery.",
+  disciplineId: "d1",
+  difficulty: "medium",
+  visibility: "org",
+  startingMoves: 10,
+  hintLimit: 1,
+  correctCategoryId: "cat-adr",
+  patientName: "Ada Patient",
+  patientAge: 54,
+  patientSex: "Female",
+  patientOccupation: null,
+  history: [{ id: "h1", section: "Presenting complaint", body: "Dyspnoea" }],
+  vitals: [{ id: "v1", label: "SpO2", value: "89", unit: "%" }],
+  timeline: [
+    { id: "t1", source: "nurse", storyDay: 1, storyTime: "08:30", body: "In" },
+  ],
+  actions: [
+    {
+      id: "a1",
+      kind: "investigation",
+      label: "CTPA",
+      cost: 2,
+      resultTitle: "CTPA",
+      resultBody: "Clot",
+      resultMedicalDetail: null,
+    },
+  ],
+  symptoms: [
+    { id: "s1", name: "Chest pain", isKeySymptom: true, revealedBy: null },
+  ],
+}
+
+// One row of GET /author/cases
+const ROW = {
+  id: "case-1",
+  title: DOC.title,
+  discipline: { slug: "internal-medicine", name: "Internal Medicine" },
+  status: "draft",
+  visibility: "org",
+  version: 1,
+  organization: DOC.organization,
+  authorName: "Dr. Hannah Abbott",
+  hasAttempts: false,
+  updatedAt: DOC.updatedAt,
+}
+
+// An error reply in the API's shape
+const apiError = (status, code, message, problems) =>
+  HttpResponse.json(
+    { error: { code, message, ...(problems && { problems }) } },
+    { status },
+  )
+
+// The author API around doc; returns the bodies the client sent
+function serveAuthor({ doc = DOC, rows = [ROW], role = "author" } = {}) {
+  servePlayerApi({ profile: profileAs(role) })
+  const sent = { list: [], put: [], post: [], status: [] }
+  server.use(
+    http.get(apiUrl("/hypothesis-categories"), () =>
+      HttpResponse.json(CATEGORIES),
+    ),
+    http.get(apiUrl("/disciplines"), () => HttpResponse.json(DISCIPLINES)),
+    http.get(apiUrl("/author/cases"), ({ request }) => {
+      sent.list.push(new URL(request.url).search)
+      return HttpResponse.json(rows)
+    }),
+    http.get(apiUrl("/author/cases/:id"), () => HttpResponse.json(doc)),
+    http.post(apiUrl("/author/cases"), async ({ request }) => {
+      sent.post.push(await request.json())
+      return HttpResponse.json({ ...DOC, id: "case-new" }, { status: 201 })
+    }),
+    http.put(apiUrl("/author/cases/:id"), async ({ request }) => {
+      const body = await request.json()
+      sent.put.push(body)
+      return HttpResponse.json({ ...doc, ...body, version: doc.version + 1 })
+    }),
+    http.post(apiUrl("/author/cases/:id/status"), async ({ request }) => {
+      const body = await request.json()
+      sent.status.push(body)
+      return HttpResponse.json({
+        ...doc,
+        status: body.to,
+        nextStatuses: [],
+      })
+    }),
+  )
+  return sent
+}
+
+// Wait for the editor to show the loaded case
+const editorReady = () =>
+  screen.findByRole("heading", { level: 1, name: DOC.title })
+
+describe("Author case list", () => {
+  // Rows link to the editor; filters ask the server for one status
+  it("lists cases and filters by status", async () => {
+    const sent = serveAuthor()
+    renderRoute("/author", signedIn)
+    const link = await screen.findByRole("link", { name: DOC.title })
+    expect(link).toHaveAttribute("href", "/author/cases/case-1")
+    expect(screen.getByText("Dr. Hannah Abbott")).toBeInTheDocument()
+
+    await user.click(screen.getByRole("button", { name: "In review" }))
+    await waitFor(() => expect(sent.list).toContain("?status=in_review"))
+    expect(screen.getByRole("button", { name: "In review" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    )
+  })
+
+  // Admins see which organisation owns each case
+  it("shows the organisation to admins", async () => {
+    serveAuthor({ role: "admin" })
+    renderRoute("/author", signedIn)
+    expect(
+      await screen.findByRole("columnheader", { name: "Organisation" }),
+    ).toBeInTheDocument()
+  })
+
+  it("is accessible", async () => {
+    serveAuthor()
+    const { container } = renderRoute("/author", signedIn)
+    await screen.findByRole("link", { name: DOC.title })
+    expect(await a11yViolations(container)).toEqual([])
+  })
+})
+
+describe("Case editor: new case", () => {
+  // A draft is created from the form, then opened by its id
+  it("creates a draft", async () => {
+    const sent = serveAuthor()
+    const { router } = renderRoute("/author/cases/new", signedIn)
+    await user.type(await screen.findByLabelText("Title"), "New one")
+    await user.selectOptions(await screen.findByLabelText("Discipline"), "d1")
+    await user.type(screen.getByLabelText("Patient name"), "Ben")
+    await user.type(screen.getByLabelText("Age"), "40")
+    await user.type(screen.getByLabelText("Sex"), "Male")
+    await user.click(screen.getByRole("button", { name: "Create draft" }))
+
+    await waitFor(() =>
+      expect(router.state.location.pathname).toBe("/author/cases/case-new"),
+    )
+    expect(sent.post[0]).toMatchObject({
+      title: "New one",
+      disciplineId: "d1",
+      patientAge: 40,
+      correctCategoryId: null,
+      history: [],
+    })
+  })
+
+  // Blank numbers are caught before anything is sent
+  it("checks numbers locally", async () => {
+    const sent = serveAuthor()
+    renderRoute("/author/cases/new", signedIn)
+    await user.click(
+      await screen.findByRole("button", { name: "Create draft" }),
+    )
+    const problems = await screen.findByRole("alert")
+    expect(problems).toHaveTextContent("patientAge: Enter a whole number")
+    expect(sent.post).toEqual([])
+    expect(screen.getByLabelText("Age")).toHaveAttribute("aria-invalid", "true")
+  })
+})
+
+describe("Case editor: saving", () => {
+  // Edits mark the form unsaved; a save sends ids and the version
+  it("saves changes", async () => {
+    const sent = serveAuthor()
+    renderRoute("/author/cases/case-1", signedIn)
+    await editorReady()
+    expect(screen.getByText("Saved · v1")).toBeInTheDocument()
+
+    await user.type(screen.getByLabelText("Title"), " (revised)")
+    expect(screen.getByText("Unsaved changes")).toBeInTheDocument()
+    await user.click(screen.getByRole("button", { name: "Save" }))
+
+    expect(await screen.findByText("Saved · v2")).toBeInTheDocument()
+    expect(sent.put[0]).toMatchObject({
+      version: 1,
+      title: "Sudden breathlessness (revised)",
+      history: [{ id: "h1", section: "Presenting complaint" }],
+    })
+  })
+
+  // A new investigation can reveal a symptom before either is saved
+  it("links a symptom to a new action", async () => {
+    const sent = serveAuthor()
+    renderRoute("/author/cases/case-1", signedIn)
+    await editorReady()
+    await user.click(screen.getByRole("button", { name: "Add action" }))
+    const action = screen.getByRole("group", { name: "Action 2" })
+    await user.type(within(action).getByLabelText("Label"), "D-dimer")
+
+    await user.click(screen.getByRole("button", { name: "Add symptom" }))
+    const symptom = screen.getByRole("group", { name: "Symptom 2" })
+    await user.type(within(symptom).getByLabelText("Name"), "Raised D-dimer")
+    await user.selectOptions(
+      within(symptom).getByLabelText("Revealed by"),
+      "D-dimer",
+    )
+    await user.click(screen.getByRole("button", { name: "Save" }))
+
+    await waitFor(() => expect(sent.put).toHaveLength(1))
+    const [, newAction] = sent.put[0].actions
+    expect(newAction.id).toBeUndefined()
+    expect(sent.put[0].symptoms[1].revealedBy).toBe(newAction.key)
+  })
+
+  // Rows move with buttons; consults are always free
+  it("moves rows and keeps consults free", async () => {
+    const sent = serveAuthor()
+    renderRoute("/author/cases/case-1", signedIn)
+    await editorReady()
+    await user.click(screen.getByRole("button", { name: "Add action" }))
+    const second = screen.getByRole("group", { name: "Action 2" })
+    await user.selectOptions(within(second).getByLabelText("Kind"), "consult")
+    expect(within(second).getByLabelText("Cost in moves")).toHaveValue("0")
+    await user.click(screen.getByRole("button", { name: "Move Action 2 up" }))
+    expect(
+      screen.getByRole("button", { name: "Move Action 1 up" }),
+    ).toBeDisabled()
+    await user.click(screen.getByRole("button", { name: "Save" }))
+
+    await waitFor(() => expect(sent.put).toHaveLength(1))
+    expect(sent.put[0].actions.map((a) => [a.kind, a.cost])).toEqual([
+      ["consult", 0],
+      ["investigation", 2],
+    ])
+  })
+
+  // Server problems are listed, mark their inputs and link to them
+  it("shows the server's problems", async () => {
+    serveAuthor()
+    server.use(
+      http.put(apiUrl("/author/cases/:id"), () =>
+        apiError(400, "INVALID_CASE", "1 problem in this case", [
+          {
+            field: "actions[0].label",
+            message: "Another action has this label",
+          },
+        ]),
+      ),
+    )
+    renderRoute("/author/cases/case-1", signedIn)
+    await editorReady()
+    await user.type(screen.getByLabelText("Title"), "!")
+    await user.click(screen.getByRole("button", { name: "Save" }))
+
+    const list = await screen.findByRole("alert")
+    expect(list).toHaveTextContent("Please fix these first")
+    const label = within(
+      screen.getByRole("group", { name: "Action 1" }),
+    ).getByLabelText("Label")
+    expect(label).toHaveAttribute("aria-invalid", "true")
+    expect(label).toHaveAccessibleDescription("Another action has this label")
+    await user.click(
+      within(list).getByRole("link", { name: "actions[0].label" }),
+    )
+    expect(label).toHaveFocus()
+  })
+
+  // Someone else saved first: say so, and reload on request
+  it("handles an edit conflict", async () => {
+    serveAuthor()
+    renderRoute("/author/cases/case-1", signedIn)
+    await editorReady()
+    server.use(
+      http.put(apiUrl("/author/cases/:id"), () =>
+        apiError(409, "EDIT_CONFLICT", "Someone else saved this case"),
+      ),
+      http.get(apiUrl("/author/cases/:id"), () =>
+        HttpResponse.json({ ...DOC, version: 3, title: "Their title" }),
+      ),
+    )
+    await user.type(screen.getByLabelText("Title"), "!")
+    await user.click(screen.getByRole("button", { name: "Save" }))
+    expect(
+      await screen.findByText(/Someone else saved this case since/),
+    ).toBeInTheDocument()
+
+    await user.click(screen.getByRole("button", { name: "Reload" }))
+    expect(await screen.findByDisplayValue("Their title")).toBeInTheDocument()
+    expect(screen.queryByText(/Someone else saved/)).toBeNull()
+    expect(screen.getByText("Saved · v3")).toBeInTheDocument()
+  })
+})
+
+describe("Case editor: review and locks", () => {
+  // Gaps found on submit are listed under their own title
+  it("lists what a case needs before review", async () => {
+    serveAuthor()
+    server.use(
+      http.post(apiUrl("/author/cases/:id/status"), () =>
+        apiError(422, "CASE_NOT_READY", "1 problem in this case", [
+          { field: "actions", message: "Add at least 2 investigations" },
+        ]),
+      ),
+    )
+    renderRoute("/author/cases/case-1", signedIn)
+    await editorReady()
+    await user.click(screen.getByRole("button", { name: "Submit for review" }))
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Not ready for review yet",
+    )
+    expect(
+      screen.getAllByText("Add at least 2 investigations").length,
+    ).toBeGreaterThan(0)
+  })
+
+  // Submitting saves pending edits first, then locks the form
+  it("submits for review", async () => {
+    const sent = serveAuthor()
+    renderRoute("/author/cases/case-1", signedIn)
+    await editorReady()
+    await user.type(screen.getByLabelText("Title"), "!")
+    await user.click(screen.getByRole("button", { name: "Submit for review" }))
+
+    expect(
+      await screen.findByText(/in review, so editing is locked/),
+    ).toBeInTheDocument()
+    expect(sent.put).toHaveLength(1)
+    expect(sent.status).toEqual([{ to: "in_review", note: null }])
+    expect(screen.getByLabelText("Title")).toBeDisabled()
+    expect(screen.queryByRole("button", { name: "Save" })).toBeNull()
+  })
+
+  // A played case keeps its rows and frozen fields
+  it("locks what past attempts depend on", async () => {
+    serveAuthor({ doc: { ...DOC, hasAttempts: true } })
+    renderRoute("/author/cases/case-1", signedIn)
+    await editorReady()
+    expect(
+      screen.getByText(/Players have attempted this case/),
+    ).toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: "Remove Action 1" })).toBeNull()
+    const action = screen.getByRole("group", { name: "Action 1" })
+    expect(within(action).getByLabelText("Cost in moves")).toBeDisabled()
+    expect(within(action).getByLabelText("Label")).toBeEnabled()
+    expect(screen.getByLabelText("Correct answer")).toBeDisabled()
+    expect(screen.queryByRole("button", { name: "Delete" })).toBeNull()
+  })
+})
+
+describe("Case editor: leaving and deleting", () => {
+  // Leaving with unsaved changes asks first
+  it("guards unsaved changes", async () => {
+    serveAuthor()
+    const { router } = renderRoute("/author/cases/case-1", signedIn)
+    await editorReady()
+    await user.type(screen.getByLabelText("Title"), "!")
+    await user.click(screen.getByRole("link", { name: "← All cases" }))
+
+    const dialog = await screen.findByRole("dialog", {
+      name: "Leave without saving?",
+    })
+    expect(router.state.location.pathname).toBe("/author/cases/case-1")
+    await user.click(within(dialog).getByRole("button", { name: "Leave" }))
+    await waitFor(() => expect(router.state.location.pathname).toBe("/author"))
+  })
+
+  // A draft is deleted after confirming
+  it("deletes a draft", async () => {
+    serveAuthor()
+    let deleted = false
+    server.use(
+      http.delete(apiUrl("/author/cases/:id"), () => {
+        deleted = true
+        return new HttpResponse(null, { status: 204 })
+      }),
+    )
+    const { router } = renderRoute("/author/cases/case-1", signedIn)
+    await editorReady()
+    await user.click(screen.getByRole("button", { name: "Delete" }))
+    const dialog = screen.getByRole("dialog", { name: "Delete this draft?" })
+    await user.click(within(dialog).getByRole("button", { name: "Delete" }))
+    await waitFor(() => expect(router.state.location.pathname).toBe("/author"))
+    expect(deleted).toBe(true)
+  })
+
+  // Another org's case (or a missing one) is just "not found"
+  it("shows not found", async () => {
+    serveAuthor()
+    server.use(
+      http.get(apiUrl("/author/cases/:id"), () =>
+        apiError(404, "NOT_FOUND", "Case not found"),
+      ),
+    )
+    renderRoute("/author/cases/elsewhere", signedIn)
+    expect(
+      await screen.findByRole("heading", { name: "Not found" }),
+    ).toBeInTheDocument()
+  })
+
+  it("is accessible", async () => {
+    serveAuthor()
+    const { container } = renderRoute("/author/cases/case-1", signedIn)
+    await editorReady()
+    expect(await a11yViolations(container)).toEqual([])
+  })
+})

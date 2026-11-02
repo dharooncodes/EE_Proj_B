@@ -6,14 +6,16 @@ const BASE_URL = import.meta.env.VITE_API_URL ?? "/api"
 
 // --- Errors ---
 
-// A non-2xx response; code is the API's error code (e.g. NOT_FOUND)
+// A non-2xx response; code is the API's error code (e.g. NOT_FOUND).
+// problems lists {field, message} pairs for a case document's errors.
 export class ApiError extends Error {
-  // Keep the HTTP status and machine-readable code for callers
-  constructor(status, code, message) {
+  // Keep the HTTP status, machine-readable code and any problems
+  constructor(status, code, message, problems = null) {
     super(message)
     this.name = "ApiError"
     this.status = status
     this.code = code
+    this.problems = problems
   }
 }
 
@@ -41,6 +43,7 @@ async function toApiError(res) {
     res.status,
     error?.code ?? "UNKNOWN",
     error?.message ?? `Request failed (${res.status})`,
+    error?.problems ?? null,
   )
 }
 
