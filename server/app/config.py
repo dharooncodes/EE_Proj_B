@@ -16,11 +16,13 @@ class AuthSettings:
     audience: str = "authenticated"
 
 
-# Everything the server needs to start
+# Everything the server needs to start. api_docs serves the
+# interactive API docs — for local development only (API_DOCS=1).
 @dataclass(frozen=True)
 class Settings:
     database_url: str
     auth: AuthSettings
+    api_docs: bool = False
 
 
 # Value of a required variable; raises so a misconfigured server never
@@ -41,6 +43,7 @@ def load_settings(env: Mapping[str, str] = os.environ) -> Settings:
             jwks_url=f"{supabase_url}/auth/v1/.well-known/jwks.json",
             issuer=f"{supabase_url}/auth/v1",
         ),
+        api_docs=env.get("API_DOCS") == "1",
     )
 
 

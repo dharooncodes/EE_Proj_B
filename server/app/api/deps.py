@@ -11,7 +11,15 @@ from uuid import UUID
 from fastapi import Depends, Request
 from psycopg_pool import ConnectionPool
 
-from app.api.errors import HttpError, not_found
+from app.api.errors import HttpError, not_found, rate_limited
+from app.api.ratelimit import (
+    ANONYMOUS,
+    SIGNED_IN,
+    WRITES,
+    Limit,
+    RateLimiter,
+)
+from app.api.security import client_ip
 from app.auth.tokens import Identity, InvalidTokenError, TokenVerifier
 from app.db.users import find_user, refresh_email, touch_activity
 from app.domain.models import Actor
@@ -33,19 +41,57 @@ def get_pool(request: Request) -> ConnectionPool:
     return request.app.state.pool
 
 
-# The caller's id and email from a valid bearer token, else 401 (S2)
+# Methods that change something; limited more tightly (S16)
+WRITE_METHODS = ("POST", "PUT", "PATCH", "DELETE")
+
+
+# The app's rate limiter (see app.main)
+def get_limiter(request: Request) -> RateLimiter:
+    return request.app.state.limiter
+
+
+# Count one request against a limit; 429 RATE_LIMITED when over
+def _check(limiter: RateLimiter, limit: Limit, key: str) -> None:
+    retry_after = limiter.hit(limit, key)
+    if retry_after is not None:
+        raise rate_limited(retry_after)
+
+
+# The caller's id and email from a valid bearer token, else 401 (S2).
+# A failed token counts against the caller's IP; a valid one against
+# the user's own limits (S16).
 def current_identity(request: Request) -> Identity:
+    limiter = get_limiter(request)
     match = BEARER.match(request.headers.get("authorization", ""))
-    if not match:
-        raise HttpError(401, "UNAUTHENTICATED", "Log in first")
     verifier: TokenVerifier = request.app.state.verifier
     try:
-        return verifier.verify_identity(match.group(1))
+        if not match:
+            raise InvalidTokenError("No bearer token")
+        identity = verifier.verify_identity(match.group(1))
     except InvalidTokenError:
-        # Same reply for expired, forged or malformed tokens
-        raise HttpError(
-            401, "UNAUTHENTICATED", "Invalid or expired token"
-        ) from None
+        # Requests with no header at all were counted by the middleware
+        if "authorization" in request.headers:
+            _check(limiter, ANONYMOUS, client_ip(request.scope))
+        # Same reply for missing, expired, forged or malformed tokens
+        message = "Invalid or expired token" if match else "Log in first"
+        raise HttpError(401, "UNAUTHENTICATED", message) from None
+    user = str(identity.id)
+    _check(limiter, SIGNED_IN, user)
+    if request.method in WRITE_METHODS:
+        _check(limiter, WRITES, user)
+    return identity
+
+
+# Dependency counting the caller against an extra per-user limit
+def limited(limit: Limit):
+    # Count this request for the verified caller
+    def check(
+        request: Request,
+        identity: Identity = Depends(current_identity),
+    ) -> None:
+        _check(get_limiter(request), limit, str(identity.id))
+
+    return check
 
 
 # The caller's user id from a valid bearer token, else 401 (S2)

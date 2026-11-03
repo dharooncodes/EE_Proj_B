@@ -12,12 +12,15 @@ const API_TARGET = "http://localhost:3000" // python -m app
 export default defineConfig({
   plugins: [react(), tailwindcss()],
   server: {
-    // Same-origin /api in dev, so the browser needs no CORS until the
-    // API sets its own policy (Phase 6)
+    // Same-origin /api, as in production, so the API needs no CORS at
+    // all. xfwd passes the browser's IP on (X-Forwarded-For) so the
+    // API's per-IP rate limit sees real clients, not the proxy (S16).
+    // `vite preview` reuses this proxy.
     proxy: {
       "/api": {
         target: API_TARGET,
         rewrite: (path) => path.replace(/^\/api/, ""),
+        xfwd: true,
       },
     },
   },

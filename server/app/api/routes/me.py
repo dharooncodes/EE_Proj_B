@@ -10,10 +10,12 @@ from app.api.deps import (
     current_identity,
     current_user,
     get_pool,
+    limited,
     recent_password,
 )
 from app.api.errors import HttpError
 from app.api.member_schemas import JoinOrg, UpdateProfile
+from app.api.ratelimit import ACCOUNT_DELETES, JOIN_CODES
 from app.api.schemas import CreateProfile, Profile, Stats
 from app.auth.tokens import Identity
 from app.db.users import create_player, find_stats
@@ -75,7 +77,9 @@ def update_profile(
 # Delete the caller's account for good (S21). Needs the password typed
 # in the last 10 minutes (403 REAUTH_REQUIRED otherwise); the last
 # internal admin gets 409 LAST_ADMIN.
-@router.delete("", status_code=204)
+@router.delete(
+    "", status_code=204, dependencies=[Depends(limited(ACCOUNT_DELETES))]
+)
 def delete_me(
     _identity: Identity = Depends(recent_password),
     user: Actor = Depends(current_user),
@@ -84,8 +88,13 @@ def delete_me(
     members.delete_account(pool, user)
 
 
-# Join a university with its join code (players only)
-@router.post("/org", response_model=Profile)
+# Join a university with its join code (players only). Guesses are
+# limited to 10 an hour per user (S16).
+@router.post(
+    "/org",
+    response_model=Profile,
+    dependencies=[Depends(limited(JOIN_CODES))],
+)
 def join_org(
     body: JoinOrg,
     user: Actor = Depends(current_user),

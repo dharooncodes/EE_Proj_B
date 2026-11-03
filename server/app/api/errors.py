@@ -21,12 +21,20 @@ MAX_BODY_BYTES = 100 * 1024
 
 # An error with an HTTP status the client is allowed to see
 class HttpError(Exception):
-    # Store status and machine-readable code alongside the message
-    def __init__(self, status: int, code: str, message: str):
+    # Store status, machine-readable code, message and any extra
+    # response headers (e.g. Retry-After)
+    def __init__(
+        self,
+        status: int,
+        code: str,
+        message: str,
+        headers: dict[str, str] | None = None,
+    ):
         super().__init__(message)
         self.status = status
         self.code = code
         self.message = message
+        self.headers = headers or {}
 
 
 # The 404 used whenever a row is missing OR not the caller's — the two
@@ -80,8 +88,41 @@ def error_response(
 # Our own HTTP errors pass straight through. A 401 must name the auth
 # scheme the client should use (RFC 9110 §15.5.2, RFC 6750 §3).
 def _http_error(_request: Request, error: HttpError) -> JSONResponse:
-    headers = {"WWW-Authenticate": "Bearer"} if error.status == 401 else None
-    return error_response(error.status, error.code, error.message, headers)
+    headers = dict(error.headers)
+    if error.status == 401:
+        headers["WWW-Authenticate"] = "Bearer"
+    return error_response(
+        error.status, error.code, error.message, headers or None
+    )
+
+
+# --- Rate limits (S16) ---
+
+
+# Message for a 429; the client shows it as is
+def _rate_limited_message(retry_after: int) -> str:
+    unit = "second" if retry_after == 1 else "seconds"
+    return f"Too many requests — try again in {retry_after} {unit}."
+
+
+# The 429 HttpError a route or dependency raises
+def rate_limited(retry_after: int) -> HttpError:
+    return HttpError(
+        429,
+        "RATE_LIMITED",
+        _rate_limited_message(retry_after),
+        {"Retry-After": str(retry_after)},
+    )
+
+
+# The same 429 as a ready response, for middleware
+def rate_limited_response(retry_after: int) -> JSONResponse:
+    return error_response(
+        429,
+        "RATE_LIMITED",
+        _rate_limited_message(retry_after),
+        {"Retry-After": str(retry_after)},
+    )
 
 
 # A broken game or authoring rule -> 403 / 400 / 409 / 422
