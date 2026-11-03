@@ -4,6 +4,7 @@
 #              without tokens or request bodies (S20).
 
 import logging
+import traceback
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
@@ -212,8 +213,18 @@ class BodySizeLimit:
         await self.app(scope, limited_receive, send)
 
 
+# Where an error happened, one "file:line in function" per frame — no
+# message and no source text, which can carry data
+def _where(error: BaseException) -> str:
+    return "\n".join(
+        f"  {frame.filename}:{frame.lineno} in {frame.name}"
+        for frame in traceback.extract_tb(error.__traceback__)
+    )
+
+
 # Last line of defence: anything unhandled becomes a generic 500. Logs
-# method and path only — headers hold the token, bodies hold notes.
+# method, path, error type and stack only — headers hold the token,
+# bodies hold notes and error messages can hold personal data (S20).
 class CatchUnexpected:
     # Wrap the next ASGI app
     def __init__(self, app: ASGIApp):
@@ -235,8 +246,16 @@ class CatchUnexpected:
 
         try:
             await self.app(scope, receive, tracking_send)
-        except Exception:
-            log.exception("%s %s failed", scope["method"], scope["path"])
+        except Exception as error:
+            # Type and stack only: the message itself can hold personal
+            # data, e.g. a database error naming the email that clashed
+            log.error(
+                "%s %s failed: %s\n%s",
+                scope["method"],
+                scope["path"],
+                type(error).__name__,
+                _where(error),
+            )
             if started:
                 raise
             response = error_response(500, "INTERNAL", "Something went wrong")

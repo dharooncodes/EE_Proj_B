@@ -5,6 +5,7 @@
 #              allowed or refused exactly as the access rules say, and
 #              a guard fails if a route is ever added without a row.
 
+import logging
 import time
 import uuid
 from collections.abc import Callable
@@ -690,6 +691,43 @@ def test_matrix(db, client, issuer, world, row, persona):
         f"{row.method} {row.path} as {persona}: expected {expected},"
         f" got {res.status_code} {res.text[:200]}"
     )
+
+
+# --- Logs (S20) ---
+
+
+# Every log line written while this file runs, from any logger
+class Captured(logging.Handler):
+    lines: list[str] = []
+
+    # Keep the message and any attached traceback text
+    def emit(self, record: logging.LogRecord) -> None:
+        text = record.getMessage()
+        if record.exc_info:
+            text += logging.Formatter().formatException(record.exc_info)
+        Captured.lines.append(text)
+
+
+@pytest.fixture(scope="module", autouse=True)
+def captured_logs():
+    handler = Captured(level=logging.DEBUG)
+    root = logging.getLogger()
+    old_level = root.level
+    root.setLevel(logging.DEBUG)
+    root.addHandler(handler)
+    yield Captured.lines
+    root.removeHandler(handler)
+    root.setLevel(old_level)
+
+
+# Runs after every cell above: across ~360 requests by every kind of
+# caller, nothing logged carries a token, an email or a password
+def test_logs_hold_no_tokens_or_personal_data(captured_logs):
+    assert captured_logs, "expected some log lines to inspect"
+    for line in captured_logs:
+        assert "eyJ" not in line, line  # a JWT
+        assert "@example.com" not in line, line
+        assert "password" not in line.lower(), line
 
 
 # --- Completeness guard ---
