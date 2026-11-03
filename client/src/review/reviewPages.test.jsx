@@ -99,6 +99,15 @@ function serveReview({ role = "org_admin", rows = {} } = {}) {
 }
 
 describe("Review queue", () => {
+  // A case whose author deleted their account says so (S21)
+  it("labels cases of deleted authors", async () => {
+    serveReview({ rows: { in_review: [row({ authorName: null })] } })
+    renderRoute("/review", signedIn)
+    expect(
+      await screen.findByText(/Internal Medicine · Deleted user/),
+    ).toBeInTheDocument()
+  })
+
   // In-review cases link to their preview and can be approved
   it("approves a case", async () => {
     const moves = serveReview()

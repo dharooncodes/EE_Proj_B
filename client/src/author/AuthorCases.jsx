@@ -9,6 +9,7 @@ import { Chip } from "../components/Chip.jsx"
 import { LoadError, Loading } from "../components/Loading.jsx"
 import { PageHeader } from "../components/PageHeader.jsx"
 import { useProfile } from "../auth/profile.js"
+import { DELETED_USER } from "../lib/roles.js"
 import { useAuthorCases } from "./authorApi.js"
 import { CaseStatusChip } from "./CaseStatusChip.jsx"
 import { STATUS_LABELS } from "./editorShared.js"
@@ -89,7 +90,7 @@ function CaseTable({ cases, showOrg }) {
               <Chip>{row.visibility === "public" ? "Public" : "Org only"}</Chip>
             </td>
             {showOrg && <td>{row.organization.name}</td>}
-            <td className="text-muted">{row.authorName ?? "—"}</td>
+            <td className="text-muted">{row.authorName ?? DELETED_USER}</td>
             <td className="text-right text-muted">
               v{row.version} · {DATE.format(new Date(row.updatedAt))}
             </td>

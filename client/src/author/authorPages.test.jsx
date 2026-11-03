@@ -153,6 +153,13 @@ describe("Author case list", () => {
     ).toBeInTheDocument()
   })
 
+  // A case whose author deleted their account says so (S21)
+  it("labels cases of deleted authors", async () => {
+    serveAuthor({ role: "admin", rows: [{ ...ROW, authorName: null }] })
+    renderRoute("/author", signedIn)
+    expect(await screen.findByText("Deleted user")).toBeInTheDocument()
+  })
+
   it("is accessible", async () => {
     serveAuthor()
     const { container } = renderRoute("/author", signedIn)
@@ -217,6 +224,30 @@ describe("Case editor: saving", () => {
       title: "Sudden breathlessness (revised)",
       history: [{ id: "h1", section: "Presenting complaint" }],
     })
+  })
+
+  // Too many saves: the wait is shown and the edits stay (S16)
+  it("keeps unsaved changes after a rate limit", async () => {
+    serveAuthor()
+    const message = "Too many requests — try again in 20 seconds."
+    server.use(
+      http.put(apiUrl("/author/cases/:id"), () =>
+        HttpResponse.json(
+          { error: { code: "RATE_LIMITED", message } },
+          { status: 429, headers: { "Retry-After": "20" } },
+        ),
+      ),
+    )
+    renderRoute("/author/cases/case-1", signedIn)
+    await editorReady()
+    await user.type(screen.getByLabelText("Title"), " (revised)")
+    await user.click(screen.getByRole("button", { name: "Save" }))
+
+    expect(await screen.findByText(message)).toBeInTheDocument()
+    expect(screen.getByLabelText("Title")).toHaveValue(
+      "Sudden breathlessness (revised)",
+    )
+    expect(screen.getByText("Unsaved changes")).toBeInTheDocument()
   })
 
   // A new investigation can reveal a symptom before either is saved

@@ -13,6 +13,50 @@ beforeEach(() => {
   configureApi({ getToken: async () => "tok-123", onUnauthorized })
 })
 
+describe("api rate limits", () => {
+  // A 429 keeps the server's message and says how long to wait
+  it("reads Retry-After", async () => {
+    server.use(
+      http.post(apiUrl("/sessions"), () =>
+        HttpResponse.json(
+          {
+            error: {
+              code: "RATE_LIMITED",
+              message: "Too many requests — try again in 12 seconds.",
+            },
+          },
+          { status: 429, headers: { "Retry-After": "12" } },
+        ),
+      ),
+    )
+    const error = await api("/sessions", { method: "POST", body: {} }).catch(
+      (thrown) => thrown,
+    )
+    expect(error).toBeInstanceOf(ApiError)
+    expect(error).toMatchObject({
+      status: 429,
+      code: "RATE_LIMITED",
+      retryAfter: 12,
+      message: "Too many requests — try again in 12 seconds.",
+    })
+    expect(onUnauthorized).not.toHaveBeenCalled()
+  })
+
+  // Other errors have no wait
+  it("has no retryAfter without the header", async () => {
+    server.use(
+      http.get(apiUrl("/cases"), () =>
+        HttpResponse.json(
+          { error: { code: "X", message: "x" } },
+          { status: 400 },
+        ),
+      ),
+    )
+    const error = await api("/cases").catch((thrown) => thrown)
+    expect(error.retryAfter).toBeNull()
+  })
+})
+
 describe("api", () => {
   // Sends the bearer token and returns the parsed body
   it("adds the token and parses JSON", async () => {
