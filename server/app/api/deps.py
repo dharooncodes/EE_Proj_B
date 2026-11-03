@@ -4,6 +4,8 @@
 #              org read from our users table, never the token (S3).
 
 import re
+import time
+from datetime import timedelta
 from uuid import UUID
 
 from fastapi import Depends, Request
@@ -11,8 +13,16 @@ from psycopg_pool import ConnectionPool
 
 from app.api.errors import HttpError, not_found
 from app.auth.tokens import Identity, InvalidTokenError, TokenVerifier
-from app.db.users import find_user, refresh_email
+from app.db.users import find_user, refresh_email, touch_activity
 from app.domain.models import Actor
+from app.services.clock import utc_now
+
+# How often a profile's last_active_at is refreshed (S21)
+ACTIVITY_GRANULARITY = timedelta(days=1)
+
+# How recently the password must have been typed for actions that
+# can't be undone, such as deleting the account
+REAUTH_SECONDS = 600
 
 # "Bearer <token>"; the scheme name is case-insensitive (RFC 7235)
 BEARER = re.compile(r"^Bearer ([A-Za-z0-9._~+/=-]+)$", re.IGNORECASE)
@@ -46,7 +56,9 @@ def current_user_id(
 
 
 # The caller's profile (an Actor); 403 until POST /me created it. A
-# changed login email is copied to the profile on the way.
+# changed login email is copied to the profile on the way, and the
+# activity date is refreshed at most once a day (S21) — on the same
+# connection, so most requests make no extra round trip.
 def current_user(
     identity: Identity = Depends(current_identity),
     pool: ConnectionPool = Depends(get_pool),
@@ -57,7 +69,23 @@ def current_user(
             raise HttpError(403, "PROFILE_REQUIRED", "Create a profile")
         if identity.email and identity.email != row["email"]:
             refresh_email(conn, identity.id, identity.email)
+        if row["last_active_at"] < utc_now() - ACTIVITY_GRANULARITY:
+            touch_activity(conn, identity.id)
     return Actor(row["id"], row["role"], row["organization_id"])
+
+
+# The caller's identity if they typed their password in the last 10
+# minutes, else 403 REAUTH_REQUIRED. 403 rather than 401: the session
+# is fine, so the client must not sign the user out.
+def recent_password(
+    identity: Identity = Depends(current_identity),
+) -> Identity:
+    typed_at = identity.password_at
+    if typed_at is None or time.time() - typed_at > REAUTH_SECONDS:
+        raise HttpError(
+            403, "REAUTH_REQUIRED", "Enter your password again to continue"
+        )
+    return identity
 
 
 # Roles that write and review cases

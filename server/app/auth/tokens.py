@@ -33,9 +33,29 @@ class InvalidTokenError(Exception):
 
 # Who a valid token belongs to. email is the login's address, which
 # Supabase only changes after the user confirms it; None if absent.
+# password_at is when the user last typed their password (Unix
+# seconds, from the amr claim, kept across token refreshes); None if
+# the session didn't start with a password.
 class Identity(NamedTuple):
     id: UUID
     email: str | None
+    password_at: int | None = None
+
+
+# Latest password sign-in time in Supabase's amr claim, a list of
+# {"method", "timestamp"} entries; anything malformed counts as none
+def _password_at(claims: dict) -> int | None:
+    entries = claims.get("amr")
+    if not isinstance(entries, list):
+        return None
+    times = [
+        entry["timestamp"]
+        for entry in entries
+        if isinstance(entry, dict)
+        and entry.get("method") == "password"
+        and type(entry.get("timestamp")) is int
+    ]
+    return max(times, default=None)
 
 
 # Key lookup backed by Supabase's JWKS endpoint, cached for 5 minutes
@@ -78,6 +98,7 @@ class TokenVerifier:
             return Identity(
                 UUID(claims["sub"]),
                 email if isinstance(email, str) and email else None,
+                _password_at(claims),
             )
         except (jwt.PyJWTError, ValueError, TypeError) as error:
             raise InvalidTokenError(str(error)) from error

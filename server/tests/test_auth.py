@@ -81,7 +81,44 @@ def test_valid_token_returns_user_id(issuer):
 )
 def test_identity_email(issuer, email, expected):
     token = issuer.sign(USER_ID, claims={"email": email})
-    assert issuer.verifier.verify_identity(token) == (USER_ID, expected)
+    identity = issuer.verifier.verify_identity(token)
+    assert (identity.id, identity.email) == (USER_ID, expected)
+
+
+# When the password was last typed, from Supabase's amr claim; other
+# methods and malformed entries are ignored
+@pytest.mark.parametrize(
+    ("amr", "expected"),
+    [
+        ([{"method": "password", "timestamp": 1700000000}], 1700000000),
+        (
+            [
+                {"method": "password", "timestamp": 1700000000},
+                {"method": "password", "timestamp": 1700000500},
+            ],
+            1700000500,
+        ),
+        ([{"method": "otp", "timestamp": 1700000000}], None),
+        ([{"method": "password", "timestamp": "1700000000"}], None),
+        ([{"method": "password", "timestamp": True}], None),
+        (["password"], None),
+        ("password", None),
+        (None, None),
+    ],
+    ids=[
+        "password",
+        "latest",
+        "other-method",
+        "text-time",
+        "bool-time",
+        "not-objects",
+        "not-a-list",
+        "missing",
+    ],
+)
+def test_identity_password_at(issuer, amr, expected):
+    token = issuer.sign(USER_ID, claims={"amr": amr})
+    assert issuer.verifier.verify_identity(token).password_at == expected
 
 
 # A token stamped a few seconds in the future (Supabase's clock ahead

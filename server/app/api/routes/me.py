@@ -6,7 +6,12 @@ from fastapi import APIRouter, Depends, Response
 from psycopg import errors as pg_errors
 from psycopg_pool import ConnectionPool
 
-from app.api.deps import current_identity, current_user, get_pool
+from app.api.deps import (
+    current_identity,
+    current_user,
+    get_pool,
+    recent_password,
+)
 from app.api.errors import HttpError
 from app.api.member_schemas import JoinOrg, UpdateProfile
 from app.api.schemas import CreateProfile, Profile, Stats
@@ -36,10 +41,12 @@ def create_profile(
     with pool.connection() as conn:
         try:
             created = create_player(conn, user_id, identity.email)
-        except pg_errors.ForeignKeyViolation:
-            # The token's account no longer exists in Supabase Auth
+        except pg_errors.ForeignKeyViolation as error:
+            # The token outlived its account: it was deleted (S21)
+            if error.diag.constraint_name != "users_id_fkey":
+                raise
             raise HttpError(
-                401, "UNAUTHENTICATED", "Account not found"
+                401, "ACCOUNT_DELETED", "This account has been deleted"
             ) from None
     if not created:
         response.status_code = 200
@@ -63,6 +70,18 @@ def update_profile(
     pool: ConnectionPool = Depends(get_pool),
 ):
     return members.rename(pool, user, body.display_name or None)
+
+
+# Delete the caller's account for good (S21). Needs the password typed
+# in the last 10 minutes (403 REAUTH_REQUIRED otherwise); the last
+# internal admin gets 409 LAST_ADMIN.
+@router.delete("", status_code=204)
+def delete_me(
+    _identity: Identity = Depends(recent_password),
+    user: Actor = Depends(current_user),
+    pool: ConnectionPool = Depends(get_pool),
+):
+    members.delete_account(pool, user)
 
 
 # Join a university with its join code (players only)
