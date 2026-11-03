@@ -18,7 +18,7 @@ from app.config import MailSettings
 from app.domain.retention import INACTIVE_DAYS, WARN_DAYS
 from app.jobs.mailer import SmtpMailer
 from app.jobs.retention import RunReport, run
-from tests_db.helpers import JOB_URL
+from tests_db.helpers import JOB_URL, email_for
 
 ADMIN_ID = "11111111-1111-4111-8111-000000000001"
 INTERNAL_ORG_ID = "00000000-0000-4000-8000-000000000001"
@@ -93,7 +93,7 @@ def state(conn, user_id) -> tuple[bool, bool]:
 
 # The test address make_account gives user_id
 def email_of(user_id: str) -> str:
-    return f"{user_id[-4:]}-test@example.com"
+    return email_for(user_id)
 
 
 WARN_AT = INACTIVE_DAYS - WARN_DAYS + 1  # just past the warning point

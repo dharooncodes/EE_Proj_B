@@ -22,6 +22,12 @@ JOB_URL = os.environ.get(
 )
 
 
+# The address make_account gives user_id (the whole id, so random ids
+# never collide on auth.users' unique email)
+def email_for(user_id: str) -> str:
+    return f"{user_id}-test@example.com"
+
+
 # Create a sign-in account (and, unless profile=False, its profile) for
 # one test; created_at is a timestamp literal, e.g. "2020-01-01"
 def make_account(
@@ -32,7 +38,7 @@ def make_account(
     profile: bool = True,
     created_at: str = "now",
 ) -> str:
-    email = f"{user_id[-4:]}-test@example.com"
+    email = email_for(user_id)
     conn.execute(
         "insert into auth.users (id, aud, role, email, created_at)"
         " values (%s, 'authenticated', 'authenticated', %s,"

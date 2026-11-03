@@ -15,7 +15,7 @@ from app.domain.models import Actor
 from app.main import create_app
 from app.services import members
 from tests.helpers import TestIssuer
-from tests_db.helpers import API_URL
+from tests_db.helpers import API_URL, email_for
 
 ADMIN_ID = "11111111-1111-4111-8111-000000000001"
 INTERNAL_ORG_ID = "00000000-0000-4000-8000-000000000001"
@@ -49,7 +49,7 @@ def client(pool, issuer):
 
 # Auth header whose password was typed `seconds_ago` (None = no amr)
 def headers(issuer, user_id, seconds_ago=0, email=None):
-    claims = {"email": email or f"{user_id[-4:]}-test@example.com"}
+    claims = {"email": email or email_for(user_id)}
     if seconds_ago is not None:
         typed = int(time.time()) - seconds_ago
         claims["amr"] = [{"method": "password", "timestamp": typed}]
