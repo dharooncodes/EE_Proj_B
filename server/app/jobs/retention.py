@@ -1,0 +1,178 @@
+# Author:      Wajid Ali Saleem Chaudhry
+# Description: The daily retention job (S21): warn accounts idle for
+#              almost two years, delete those whose notice has run out,
+#              purge abandoned sign-ups and old auth audit rows.
+#              Run with `python -m app.jobs.retention [--dry-run]`.
+
+import argparse
+import logging
+from datetime import datetime
+from typing import NamedTuple
+
+import psycopg
+from psycopg import Connection
+from psycopg.rows import dict_row
+
+from app.config import load_job_settings
+from app.db import retention as db
+from app.domain.retention import (
+    RUN_CAP,
+    RetentionStep,
+    deletion_date,
+    retention_step,
+)
+from app.jobs.emails import warning_email
+from app.jobs.mailer import Mailer, SmtpMailer
+from app.services.clock import utc_now
+
+# Counts only: no emails, names or ids ever reach the log (S20)
+log = logging.getLogger("app.jobs.retention")
+
+
+# What one run did (or, in a dry run, would do)
+class RunReport(NamedTuple):
+    warned: int = 0
+    warn_failed: int = 0
+    deleted: int = 0
+    exempt: int = 0
+    orphans_purged: int = 0
+    audit_trimmed: int = 0
+    dry_run: bool = False
+
+
+# Is this account the last internal admin (never warned or deleted)?
+def _exempt(row: dict, admins: int) -> bool:
+    return row["role"] == "admin" and admins == 1
+
+
+# Send warnings, then mark them; a failed send leaves the account
+# unmarked so the next run tries again. Returns (sent, failed, exempt).
+def _warn(
+    conn: Connection,
+    mailer: Mailer,
+    site_url: str,
+    now: datetime,
+    cap: int,
+    dry_run: bool,
+) -> tuple[int, int, int]:
+    admins = db.count_admins(conn)
+    sent = failed = exempt = 0
+    for row in db.warn_candidates(conn, cap):
+        if _exempt(row, admins):
+            exempt += 1
+            continue
+        step = retention_step(
+            now, row["last_active_at"], row["retention_warned_at"]
+        )
+        if step is not RetentionStep.WARN:
+            continue
+        if dry_run:
+            sent += 1
+            continue
+        subject, body = warning_email(
+            row["display_name"],
+            deletion_date(now, row["last_active_at"]),
+            site_url,
+        )
+        try:
+            mailer.send(row["email"], subject, body)
+        except Exception as error:
+            # The exception text can contain the address; log its type
+            log.warning("warning email failed: %s", type(error).__name__)
+            failed += 1
+            continue
+        if db.mark_warned(conn, row["id"]):
+            sent += 1
+    return sent, failed, exempt
+
+
+# Delete accounts whose notice has run out; the database re-checks
+# each one. Returns (deleted, exempt).
+def _delete(
+    conn: Connection, now: datetime, cap: int, dry_run: bool
+) -> tuple[int, int]:
+    admins = db.count_admins(conn)
+    deleted = exempt = 0
+    for row in db.delete_candidates(conn, cap):
+        if _exempt(row, admins):
+            exempt += 1
+            continue
+        step = retention_step(
+            now, row["last_active_at"], row["retention_warned_at"]
+        )
+        if step is not RetentionStep.DELETE:
+            continue
+        if dry_run or db.delete_inactive(conn, row["id"]):
+            deleted += 1
+    return deleted, exempt
+
+
+# One full run. conn must be an autocommit connection as the
+# retention_job role; nothing is written or sent when dry_run is set.
+def run(
+    conn: Connection,
+    mailer: Mailer,
+    site_url: str,
+    now: datetime | None = None,
+    dry_run: bool = False,
+    cap: int = RUN_CAP,
+) -> RunReport:
+    now = now or utc_now()
+    warned, warn_failed, warn_exempt = _warn(
+        conn, mailer, site_url, now, cap, dry_run
+    )
+    deleted, delete_exempt = _delete(conn, now, cap, dry_run)
+    orphans = audit = 0
+    if not dry_run:
+        orphans = db.purge_orphans(conn, cap)
+        audit = db.trim_audit(conn)
+    report = RunReport(
+        warned=warned,
+        warn_failed=warn_failed,
+        deleted=deleted,
+        exempt=warn_exempt + delete_exempt,
+        orphans_purged=orphans,
+        audit_trimmed=audit,
+        dry_run=dry_run,
+    )
+    log.info(
+        "retention run%s: warned=%d warn_failed=%d deleted=%d exempt=%d"
+        " orphans_purged=%d audit_trimmed=%d",
+        " (dry run)" if dry_run else "",
+        report.warned,
+        report.warn_failed,
+        report.deleted,
+        report.exempt,
+        report.orphans_purged,
+        report.audit_trimmed,
+    )
+    return report
+
+
+# Command-line entry point; exit code 1 when any warning failed to
+# send, so the scheduler can alert someone
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog="python -m app.jobs.retention")
+    parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="report what would happen without sending or deleting",
+    )
+    args = parser.parse_args(argv)
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s %(levelname)s %(name)s %(message)s",
+    )
+    settings = load_job_settings()
+    with (
+        psycopg.connect(
+            settings.database_url, autocommit=True, row_factory=dict_row
+        ) as conn,
+        SmtpMailer(settings.mail) as mailer,
+    ):
+        report = run(conn, mailer, settings.site_url, dry_run=args.dry_run)
+    return 1 if report.warn_failed else 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
