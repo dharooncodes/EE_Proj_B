@@ -230,7 +230,7 @@ ones. Bodies are validated (S13): text up to 5,000 characters, up to
 - **Left:**
   - Rate-limiting join-code guesses, CORS and security headers:
     Phase 6.
-  - Committed Playwright E2E tests: Phase 7.
+  - Committed Playwright E2E tests: Phase 8.
   - Case versioning (copy a played case to restructure it): not
     planned yet.
   - `npm audit` reports a moderate advisory in `minimatch`, used only
