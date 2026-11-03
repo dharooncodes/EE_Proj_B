@@ -49,6 +49,17 @@ create trigger cases_set_updated_at
   before update on cases
   for each row execute function cases_touch_updated_at();
 
+-- --- Functions start closed (S9 fix) ---
+
+-- The security migration's `alter default privileges in schema public
+-- revoke ... from public` could never take PUBLIC's built-in EXECUTE
+-- away: per-schema defaults only ADD to the global ones. So functions
+-- created after it were callable by anon/authenticated (members of
+-- PUBLIC). Remove the default globally, and from this new function.
+alter default privileges revoke execute on functions from public;
+revoke all on function cases_touch_updated_at()
+  from public, anon, authenticated;
+
 -- --- Retention job role (S18, S21) ---
 
 -- Group role for the daily retention job's login user (created in
