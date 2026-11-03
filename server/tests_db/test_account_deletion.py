@@ -9,6 +9,7 @@ import psycopg
 import pytest
 from psycopg.rows import dict_row
 
+from app.domain.retention import AUDIT_DAYS, INACTIVE_DAYS, WARN_DAYS
 from tests_db.helpers import API_URL, JOB_URL, error_code
 
 # --- IDs ---
@@ -28,10 +29,6 @@ PERMISSION_DENIED = "42501"
 LAST_ADMIN = "DU001"
 LOCK_NOT_AVAILABLE = "55P03"
 
-# Retention periods, in days (must match the migration and
-# app.domain.retention)
-INACTIVE_DAYS = 730
-WARN_DAYS = 30
 
 API_FUNCTIONS = [
     "app_private.delete_account(uuid)",
@@ -433,8 +430,8 @@ def test_purge_respects_its_cap(committed):
 
 def test_trim_audit_keeps_the_last_90_days(committed):
     committed.account(GONE)
-    audit_row(committed.conn, GONE, days_ago=91)
-    audit_row(committed.conn, GONE, days_ago=89)
+    audit_row(committed.conn, GONE, days_ago=AUDIT_DAYS + 1)
+    audit_row(committed.conn, GONE, days_ago=AUDIT_DAYS - 1)
     with live(JOB_URL) as job:
         job.execute("select app_private.trim_auth_audit()")
     assert account_rows(committed.conn, GONE)["audit"] == 1
