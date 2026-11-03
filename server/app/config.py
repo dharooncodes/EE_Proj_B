@@ -77,7 +77,7 @@ def load_job_settings(env: Mapping[str, str] = os.environ) -> JobSettings:
     if starttls not in ("true", "false"):
         raise RuntimeError("SMTP_STARTTLS must be true or false")
     return JobSettings(
-        database_url=_required(env, "RETENTION_DATABASE_URL"),
+        database_url=_required(env, "JOB_DATABASE_URL"),
         site_url=_required(env, "SITE_URL").rstrip("/"),
         mail=MailSettings(
             host=_required(env, "SMTP_HOST"),

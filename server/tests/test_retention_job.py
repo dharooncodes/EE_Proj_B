@@ -58,7 +58,7 @@ def test_warning_email_lines_fit_plain_text_clients():
 # --- Settings ---
 
 JOB_ENV = {
-    "RETENTION_DATABASE_URL": "postgresql://job@db/postgres",
+    "JOB_DATABASE_URL": "postgresql://job@db/postgres",
     "SITE_URL": "https://diagnosis.example/",
     "SMTP_HOST": "smtp.example",
     "MAIL_FROM": "no-reply@diagnosis.example",

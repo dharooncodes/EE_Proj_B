@@ -17,8 +17,7 @@ API_URL = os.environ.get(
 )
 JOB_URL = os.environ.get(
     "TEST_JOB_DATABASE_URL",
-    "postgresql://retention_worker:"
-    f"retention-local-dev@{LOCAL_DB}",  # gitleaks:allow
+    f"postgresql://retention:job-local-dev@{LOCAL_DB}",  # gitleaks:allow
 )
 
 

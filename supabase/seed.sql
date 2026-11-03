@@ -15,18 +15,16 @@ end;
 $$;
 grant app_api to api_server;
 
--- The retention job connects as retention_worker, a member of
+-- The retention job connects as `retention`, a member of
 -- retention_job only (S21). Production creates its own by hand too.
 do $$
 begin
-  if not exists (select from pg_roles where rolname = 'retention_worker')
-  then
-    create role retention_worker login
-      password 'retention-local-dev'; -- gitleaks:allow
+  if not exists (select from pg_roles where rolname = 'retention') then
+    create role retention login password 'job-local-dev'; -- gitleaks:allow
   end if;
 end;
 $$;
-grant retention_job to retention_worker;
+grant retention_job to retention;
 
 -- --- Organisations ---
 

@@ -69,11 +69,13 @@ npm run dev
 | What | URL |
 |---|---|
 | Client (React) | http://localhost:5173 |
-| API server (FastAPI) | http://localhost:3000 — try `/health`, or `/docs` for interactive API docs; see [docs/phase-3-api.md](docs/phase-3-api.md) |
+| API server (FastAPI) | http://localhost:3000 — try `/health`, or `/docs` for interactive API docs (local only, `API_DOCS=1`); see [docs/phase-3-api.md](docs/phase-3-api.md) |
 | Supabase Studio (database browser) | http://127.0.0.1:54323 |
-| Mailpit (catches local sign-up emails) | http://127.0.0.1:54324 |
+| Mailpit (catches local sign-up and retention emails) | http://127.0.0.1:54324 |
 
-Stop the database with `npx supabase stop` when you're done.
+Stop the database with `npx supabase stop` when you're done. After
+pulling Phase 6, run `npx supabase stop` and `npx supabase start` once
+so Mailpit's SMTP port (54325) is exposed.
 
 ### Database
 
@@ -116,6 +118,17 @@ on `main`.
 
 CI runs formatting, lint, tests, build, a dependency audit and a secret
 scan on every pull request.
+
+### Security
+
+- **[docs/threat-model.md](docs/threat-model.md)** — what could go
+  wrong, what stops it and the test that proves it.
+- **[docs/security-checklist.md](docs/security-checklist.md)** — the
+  S1–S22 checks a reviewer runs before a release.
+- **Retention job** (S21): `cd server && uv run --env-file .env
+  python -m app.jobs.retention --dry-run` shows what the daily job
+  would do (its settings are in `server/.env.example`; copy any you're
+  missing into `server/.env`). It is scheduled in Phase 7.
 
 ## 🗂️ Project Layout
 
