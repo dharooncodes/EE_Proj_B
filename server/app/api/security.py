@@ -5,12 +5,21 @@
 #              keeps query strings and client IPs out of logs (S20).
 
 import logging
+import re
 
+from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import MutableHeaders
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from app.api.errors import rate_limited_response
 from app.api.ratelimit import ANONYMOUS, RateLimiter
+from app.auth.tokens import Identity, InvalidTokenError, TokenVerifier
+
+# "Bearer <token>"; the scheme name is case-insensitive (RFC 7235)
+BEARER = re.compile(r"^Bearer ([A-Za-z0-9._~+/=-]+)$", re.IGNORECASE)
+
+# Where the verified identity waits for current_identity
+IDENTITY_KEY = "identity"
 
 # The API only ever returns JSON: nothing may run, load or embed it.
 # Cache-Control keeps personal data out of shared caches.
@@ -62,28 +71,43 @@ class SecurityHeaders:
         await self.app(scope, receive, send_with_headers)
 
 
-# Limits requests that carry no token at all, per client IP. Requests
-# with a token are limited per user once it is verified (deps), and a
-# token that fails verification is counted per IP there.
+# Verifies the bearer token once per request and keeps the result in
+# scope["state"][IDENTITY_KEY] (None if missing or invalid) for
+# current_identity. Every request without a valid token — no header,
+# a malformed one, or a forged or expired token, on any path — counts
+# against the client's IP (S16); valid ones are limited per user later.
 class AnonymousRateLimit:
     # Wrap the next ASGI app
     def __init__(self, app: ASGIApp):
         self.app = app
 
-    # Count the request; answer 429 once the IP is over its limit
+    # Verify, count if anonymous, answer 429 once the IP is over
     async def __call__(self, scope: Scope, receive: Receive, send: Send):
         if scope["type"] != "http":
             return await self.app(scope, receive, send)
-        has_token = any(
-            name == b"authorization" for name, _value in scope["headers"]
-        )
-        if not has_token:
+        identity = await _verified_identity(scope)
+        scope.setdefault("state", {})[IDENTITY_KEY] = identity
+        if identity is None:
             limiter: RateLimiter = scope["app"].state.limiter
             retry = limiter.hit(ANONYMOUS, client_ip(scope))
             if retry is not None:
                 response = rate_limited_response(retry)
                 return await response(scope, receive, send)
         await self.app(scope, receive, send)
+
+
+# The caller's identity from a valid bearer token, else None. Run in a
+# worker thread: a key lookup can mean a network call to Supabase.
+async def _verified_identity(scope: Scope) -> Identity | None:
+    verifier: TokenVerifier | None = scope["app"].state.verifier
+    header = dict(scope["headers"]).get(b"authorization", b"")
+    match = BEARER.match(header.decode("latin-1"))
+    if verifier is None or not match:
+        return None
+    try:
+        return await run_in_threadpool(verifier.verify_identity, match[1])
+    except InvalidTokenError:
+        return None
 
 
 # uvicorn access-log filter: keeps method, path and status, but drops

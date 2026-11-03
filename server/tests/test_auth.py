@@ -19,8 +19,9 @@ from tests.helpers import TestIssuer
 USER_ID = UUID("11111111-1111-4111-8111-000000000003")
 
 
-# Pool stand-in where no profile exists, so an authenticated request
-# ends in 403 PROFILE_REQUIRED without a real database
+# Pool stand-in where the sign-in account exists but no profile does,
+# so an authenticated request ends in 403 PROFILE_REQUIRED without a
+# real database
 class NoProfilePool:
     # Yield a connection whose every query finds nothing
     def connection(self):
@@ -37,13 +38,14 @@ class _NoRows:
     def __exit__(self, *_exc):
         return False
 
-    # Any query: a cursor with no rows
-    def execute(self, *_args, **_kwargs):
+    # Any query: no rows, except that the account itself exists
+    def execute(self, query, *_args, **_kwargs):
+        self._row = {"ok": True} if "account_exists" in str(query) else None
         return self
 
-    # The (missing) row
+    # The row for the last query (usually none)
     def fetchone(self):
-        return None
+        return self._row
 
 
 # One throwaway signing key for this file

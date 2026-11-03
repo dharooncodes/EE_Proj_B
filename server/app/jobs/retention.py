@@ -22,11 +22,15 @@ from app.domain.retention import (
     retention_step,
 )
 from app.jobs.emails import warning_email
-from app.jobs.mailer import Mailer, SmtpMailer
+from app.jobs.mailer import Mailer, MailUnavailableError, SmtpMailer
 from app.services.clock import utc_now
 
 # Counts only: no emails, names or ids ever reach the log (S20)
 log = logging.getLogger("app.jobs.retention")
+
+# Give up sending for this run after this many connection failures in
+# a row (the mail server is down; the rest are retried tomorrow)
+MAX_CONNECTION_FAILURES = 3
 
 
 # What one run did (or, in a dry run, would do)
@@ -56,7 +60,7 @@ def _warn(
     dry_run: bool,
 ) -> tuple[int, int, int]:
     admins = db.count_admins(conn)
-    sent = failed = exempt = 0
+    sent = failed = exempt = down = 0
     for row in db.warn_candidates(conn, cap):
         if _exempt(row, admins):
             exempt += 1
@@ -76,11 +80,19 @@ def _warn(
         )
         try:
             mailer.send(row["email"], subject, body)
+        except MailUnavailableError:
+            failed += 1
+            down += 1
+            if down >= MAX_CONNECTION_FAILURES:
+                log.warning("mail server unavailable; stopped sending")
+                break
+            continue
         except Exception as error:
             # The exception text can contain the address; log its type
             log.warning("warning email failed: %s", type(error).__name__)
             failed += 1
             continue
+        down = 0
         if db.mark_warned(conn, row["id"]):
             sent += 1
     return sent, failed, exempt
@@ -124,8 +136,9 @@ def run(
     deleted, delete_exempt = _delete(conn, now, cap, dry_run)
     orphans = audit = 0
     if not dry_run:
-        orphans = db.purge_orphans(conn, cap)
+        # Trim first, so the orphan purge has fewer audit rows to scan
         audit = db.trim_audit(conn)
+        orphans = db.purge_orphans(conn, cap)
     report = RunReport(
         warned=warned,
         warn_failed=warn_failed,

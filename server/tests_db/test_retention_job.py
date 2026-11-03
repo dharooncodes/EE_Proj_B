@@ -16,7 +16,7 @@ from psycopg.rows import dict_row
 
 from app.config import MailSettings
 from app.domain.retention import INACTIVE_DAYS, WARN_DAYS
-from app.jobs.mailer import SmtpMailer
+from app.jobs.mailer import MailUnavailableError, SmtpMailer
 from app.jobs.retention import RunReport, run
 from tests_db.helpers import JOB_URL, email_for
 
@@ -27,6 +27,7 @@ SITE = "https://diagnosis.example"
 IDLE = "ffffffff-ffff-4fff-8fff-000000000001"
 IDLE_TOO = "ffffffff-ffff-4fff-8fff-000000000002"
 ACTIVE = "ffffffff-ffff-4fff-8fff-000000000003"
+IDLE_MORE = [f"ffffffff-ffff-4fff-8fff-00000000001{n}" for n in range(4)]
 
 MAILPIT_API = "http://127.0.0.1:54324/api/v1"
 MAILPIT_SMTP = MailSettings(
@@ -102,6 +103,7 @@ DUE = INACTIVE_DAYS + 1  # just past two years
 # --- Warnings ---
 
 
+# Warned once and recorded; the next run doesn't repeat it
 def test_warns_once_and_marks_the_account(committed, job_conn):
     idle_account(committed, IDLE, WARN_AT)
     idle_account(committed, ACTIVE, 10)
@@ -123,6 +125,26 @@ def test_warns_once_and_marks_the_account(committed, job_conn):
     assert again.sent == []
 
 
+# Mail server down: give up after 3 tries instead of trying all 500
+def test_stops_sending_when_the_mail_server_is_down(committed, job_conn):
+    for user_id in IDLE_MORE:
+        idle_account(committed, user_id, WARN_AT)
+
+    # Mailer whose server never answers; counts the attempts
+    class DownMailer:
+        tries = 0
+
+        # Fail like an unreachable server
+        def send(self, to, subject, body):
+            DownMailer.tries += 1
+            raise MailUnavailableError("ConnectionRefusedError")
+
+    report = run(job_conn, DownMailer(), SITE)
+    assert DownMailer.tries == 3
+    assert (report.warned, report.warn_failed) == (0, 3)
+
+
+# A failed send is retried on the next run
 def test_failed_send_leaves_the_account_unmarked(committed, job_conn):
     idle_account(committed, IDLE, WARN_AT)
     report = run(job_conn, FakeMailer(fail=True), SITE)
@@ -130,6 +152,7 @@ def test_failed_send_leaves_the_account_unmarked(committed, job_conn):
     assert state(committed.conn, IDLE) == (True, False)
 
 
+# No warning email for the last internal admin
 def test_last_internal_admin_is_never_warned(committed, job_conn):
     conn = committed.conn
     set_activity(conn, ADMIN_ID, DUE + 100)
@@ -146,6 +169,7 @@ def test_last_internal_admin_is_never_warned(committed, job_conn):
 # --- Deletions ---
 
 
+# Deleted only after the full notice period
 def test_deletes_after_the_notice_runs_out(committed, job_conn):
     idle_account(committed, IDLE, DUE, warned=WARN_DAYS + 1)
     idle_account(committed, IDLE_TOO, DUE, warned=WARN_DAYS - 1)
@@ -155,6 +179,7 @@ def test_deletes_after_the_notice_runs_out(committed, job_conn):
     assert state(committed.conn, IDLE_TOO) == (True, True)
 
 
+# Signing in again cancels the deletion
 def test_coming_back_cancels_the_warning(committed, job_conn):
     idle_account(committed, IDLE, DUE, warned=WARN_DAYS + 1)
     # What the API does when the user signs in again
@@ -168,6 +193,7 @@ def test_coming_back_cancels_the_warning(committed, job_conn):
     assert state(committed.conn, IDLE) == (True, False)
 
 
+# However long idle, a warning always comes first
 def test_unwarned_account_is_warned_not_deleted(committed, job_conn):
     # The job was down for months: warn first, whatever the idle time
     idle_account(committed, IDLE, DUE + 100)
@@ -179,6 +205,7 @@ def test_unwarned_account_is_warned_not_deleted(committed, job_conn):
 # --- Caps, dry runs, housekeeping ---
 
 
+# Each run stops at its cap, longest idle first
 def test_each_run_is_capped(committed, job_conn):
     idle_account(committed, IDLE, WARN_AT)
     idle_account(committed, IDLE_TOO, WARN_AT + 1)
@@ -188,6 +215,7 @@ def test_each_run_is_capped(committed, job_conn):
     assert [to for to, _s, _b in mailer.sent] == [email_of(IDLE_TOO)]
 
 
+# A dry run counts but sends, writes and deletes nothing
 def test_dry_run_changes_nothing(committed, job_conn):
     idle_account(committed, IDLE, WARN_AT)
     idle_account(committed, IDLE_TOO, DUE, warned=WARN_DAYS + 1)
@@ -206,6 +234,7 @@ def test_dry_run_changes_nothing(committed, job_conn):
     assert orphan == 1
 
 
+# Abandoned sign-ups are purged
 def test_purges_orphans_and_old_audit_rows(committed, job_conn):
     committed.account(ACTIVE, profile=False, created_at="2020-01-01")
     report = run(job_conn, FakeMailer(), SITE)
@@ -219,6 +248,7 @@ def test_purges_orphans_and_old_audit_rows(committed, job_conn):
 # --- Logs (S20) ---
 
 
+# Logs carry counts and error types, never addresses or ids
 def test_logs_hold_counts_but_no_personal_data(committed, job_conn, caplog):
     idle_account(committed, IDLE, WARN_AT)
     idle_account(committed, IDLE_TOO, DUE, warned=WARN_DAYS + 1)
@@ -245,6 +275,7 @@ def mailpit_messages(address: str) -> list[dict]:
         return json.load(res)["messages"]
 
 
+# A real warning email arrives in local Mailpit
 def test_warning_reaches_mailpit(committed, job_conn):
     idle_account(committed, IDLE, WARN_AT)
     with SmtpMailer(MAILPIT_SMTP) as mailer:

@@ -18,6 +18,21 @@ SENDER_NAME = "Diagnosis Unknown"
 SMTP_TIMEOUT = 30
 
 
+# The mail server itself can't be reached (as opposed to one message
+# being refused): retrying more addresses now won't help
+class MailUnavailableError(Exception):
+    pass
+
+
+# Refusals of one message (its recipient, sender or content); the
+# connection stays usable for the next one
+MESSAGE_REFUSED = (
+    smtplib.SMTPRecipientsRefused,
+    smtplib.SMTPSenderRefused,
+    smtplib.SMTPDataError,
+)
+
+
 # Anything that can send one plain-text email (tests use a fake)
 class Mailer(Protocol):
     # Send body to `to` under subject; raises on failure
@@ -53,8 +68,9 @@ class SmtpMailer:
             raise
         return smtp
 
-    # Send one plain-text message; a failed connection is retried on
-    # the next send
+    # Send one plain-text message. A refused message raises its own
+    # error and keeps the connection; a lost or impossible connection
+    # raises MailUnavailableError (and is reopened on the next send).
     def send(self, to: str, subject: str, body: str) -> None:
         message = EmailMessage()
         message["From"] = formataddr((SENDER_NAME, self._settings.sender))
@@ -62,12 +78,18 @@ class SmtpMailer:
         message["Subject"] = subject
         message.set_content(body)
         if self._smtp is None:
-            self._smtp = self._connect()
+            try:
+                self._smtp = self._connect()
+            except (smtplib.SMTPException, OSError) as error:
+                # Down, unreachable or a refused login: every send fails
+                raise MailUnavailableError(type(error).__name__) from error
         try:
             self._smtp.send_message(message)
-        except (smtplib.SMTPServerDisconnected, OSError):
-            self.close()
+        except MESSAGE_REFUSED:
             raise
+        except (smtplib.SMTPException, OSError) as error:
+            self.close()
+            raise MailUnavailableError(type(error).__name__) from error
 
     # Say goodbye to the server; errors on the way out don't matter
     def close(self) -> None:

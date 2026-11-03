@@ -7,17 +7,15 @@ const BASE_URL = import.meta.env.VITE_API_URL ?? "/api"
 // --- Errors ---
 
 // A non-2xx response; code is the API's error code (e.g. NOT_FOUND).
-// problems lists {field, message} pairs for a case document's errors;
-// retryAfter is the seconds to wait after a 429 (null otherwise).
+// problems lists {field, message} pairs for a case document's errors.
 export class ApiError extends Error {
-  // Keep the HTTP status, machine-readable code, problems and wait
-  constructor(status, code, message, problems = null, retryAfter = null) {
+  // Keep the HTTP status, machine-readable code and any problems
+  constructor(status, code, message, problems = null) {
     super(message)
     this.name = "ApiError"
     this.status = status
     this.code = code
     this.problems = problems
-    this.retryAfter = retryAfter
   }
 }
 
@@ -37,12 +35,6 @@ export function configureApi(options) {
 
 // --- Requests ---
 
-// Whole seconds from a Retry-After header, or null if absent or odd
-function retryAfterSeconds(res) {
-  const seconds = Number.parseInt(res.headers.get("Retry-After") ?? "", 10)
-  return Number.isFinite(seconds) && seconds >= 0 ? seconds : null
-}
-
 // Parse an error body; falls back to a generic code for non-JSON
 async function toApiError(res) {
   const body = await res.json().catch(() => null)
@@ -52,7 +44,6 @@ async function toApiError(res) {
     error?.code ?? "UNKNOWN",
     error?.message ?? `Request failed (${res.status})`,
     error?.problems ?? null,
-    retryAfterSeconds(res),
   )
 }
 

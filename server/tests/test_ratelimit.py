@@ -21,11 +21,13 @@ class FakeClock:
         return self.now
 
 
+# A fake clock starting 40 s into a minute
 @pytest.fixture
 def clock():
     return FakeClock()
 
 
+# Up to the limit is fine; then Retry-After is the rest of the window
 def test_allows_up_to_the_limit_then_says_when_to_retry(clock):
     limiter = RateLimiter(clock)
     assert [limiter.hit(PER_MINUTE, "u1") for _ in range(3)] == [None] * 3
@@ -33,6 +35,7 @@ def test_allows_up_to_the_limit_then_says_when_to_retry(clock):
     assert limiter.hit(PER_MINUTE, "u1") == 20
 
 
+# Retry-After never rounds down to zero
 def test_retry_after_is_at_least_one_second(clock):
     clock.now = 1_000_019.5  # half a second before the window ends
     limiter = RateLimiter(clock)
@@ -41,6 +44,7 @@ def test_retry_after_is_at_least_one_second(clock):
     assert limiter.hit(PER_MINUTE, "u1") == 1
 
 
+# Counts reset when the next window starts
 def test_a_new_window_starts_fresh(clock):
     limiter = RateLimiter(clock)
     for _ in range(4):
@@ -49,6 +53,7 @@ def test_a_new_window_starts_fresh(clock):
     assert limiter.hit(PER_MINUTE, "u1") is None
 
 
+# Each user and each limit has its own count
 def test_keys_and_limits_are_counted_separately(clock):
     limiter = RateLimiter(clock)
     other = Limit("other", 1, 60)
@@ -58,6 +63,7 @@ def test_keys_and_limits_are_counted_separately(clock):
     assert limiter.hit(other, "u1") is None
 
 
+# A full table lets new keys through but keeps limiting known ones
 def test_full_table_fails_open_for_new_keys(clock):
     limiter = RateLimiter(clock, max_keys=2)
     one = Limit("one", 1, 60)
@@ -71,6 +77,7 @@ def test_full_table_fails_open_for_new_keys(clock):
     assert limiter.overflowed == 2
 
 
+# A new window drops every old key at once
 def test_rollover_empties_the_table(clock):
     limiter = RateLimiter(clock, max_keys=1)
     one = Limit("one", 1, 60)
@@ -80,6 +87,7 @@ def test_rollover_empties_the_table(clock):
     assert limiter.hit(one, "b") == 60 - 40  # b is counted now
 
 
+# Turned off (tests), nothing is ever limited
 def test_disabled_limiter_never_limits(clock):
     limiter = RateLimiter(clock, enabled=False)
     assert all(limiter.hit(PER_MINUTE, "u1") is None for _ in range(10))

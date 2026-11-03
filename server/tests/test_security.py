@@ -20,6 +20,7 @@ from tests.test_auth import USER_ID, NoProfilePool
 OTHER_USER = "11111111-1111-4111-8111-000000000099"
 
 
+# One throwaway signing key for this file
 @pytest.fixture(scope="module")
 def issuer():
     return TestIssuer()
@@ -39,6 +40,7 @@ def limited_app(issuer, **options):
     return app
 
 
+# The app with limits on, errors returned as replies
 @pytest.fixture
 def client(issuer):
     return TestClient(limited_app(issuer), raise_server_exceptions=False)
@@ -54,6 +56,7 @@ def has_api_headers(headers) -> bool:
 # --- Headers ---
 
 
+# Every kind of reply carries the security headers
 def test_headers_on_every_kind_of_response(client, issuer):
     token = issuer.auth(USER_ID)
     responses = {
@@ -72,6 +75,7 @@ def test_headers_on_every_kind_of_response(client, issuer):
     assert "internal detail" not in responses[500].text
 
 
+# A 429 says how long to wait and keeps the headers
 def test_rate_limited_reply_has_headers_and_retry_after(issuer):
     client = TestClient(limited_app(issuer))
     for _ in range(300):
@@ -87,11 +91,13 @@ def test_rate_limited_reply_has_headers_and_retry_after(issuer):
 # --- Docs ---
 
 
+# No interactive docs unless asked for
 def test_docs_are_off_by_default(client):
     for path in ("/docs", "/openapi.json", "/redoc"):
         assert client.get(path).status_code == 404
 
 
+# API_DOCS=1 serves the docs; only their page skips the CSP
 def test_docs_on_for_local_development(issuer):
     client = TestClient(limited_app(issuer, docs=True))
     page = client.get("/docs")
@@ -107,6 +113,7 @@ def test_docs_on_for_local_development(issuer):
 # --- CORS ---
 
 
+# Another site's preflight gets no CORS permission
 def test_other_sites_get_no_cors_permission(client):
     res = client.options(
         "/cases",
@@ -124,6 +131,7 @@ def test_other_sites_get_no_cors_permission(client):
 # --- Rate limits ---
 
 
+# A request without a token is counted once, not twice
 def test_tokenless_requests_are_counted_once(issuer):
     client = TestClient(limited_app(issuer))
     # 200 requests, each counted once (by the middleware only)
@@ -131,6 +139,22 @@ def test_tokenless_requests_are_counted_once(issuer):
     assert codes == {401}
 
 
+# A header that isn't a valid token counts per IP on every path, even
+# ones that never check a token (health, unknown routes)
+@pytest.mark.parametrize(
+    "header", ["x", "Bearer not.a.token"], ids=["junk", "forged"]
+)
+def test_any_unverified_header_counts_against_the_ip(issuer, header):
+    client = TestClient(limited_app(issuer))
+    headers = {"Authorization": header}
+    codes = [
+        client.get("/health", headers=headers).status_code for _ in range(301)
+    ]
+    assert codes[:300] == [200] * 300
+    assert codes[300] == 429
+
+
+# Forged tokens on a protected route count per IP
 def test_bad_tokens_count_against_the_ip(issuer):
     client = TestClient(limited_app(issuer))
     bad = {"Authorization": "Bearer not.a.token"}
@@ -139,6 +163,7 @@ def test_bad_tokens_count_against_the_ip(issuer):
     assert codes[300] == 429
 
 
+# Signed-in users have their own limit, not their IP's
 def test_signed_in_requests_are_limited_per_user(issuer):
     client = TestClient(limited_app(issuer))
     token = issuer.auth(USER_ID)
@@ -152,6 +177,7 @@ def test_signed_in_requests_are_limited_per_user(issuer):
     assert client.get("/cases", headers=other).status_code == 403
 
 
+# Writes are limited more tightly than reads
 def test_writes_have_a_tighter_limit(issuer):
     client = TestClient(limited_app(issuer))
     token = issuer.auth(USER_ID)
@@ -163,6 +189,7 @@ def test_writes_have_a_tighter_limit(issuer):
     assert codes[60] == 429
 
 
+# Join codes and account deletes have hourly caps
 @pytest.mark.parametrize(
     ("method", "path", "body", "allowed"),
     [
@@ -182,6 +209,7 @@ def test_route_limits_per_hour(issuer, method, path, body, allowed):
     assert codes[allowed] == 429
 
 
+# Apps built without a limiter (tests) never limit
 def test_limits_are_off_without_a_limiter(issuer):
     client = TestClient(create_app(NoProfilePool(), issuer.verifier))
     assert {client.get("/health").status_code for _ in range(350)} == {200}
@@ -190,6 +218,7 @@ def test_limits_are_off_without_a_limiter(issuer):
 # --- Production wiring ---
 
 
+# The production app has limits on, docs off and the log filter
 def test_build_app_turns_limits_on_and_docs_off(monkeypatch):
     settings = Settings(
         database_url="postgresql://unused",
@@ -207,6 +236,7 @@ def test_build_app_turns_limits_on_and_docs_off(monkeypatch):
 # --- Access log (S20) ---
 
 
+# Access log lines lose the query string and the client IP
 def test_access_log_drops_query_strings_and_client_ips():
     record = logging.LogRecord(
         "uvicorn.access",
@@ -229,6 +259,7 @@ def test_access_log_drops_query_strings_and_client_ips():
     assert "203.0.113.9" not in line and "sam" not in line
 
 
+# Other log records pass through unchanged
 def test_access_log_filter_leaves_other_records_alone():
     record = logging.LogRecord(
         "uvicorn.access", logging.INFO, __file__, 1, "plain", None, None

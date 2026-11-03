@@ -62,11 +62,14 @@ def create_app(
         app.include_router(admin.router)
 
     register_error_handlers(app)
-    # Added last = runs first: limit tokenless floods, then cap the body
-    # size before anything reads it; headers wrap everything (S16)
-    app.add_middleware(CatchUnexpected)
+    # The last one added runs first, so requests pass through, in order:
+    # SecurityHeaders (stamps every reply, S16) -> CatchUnexpected (any
+    # crash below becomes a clean 500, S20) -> BodySizeLimit (413
+    # before a body is read, S13) -> AnonymousRateLimit (verifies the
+    # token; 429 for floods without one, S16) -> the routes
     app.add_middleware(AnonymousRateLimit)
     app.add_middleware(BodySizeLimit)
+    app.add_middleware(CatchUnexpected)
     app.add_middleware(SecurityHeaders)
     return app
 

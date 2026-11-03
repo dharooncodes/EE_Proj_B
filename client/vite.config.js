@@ -51,8 +51,16 @@ function securityHeaders(supabaseUrl) {
     },
 
     // `vite preview`: every page response gets the headers; /api
-    // replies keep the API's own (stricter) ones
+    // replies keep the API's own (stricter) ones. Like the build, it
+    // only warns when the Supabase URL is missing.
     configurePreviewServer(server) {
+      if (!supabaseUrl) {
+        server.config.logger.warn(
+          "VITE_SUPABASE_URL is not set: preview runs without the " +
+            "page's security headers",
+        )
+        return
+      }
       const html = readFileSync(resolve(outDir, "index.html"), "utf8")
       const headers = pageHeaders({ html, supabaseUrl, https: false })
       server.middlewares.use((req, res, next) => {

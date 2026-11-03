@@ -31,6 +31,7 @@ LOCK_NOT_AVAILABLE = "55P03"
 
 
 API_FUNCTIONS = [
+    "app_private.account_exists(uuid)",
     "app_private.delete_account(uuid)",
     "app_private.lock_admins()",
 ]
@@ -108,6 +109,7 @@ GONE_ROWS = {"auth": 0, "profile": 0, "audit": 0}
 # --- Columns & trigger ---
 
 
+# Existing profiles start active and unwarned
 def test_activity_columns_exist_and_start_unwarned(admin):
     row = admin.execute(
         "select last_active_at, retention_warned_at from users where id = %s",
@@ -117,6 +119,7 @@ def test_activity_columns_exist_and_start_unwarned(admin):
     assert row["retention_warned_at"] is None
 
 
+# The API may write the activity columns, not the terms date
 def test_api_may_touch_activity_columns_only(api):
     api.execute(
         "update users set last_active_at = now(),"
@@ -127,6 +130,7 @@ def test_api_may_touch_activity_columns_only(api):
     assert error_code(api, sql, [PLAYER_ID]) == PERMISSION_DENIED
 
 
+# Losing the author doesn't count as an edit
 def test_case_updated_at_ignores_author_removal(committed):
     committed.account(GONE, role="author", org_id=INTERNAL_ORG_ID)
     case_id = authored_case(committed, GONE)
@@ -143,6 +147,7 @@ def test_case_updated_at_ignores_author_removal(committed):
 # --- delete_account (called by the API) ---
 
 
+# Deleting removes the user's data and keeps others' records
 def test_delete_account_removes_personal_data(committed):
     committed.account(GONE, role="author", org_id=INTERNAL_ORG_ID)
     committed.account(OTHER)
@@ -199,11 +204,13 @@ def test_delete_account_removes_personal_data(committed):
     ).fetchone() == {"changed_by": None, "note": "Kept note"}
 
 
+# The database itself refuses to delete the last admin
 def test_delete_account_refuses_last_internal_admin(api):
     sql = "select app_private.delete_account(%s)"
     assert error_code(api, sql, [ADMIN_ID]) == LAST_ADMIN
 
 
+# An admin can go while another remains
 def test_delete_account_allows_admin_when_another_exists(committed):
     committed.account(SECOND_ADMIN, role="admin", org_id=INTERNAL_ORG_ID)
     with live(API_URL) as api:
@@ -211,6 +218,7 @@ def test_delete_account_allows_admin_when_another_exists(committed):
     assert account_rows(committed.conn, SECOND_ADMIN) == GONE_ROWS
 
 
+# Admin removals wait for each other
 def test_admin_lock_serialises_admin_removal(committed):
     committed.account(SECOND_ADMIN, role="admin", org_id=INTERNAL_ORG_ID)
     with live(API_URL) as holder, live(API_URL) as other:
@@ -228,6 +236,7 @@ def test_admin_lock_serialises_admin_removal(committed):
 # --- Grants ---
 
 
+# The browser's roles can't use the private functions
 @pytest.mark.parametrize("role", ["anon", "authenticated", "service_role"])
 def test_public_roles_cannot_reach_app_private(admin, role):
     usage = admin.execute(
@@ -243,6 +252,7 @@ def test_public_roles_cannot_reach_app_private(admin, role):
         assert allowed is False, (role, signature)
 
 
+# PUBLIC has no EXECUTE on any private function
 def test_public_pseudo_role_has_no_execute(admin):
     rows = admin.execute(
         "select p.proname from pg_proc p"
@@ -254,6 +264,7 @@ def test_public_pseudo_role_has_no_execute(admin):
     assert rows == []
 
 
+# The API and the job each get only their own functions
 def test_api_and_job_get_only_their_own_functions(admin):
     # Each role: (may execute, may not execute)
     expected = {
@@ -269,6 +280,7 @@ def test_api_and_job_get_only_their_own_functions(admin):
             assert ok is (signature in allowed), (role, signature)
 
 
+# Internal helpers are callable by nobody directly
 def test_internal_helpers_are_not_callable(api, job):
     for conn in (api, job):
         sql = "select app_private.remove_account(%s)"
@@ -278,6 +290,7 @@ def test_internal_helpers_are_not_callable(api, job):
 # --- retention_job role ---
 
 
+# The job can read what it needs about users
 def test_job_reads_retention_columns_of_users(job):
     row = job.execute(
         "select id, email, display_name, role, last_active_at,"
@@ -287,6 +300,7 @@ def test_job_reads_retention_columns_of_users(job):
     assert row["email"] == "player@example.com"
 
 
+# The job may only record warnings
 def test_job_may_only_mark_warnings(job):
     job.execute(
         "update users set retention_warned_at = now() where id = %s",
@@ -300,6 +314,7 @@ def test_job_may_only_mark_warnings(job):
         assert error_code(job, sql, [PLAYER_ID]) == PERMISSION_DENIED
 
 
+# The job can't read or change anything else
 @pytest.mark.parametrize(
     "sql",
     [
@@ -338,6 +353,7 @@ def job_delete(user_id: str) -> bool:
         ).fetchone()["ok"]
 
 
+# The database re-checks inactivity and notice before deleting
 @pytest.mark.parametrize(
     ("idle", "warned", "deleted"),
     [
@@ -354,6 +370,7 @@ def test_delete_inactive_rechecks_the_rule(committed, idle, warned, deleted):
     assert account_rows(committed.conn, GONE)["auth"] == expected
 
 
+# The job never deletes the last internal admin
 def test_delete_inactive_skips_last_internal_admin(committed):
     committed.conn.execute(
         "update users set last_active_at = now() - interval '800 days',"
@@ -371,6 +388,7 @@ def test_delete_inactive_skips_last_internal_admin(committed):
         )
 
 
+# A user coming back mid-run is not deleted
 def test_delete_inactive_waits_for_a_concurrent_touch(committed):
     idle_account(committed, GONE, INACTIVE_DAYS + 1, WARN_DAYS + 1)
     result = {}
@@ -397,6 +415,7 @@ def test_delete_inactive_waits_for_a_concurrent_touch(committed):
 # --- purge_orphan_auth_users / trim_auth_audit ---
 
 
+# Only old sign-ups without a profile are purged
 def test_purge_removes_only_old_accounts_without_profile(committed):
     committed.account(ORPHAN, profile=False, created_at="2020-01-01")
     committed.account(OTHER, profile=False)  # signed up just now
@@ -413,6 +432,7 @@ def test_purge_removes_only_old_accounts_without_profile(committed):
     assert account_rows(conn, GONE)["auth"] == 1
 
 
+# The purge stops at its cap
 def test_purge_respects_its_cap(committed):
     committed.account(ORPHAN, profile=False, created_at="2020-01-01")
     committed.account(OTHER, profile=False, created_at="2020-01-02")
@@ -428,6 +448,7 @@ def test_purge_respects_its_cap(committed):
     assert left == 1
 
 
+# Audit rows older than 90 days go; newer ones stay
 def test_trim_audit_keeps_the_last_90_days(committed):
     committed.account(GONE)
     audit_row(committed.conn, GONE, days_ago=AUDIT_DAYS + 1)

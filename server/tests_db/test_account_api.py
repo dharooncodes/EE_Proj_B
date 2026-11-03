@@ -74,6 +74,7 @@ def rows_left(conn, user_id: str) -> tuple[int, int]:
 # --- DELETE /me ---
 
 
+# A recent password sign-in can delete the account
 def test_delete_me_removes_the_account(client, issuer, committed):
     committed.account(GONE)
     res = client.delete("/me", headers=headers(issuer, GONE))
@@ -81,6 +82,7 @@ def test_delete_me_removes_the_account(client, issuer, committed):
     assert rows_left(committed.conn, GONE) == (0, 0)
 
 
+# An old or password-less sign-in must re-enter the password
 @pytest.mark.parametrize(
     "seconds_ago",
     [None, 11 * 60],
@@ -96,6 +98,7 @@ def test_delete_me_needs_a_recent_password(
     assert rows_left(committed.conn, GONE) == (1, 1)
 
 
+# The last internal admin is told what to do instead
 def test_delete_me_refuses_the_last_internal_admin(client, issuer, committed):
     res = client.delete(
         "/me", headers=headers(issuer, ADMIN_ID, email="admin@example.com")
@@ -108,17 +111,27 @@ def test_delete_me_refuses_the_last_internal_admin(client, issuer, committed):
     assert rows_left(committed.conn, ADMIN_ID) == (1, 1)
 
 
+# A deleted account's token is told to sign out everywhere
 def test_leftover_token_after_deletion(client, issuer, committed):
     committed.account(GONE)
     auth = headers(issuer, GONE)
     assert client.delete("/me", headers=auth).status_code == 204
 
+    # Other devices are told to sign out, not to finish signing up
     res = client.get("/me", headers=auth)
-    assert (res.status_code, code(res)) == (403, "PROFILE_REQUIRED")
+    assert (res.status_code, code(res)) == (401, "ACCOUNT_DELETED")
     # Creating a profile can't bring the account back
     res = client.post("/me", json={"acceptedTerms": True}, headers=auth)
     assert (res.status_code, code(res)) == (401, "ACCOUNT_DELETED")
     assert rows_left(committed.conn, GONE) == (0, 0)
+
+
+# A new account without a profile yet is still asked to finish
+# signing up (403), not told it was deleted
+def test_missing_profile_with_live_account_is_403(client, issuer, committed):
+    committed.account(GONE, profile=False)
+    res = client.get("/me", headers=headers(issuer, GONE))
+    assert (res.status_code, code(res)) == (403, "PROFILE_REQUIRED")
 
 
 # --- Activity touch ---
@@ -134,6 +147,7 @@ def activity(conn, user_id: str) -> dict:
     ).fetchone()
 
 
+# Coming back refreshes activity and cancels a warning
 def test_old_activity_is_refreshed_and_warning_cleared(
     client, issuer, committed
 ):
@@ -149,6 +163,7 @@ def test_old_activity_is_refreshed_and_warning_cleared(
     assert row["warned"] is False
 
 
+# Activity is written at most once a day
 def test_recent_activity_is_not_rewritten(client, issuer, committed):
     committed.account(GONE)
     committed.conn.execute(
@@ -169,6 +184,7 @@ def test_recent_activity_is_not_rewritten(client, issuer, committed):
 # --- Never zero internal admins ---
 
 
+# An admin may demote another admin while one remains
 def test_admin_may_demote_another_admin(pool, committed):
     committed.account(SECOND_ADMIN, role="admin", org_id=INTERNAL_ORG_ID)
     caller = Actor(ADMIN_ID, "admin", INTERNAL_ORG_ID)
@@ -178,6 +194,7 @@ def test_admin_may_demote_another_admin(pool, committed):
     assert profile["role"] == "author"
 
 
+# A demoted admin's in-flight request can't remove the last admin
 def test_stale_admin_cannot_demote_the_last_other_admin(pool, committed):
     # SECOND_ADMIN was demoted a moment ago, but its request read its
     # role before that and still believes it is an admin

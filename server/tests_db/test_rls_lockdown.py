@@ -79,11 +79,13 @@ def error_as(role: str, statement) -> str | None:
     return None
 
 
+# The catalogue really lists our tables and views
 def test_catalogue_is_not_empty():
     names = {name for name, _kind, _col in RELATIONS}
     assert {"users", "cases", "player_sessions", "player_stats"} <= names
 
 
+# No table can be read or changed with the public key
 @pytest.mark.parametrize("role", BROWSER_ROLES)
 @pytest.mark.parametrize(
     ("name", "kind", "first_column"), TABLES, ids=[t[0] for t in TABLES]

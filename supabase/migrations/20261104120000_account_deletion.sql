@@ -128,6 +128,14 @@ begin
 end;
 $$;
 
+-- Does a sign-in account exist? Lets the API tell "no profile yet"
+-- (403, finish sign-up) from "account deleted" (401, sign out) without
+-- any read access to the auth schema.
+create function app_private.account_exists(target uuid) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select exists (select 1 from auth.users where id = target);
+$$;
+
 -- Self-service delete (DELETE /me). The API passes the id from the
 -- verified token. Refuses the last internal admin (DU001).
 create function app_private.delete_account(target uuid) returns void
@@ -168,24 +176,27 @@ $$;
 
 -- Sign-ups that never created a profile, older than 30 days, oldest
 -- first, at most max_rows (capped at 500). Returns how many went.
+-- Set-based: one pass over the audit log for the whole batch, not one
+-- per account (the auth tables are Supabase's, so we can't index them).
 create function app_private.purge_orphan_auth_users(max_rows integer)
 returns integer
 language plpgsql security definer set search_path = '' as $$
 declare
-  doomed uuid;
-  purged integer := 0;
+  doomed uuid[];
 begin
-  for doomed in
-    select a.id from auth.users a
-     where a.created_at < now() - interval '30 days'
-       and not exists (select 1 from public.users u where u.id = a.id)
-     order by a.created_at
-     limit least(greatest(max_rows, 0), 500)
-  loop
-    perform app_private.remove_account(doomed);
-    purged := purged + 1;
-  end loop;
-  return purged;
+  select coalesce(array_agg(id), '{}') into doomed
+    from (
+      select a.id from auth.users a
+       where a.created_at < now() - interval '30 days'
+         and not exists (select 1 from public.users u where u.id = a.id)
+       order by a.created_at
+       limit least(greatest(max_rows, 0), 500)
+    ) as picked;
+  delete from auth.audit_log_entries
+   where payload ->> 'actor_id' = any(doomed::text[])
+      or payload -> 'traits' ->> 'user_id' = any(doomed::text[]);
+  delete from auth.users where id = any(doomed);
+  return cardinality(doomed);
 end;
 $$;
 
@@ -211,6 +222,7 @@ revoke all on all functions in schema app_private
   from public, anon, authenticated, service_role;
 
 grant execute on function app_private.lock_admins() to app_api;
+grant execute on function app_private.account_exists(uuid) to app_api;
 grant execute on function app_private.delete_account(uuid) to app_api;
 
 grant execute on function

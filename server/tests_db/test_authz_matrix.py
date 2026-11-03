@@ -95,6 +95,7 @@ def db():
         yield conn
 
 
+# One throwaway signing key for this file
 @pytest.fixture(scope="module")
 def issuer():
     return TestIssuer()
@@ -249,6 +250,7 @@ def clean(db) -> None:
     )
 
 
+# The shared targets, removed again after the last cell
 @pytest.fixture(scope="module")
 def world(db, client, issuer) -> World:
     Made.users, Made.orgs = [], []
@@ -668,6 +670,7 @@ def meets(status: int, expected) -> bool:
     return status == expected
 
 
+# One cell: a fresh caller of this kind calls this route
 @pytest.mark.parametrize(
     ("row", "persona"),
     [(row, persona) for row in ROWS for persona in ALL],
@@ -708,6 +711,7 @@ class Captured(logging.Handler):
         Captured.lines.append(text)
 
 
+# Collect every log line written while this file runs
 @pytest.fixture(scope="module", autouse=True)
 def captured_logs():
     handler = Captured(level=logging.DEBUG)

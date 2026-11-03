@@ -24,7 +24,7 @@ the end.
    │      │ connects as api_server        and our own users table
    │      ▼ (role app_api)
    │    Postgres (Supabase)             ── RLS on every table; the
-   │      ▲ connects as retention_worker  browser's roles get nothing
+   │      ▲ connects as `retention`       browser's roles get nothing
    │      │ (role retention_job)
    │    Retention job (daily, Phase 7)  ── sends warning emails (SMTP)
    │
@@ -58,7 +58,7 @@ shouldn't), **D**enial of service (stopping others using it),
 | | Threat | What stops it | Proved by |
 |---|---|---|---|
 | S | Calling the API as another user | Token signature, expiry, issuer, audience checked on every request (S2) | `tests/test_auth.py` |
-| S | Using a token after the account is deleted | Profile gone → 403; recreating it → 401 `ACCOUNT_DELETED` (S21) | `test_account_api.py::test_leftover_token_after_deletion` |
+| S | Using a token after the account is deleted | Any request → 401 `ACCOUNT_DELETED` (the API asks the database whether the sign-in account still exists), so every device signs out; the profile can't be recreated (S21) | `test_account_api.py::test_leftover_token_after_deletion` |
 | S | A stolen or idle session deleting an account | `DELETE /me` needs the password typed in the last 10 min (amr), plus CAPTCHA to re-enter it | `test_account_api.py::test_delete_me_needs_a_recent_password` |
 | T | Editing moves or score in the request | Server computes both; client values ignored (S10) | `tests/domain/*`, `test_api.py` |
 | T | Submitting twice to keep the best score | One submission per session in the database (S11) | `test_schema.py`, `test_api.py` |
@@ -69,7 +69,7 @@ shouldn't), **D**enial of service (stopping others using it),
 | I | Reading the correct answer in the network tab | API never sends it to players (S8) | `test_api.py` |
 | I | Another university editing or reading drafts | Author routes scoped to the caller's org; 404 outside (S5) | matrix (`author …` rows) |
 | I | Errors revealing internals | Generic messages; 500 logs type + stack only (S20) | `tests/test_errors.py`, matrix log check |
-| D | Flooding the API | Per-IP limit without a token, per-user limits with one; 429 + Retry-After (S16) | `tests/test_security.py` |
+| D | Flooding the API | The token is verified once per request; anything without a valid one (no header, junk or forged) is limited per IP on every path, valid ones per user; 429 + Retry-After (S16) | `tests/test_security.py` |
 | D | Guessing join codes | 10 guesses an hour per user (S16) | `tests/test_security.py::test_route_limits_per_hour` |
 | E | Signing up as an author or admin | Sign-up always makes a player; roles only from our table (S3, S4) | `test_api.py`, matrix |
 | E | A player using staff, org-admin or admin routes | Role checks → 403 (S4, S5) | matrix (every staff/org/admin row) |
@@ -125,13 +125,11 @@ a point at which it should be revisited.
 5. **Rate limits reset when the API restarts**, and only work for one
    API process. Fine at pilot scale; revisit before running more than
    one instance (they would need shared counters).
-6. **A device that didn't delete the account may briefly show the
-   onboarding screen** before being told the account was deleted.
-7. **Warning emails go to the stored address**, which may be out of
+6. **Warning emails go to the stored address**, which may be out of
    date for someone who hasn't signed in for two years.
-8. **No outside penetration test** before a limited pilot. Revisit
+7. **No outside penetration test** before a limited pilot. Revisit
    before a wide launch.
-9. **We rely on Supabase and Cloudflare** for sign-in, tokens and the
+8. **We rely on Supabase and Cloudflare** for sign-in, tokens and the
    CAPTCHA. Their security is outside our control.
 
 ## 5. Glossary

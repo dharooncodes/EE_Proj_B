@@ -1,6 +1,7 @@
 # Author:      Wajid Ali Saleem Chaudhry
 # Description: Queries for the users table and the player_stats view.
 
+from datetime import timedelta
 from uuid import UUID
 
 from psycopg import Connection
@@ -49,18 +50,26 @@ def refresh_email(conn: Connection, user_id: UUID, email: str) -> None:
 
 
 # Record that the user is active (S21): a newer last_active_at and no
-# pending deletion warning. The guard keeps it to one write a day even
-# if two requests race.
-def touch_activity(conn: Connection, user_id: UUID) -> None:
+# pending deletion warning. The guard keeps it to one write per
+# `every` even if two requests race.
+def touch_activity(conn: Connection, user_id: UUID, every: timedelta) -> None:
     conn.execute(
         """
         update users
            set last_active_at = now(), retention_warned_at = null
          where id = %(user_id)s
-           and last_active_at < now() - interval '1 day'
+           and last_active_at < now() - %(every)s
         """,
-        {"user_id": user_id},
+        {"user_id": user_id, "every": every},
     )
+
+
+# Does the sign-in account still exist? (Asked only when its profile
+# is missing; the API can't read the auth schema itself.)
+def account_exists(conn: Connection, user_id: UUID) -> bool:
+    return conn.execute(
+        "select app_private.account_exists(%s) as ok", [user_id]
+    ).fetchone()["ok"]
 
 
 # Delete the user's sign-in account and, by cascade, everything that

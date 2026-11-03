@@ -14,8 +14,8 @@ beforeEach(() => {
 })
 
 describe("api rate limits", () => {
-  // A 429 keeps the server's message and says how long to wait
-  it("reads Retry-After", async () => {
+  // A 429 keeps the server's message, which says how long to wait
+  it("passes the wait on to the user", async () => {
     server.use(
       http.post(apiUrl("/sessions"), () =>
         HttpResponse.json(
@@ -36,24 +36,9 @@ describe("api rate limits", () => {
     expect(error).toMatchObject({
       status: 429,
       code: "RATE_LIMITED",
-      retryAfter: 12,
       message: "Too many requests — try again in 12 seconds.",
     })
     expect(onUnauthorized).not.toHaveBeenCalled()
-  })
-
-  // Other errors have no wait
-  it("has no retryAfter without the header", async () => {
-    server.use(
-      http.get(apiUrl("/cases"), () =>
-        HttpResponse.json(
-          { error: { code: "X", message: "x" } },
-          { status: 400 },
-        ),
-      ),
-    )
-    const error = await api("/cases").catch((thrown) => thrown)
-    expect(error.retryAfter).toBeNull()
   })
 })
 

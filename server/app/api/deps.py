@@ -3,7 +3,6 @@
 #              verified identity (S2) and their profile, with role and
 #              org read from our users table, never the token (S3).
 
-import re
 import time
 from datetime import timedelta
 from uuid import UUID
@@ -12,16 +11,15 @@ from fastapi import Depends, Request
 from psycopg_pool import ConnectionPool
 
 from app.api.errors import HttpError, not_found, rate_limited
-from app.api.ratelimit import (
-    ANONYMOUS,
-    SIGNED_IN,
-    WRITES,
-    Limit,
-    RateLimiter,
+from app.api.ratelimit import SIGNED_IN, WRITES, Limit, RateLimiter
+from app.api.security import BEARER, IDENTITY_KEY
+from app.auth.tokens import Identity
+from app.db.users import (
+    account_exists,
+    find_user,
+    refresh_email,
+    touch_activity,
 )
-from app.api.security import client_ip
-from app.auth.tokens import Identity, InvalidTokenError, TokenVerifier
-from app.db.users import find_user, refresh_email, touch_activity
 from app.domain.models import Actor
 from app.services.clock import utc_now
 
@@ -31,9 +29,6 @@ ACTIVITY_GRANULARITY = timedelta(days=1)
 # How recently the password must have been typed for actions that
 # can't be undone, such as deleting the account
 REAUTH_SECONDS = 600
-
-# "Bearer <token>"; the scheme name is case-insensitive (RFC 7235)
-BEARER = re.compile(r"^Bearer ([A-Za-z0-9._~+/=-]+)$", re.IGNORECASE)
 
 
 # Pool created at startup (see app.main)
@@ -58,23 +53,17 @@ def _check(limiter: RateLimiter, limit: Limit, key: str) -> None:
 
 
 # The caller's id and email from a valid bearer token, else 401 (S2).
-# A failed token counts against the caller's IP; a valid one against
-# the user's own limits (S16).
+# The token was verified once, by the rate-limit middleware, which
+# also counted a missing or bad one against the IP; a valid one counts
+# against the user's own limits here (S16).
 def current_identity(request: Request) -> Identity:
-    limiter = get_limiter(request)
-    match = BEARER.match(request.headers.get("authorization", ""))
-    verifier: TokenVerifier = request.app.state.verifier
-    try:
-        if not match:
-            raise InvalidTokenError("No bearer token")
-        identity = verifier.verify_identity(match.group(1))
-    except InvalidTokenError:
-        # Requests with no header at all were counted by the middleware
-        if "authorization" in request.headers:
-            _check(limiter, ANONYMOUS, client_ip(request.scope))
+    identity = request.scope.get("state", {}).get(IDENTITY_KEY)
+    if identity is None:
         # Same reply for missing, expired, forged or malformed tokens
-        message = "Invalid or expired token" if match else "Log in first"
-        raise HttpError(401, "UNAUTHENTICATED", message) from None
+        has_bearer = BEARER.match(request.headers.get("authorization", ""))
+        message = "Invalid or expired token" if has_bearer else "Log in first"
+        raise HttpError(401, "UNAUTHENTICATED", message)
+    limiter = get_limiter(request)
     user = str(identity.id)
     _check(limiter, SIGNED_IN, user)
     if request.method in WRITE_METHODS:
@@ -112,11 +101,17 @@ def current_user(
     with pool.connection() as conn:
         row = find_user(conn, identity.id)
         if row is None:
+            # A token can outlive its account by up to an hour (S21):
+            # tell the client to sign out, not to finish signing up
+            if not account_exists(conn, identity.id):
+                raise HttpError(
+                    401, "ACCOUNT_DELETED", "This account has been deleted"
+                )
             raise HttpError(403, "PROFILE_REQUIRED", "Create a profile")
         if identity.email and identity.email != row["email"]:
             refresh_email(conn, identity.id, identity.email)
         if row["last_active_at"] < utc_now() - ACTIVITY_GRANULARITY:
-            touch_activity(conn, identity.id)
+            touch_activity(conn, identity.id, ACTIVITY_GRANULARITY)
     return Actor(row["id"], row["role"], row["organization_id"])
 
 

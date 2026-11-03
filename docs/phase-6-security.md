@@ -79,10 +79,13 @@ they left, and others' role-change records (`changed_by` null).
 | 409 `LAST_ADMIN` | The caller is the only internal admin |
 | 429 `RATE_LIMITED` | More than 5 tries an hour |
 
-A token that outlives its account gets 403 `PROFILE_REQUIRED`, and
-`POST /me` then answers 401 `ACCOUNT_DELETED` (only for the
-`users.id` foreign key), so the profile can't be recreated. The client
-shows "This account has been deleted." instead of "session expired".
+A token that outlives its account (for up to an hour) gets 401
+`ACCOUNT_DELETED` on any request: when a profile is missing, the API
+asks `app_private.account_exists` whether the sign-in account is still
+there, so it can tell a new user who hasn't finished signing up (403
+`PROFILE_REQUIRED`) from a deleted one. Every other device is
+therefore signed out with "This account has been deleted." instead of
+"session expired", and `POST /me` can't recreate the profile.
 
 Internal admins changing roles (`PATCH /admin/users/{id}`) now take
 the same lock and can't leave the platform with no internal admin,
@@ -103,7 +106,11 @@ even if two admins demote each other at the same moment.
 - **Job:** `python -m app.jobs.retention [--dry-run]`, as its own
   login (`retention_job`: reads six user columns, marks warnings,
   calls three functions — nothing else). A warning is sent before it
-  is recorded, so a failed send is retried next run. At most 500
+  is recorded, so a failed send is retried next run; after three
+  failed connections in a row the run stops sending (the mail server
+  is down) instead of trying every address. A refused address doesn't
+  drop the connection. Old audit rows are trimmed before the orphan
+  purge, which then clears its whole batch in one pass. At most 500
   warnings and 500 deletions per run, longest idle first. Logs carry
   counts and error types only. Exit code 1 if any send failed.
 - **Email:** plain text, from "Diagnosis Unknown", subject "Your
@@ -220,7 +227,7 @@ uvicorn app.main:build_app --factory --no-server-header \
 
 | Area | Files |
 |---|---|
-| Database | `supabase/migrations/20261104120000_account_deletion.sql`, `supabase/seed.sql` (`retention_worker` login), `supabase/config.toml` (Mailpit SMTP port) |
+| Database | `supabase/migrations/20261104120000_account_deletion.sql`, `supabase/seed.sql` (`retention` login), `supabase/config.toml` (Mailpit SMTP port) |
 | Domain | `app/domain/retention.py` |
 | API | `app/api/ratelimit.py`, `app/api/security.py`, `app/api/deps.py` (limits, `recent_password`, activity), `app/api/errors.py` (429, safer 500 log), `app/api/routes/me.py` (`DELETE /me`), `app/auth/tokens.py` (`amr`), `app/main.py`, `app/config.py` |
 | Job | `app/jobs/retention.py`, `mailer.py`, `emails.py`, `app/db/retention.py` |
@@ -231,9 +238,9 @@ uvicorn app.main:build_app --factory --no-server-header \
 
 | Suite | Count |
 |---|---|
-| Server unit (`server/tests`) | 287 (domain rules still 100% covered) |
-| Database (`server/tests_db`) | 703, including the matrix and lockdown |
-| Client (Vitest) | 230 |
+| Server unit (`server/tests`) | 291 (domain rules still 100% covered) |
+| Database (`server/tests_db`) | 705, including the matrix and lockdown |
+| Client (Vitest) | 229 |
 
 Mutation spot-checks were run on every step (each deliberate break was
 caught; one equivalent mutant noted: the once-a-day activity check is
