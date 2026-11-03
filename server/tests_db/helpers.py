@@ -15,6 +15,37 @@ API_URL = os.environ.get(
     "TEST_API_DATABASE_URL",
     f"postgresql://api_server:api-local-dev@{LOCAL_DB}",  # gitleaks:allow
 )
+JOB_URL = os.environ.get(
+    "TEST_JOB_DATABASE_URL",
+    "postgresql://retention_worker:"
+    f"retention-local-dev@{LOCAL_DB}",  # gitleaks:allow
+)
+
+
+# Create a sign-in account (and, unless profile=False, its profile) for
+# one test; created_at is a timestamp literal, e.g. "2020-01-01"
+def make_account(
+    conn,
+    user_id: str,
+    role: str = "player",
+    org_id: str | None = None,
+    profile: bool = True,
+    created_at: str = "now",
+) -> str:
+    email = f"{user_id[-4:]}-test@example.com"
+    conn.execute(
+        "insert into auth.users (id, aud, role, email, created_at)"
+        " values (%s, 'authenticated', 'authenticated', %s,"
+        " %s::timestamptz)",
+        [user_id, email, created_at],
+    )
+    if profile:
+        conn.execute(
+            "insert into users (id, role, organization_id,"
+            " accepted_terms_at, email) values (%s, %s, %s, now(), %s)",
+            [user_id, role, org_id, email],
+        )
+    return user_id
 
 
 # SQLSTATE a statement fails with. Runs in a savepoint, so the test's
