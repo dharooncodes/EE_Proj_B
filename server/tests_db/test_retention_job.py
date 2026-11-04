@@ -1,0 +1,294 @@
+# Author:      Wajid Ali Saleem Chaudhry
+# Description: The retention job end to end against the local Supabase
+#              stack, as its own retention_job login (S21): warnings,
+#              deletions, the last-admin exemption, caps, dry runs,
+#              failed sends, log contents (S20) and a real Mailpit send.
+
+import json
+import logging
+import time
+import urllib.parse
+import urllib.request
+
+import psycopg
+import pytest
+from psycopg.rows import dict_row
+
+from app.config import MailSettings
+from app.domain.retention import INACTIVE_DAYS, WARN_DAYS
+from app.jobs.mailer import MailUnavailableError, SmtpMailer
+from app.jobs.retention import RunReport, run
+from tests_db.helpers import JOB_URL, email_for
+
+ADMIN_ID = "11111111-1111-4111-8111-000000000001"
+INTERNAL_ORG_ID = "00000000-0000-4000-8000-000000000001"
+SITE = "https://diagnosis.example"
+
+IDLE = "ffffffff-ffff-4fff-8fff-000000000001"
+IDLE_TOO = "ffffffff-ffff-4fff-8fff-000000000002"
+ACTIVE = "ffffffff-ffff-4fff-8fff-000000000003"
+IDLE_MORE = [f"ffffffff-ffff-4fff-8fff-00000000001{n}" for n in range(4)]
+
+MAILPIT_API = "http://127.0.0.1:54324/api/v1"
+MAILPIT_SMTP = MailSettings(
+    host="127.0.0.1",
+    port=54325,
+    sender="no-reply@diagnosis.test",
+    starttls=False,
+)
+
+# --- Helpers ---
+
+
+# Records what would have been emailed; can be told to fail
+class FakeMailer:
+    # Start with nothing sent
+    def __init__(self, fail: bool = False):
+        self.sent: list[tuple[str, str, str]] = []
+        self.fail = fail
+
+    # Record the email, or fail like a refused recipient would
+    def send(self, to: str, subject: str, body: str) -> None:
+        if self.fail:
+            raise OSError(f"refused <{to}>")
+        self.sent.append((to, subject, body))
+
+
+# Autocommit connection as the job's own login
+@pytest.fixture
+def job_conn():
+    with psycopg.connect(
+        JOB_URL, autocommit=True, row_factory=dict_row
+    ) as conn:
+        yield conn
+
+
+# Back-date an account: idle for `idle` days, warned `warned` days ago
+# (None = never)
+def set_activity(conn, user_id, idle, warned=None):
+    conn.execute(
+        "update users set last_active_at = now() - make_interval("
+        "days => %s), retention_warned_at = case when %s::int is null"
+        " then null else now() - make_interval(days => %s) end"
+        " where id = %s",
+        [idle, warned, warned or 0, user_id],
+    )
+
+
+# Account made through the committed fixture, then back-dated
+def idle_account(committed, user_id, idle, warned=None, role="player"):
+    org = None if role == "player" else INTERNAL_ORG_ID
+    committed.account(user_id, role=role, org_id=org)
+    set_activity(committed.conn, user_id, idle, warned)
+
+
+# Is the account still there, and has it been warned?
+def state(conn, user_id) -> tuple[bool, bool]:
+    row = conn.execute(
+        "select retention_warned_at is not null as warned from users"
+        " where id = %s",
+        [user_id],
+    ).fetchone()
+    return (row is not None, bool(row and row["warned"]))
+
+
+# The test address make_account gives user_id
+def email_of(user_id: str) -> str:
+    return email_for(user_id)
+
+
+WARN_AT = INACTIVE_DAYS - WARN_DAYS + 1  # just past the warning point
+DUE = INACTIVE_DAYS + 1  # just past two years
+
+# --- Warnings ---
+
+
+# Warned once and recorded; the next run doesn't repeat it
+def test_warns_once_and_marks_the_account(committed, job_conn):
+    idle_account(committed, IDLE, WARN_AT)
+    idle_account(committed, ACTIVE, 10)
+    mailer = FakeMailer()
+
+    report = run(job_conn, mailer, SITE)
+
+    assert report.warned == 1
+    ((to, subject, body),) = mailer.sent
+    assert to == email_of(IDLE)
+    assert "will be deleted on" in subject
+    assert SITE in body
+    assert state(committed.conn, IDLE) == (True, True)
+    assert state(committed.conn, ACTIVE) == (True, False)
+
+    # The next run doesn't warn again
+    again = FakeMailer()
+    assert run(job_conn, again, SITE).warned == 0
+    assert again.sent == []
+
+
+# Mail server down: give up after 3 tries instead of trying all 500
+def test_stops_sending_when_the_mail_server_is_down(committed, job_conn):
+    for user_id in IDLE_MORE:
+        idle_account(committed, user_id, WARN_AT)
+
+    # Mailer whose server never answers; counts the attempts
+    class DownMailer:
+        tries = 0
+
+        # Fail like an unreachable server
+        def send(self, to, subject, body):
+            DownMailer.tries += 1
+            raise MailUnavailableError("ConnectionRefusedError")
+
+    report = run(job_conn, DownMailer(), SITE)
+    assert DownMailer.tries == 3
+    assert (report.warned, report.warn_failed) == (0, 3)
+
+
+# A failed send is retried on the next run
+def test_failed_send_leaves_the_account_unmarked(committed, job_conn):
+    idle_account(committed, IDLE, WARN_AT)
+    report = run(job_conn, FakeMailer(fail=True), SITE)
+    assert (report.warned, report.warn_failed) == (0, 1)
+    assert state(committed.conn, IDLE) == (True, False)
+
+
+# No warning email for the last internal admin
+def test_last_internal_admin_is_never_warned(committed, job_conn):
+    conn = committed.conn
+    set_activity(conn, ADMIN_ID, DUE + 100)
+    try:
+        mailer = FakeMailer()
+        report = run(job_conn, mailer, SITE)
+        assert mailer.sent == []
+        assert report.exempt == 1
+        assert state(conn, ADMIN_ID) == (True, False)
+    finally:
+        set_activity(conn, ADMIN_ID, 0)
+
+
+# --- Deletions ---
+
+
+# Deleted only after the full notice period
+def test_deletes_after_the_notice_runs_out(committed, job_conn):
+    idle_account(committed, IDLE, DUE, warned=WARN_DAYS + 1)
+    idle_account(committed, IDLE_TOO, DUE, warned=WARN_DAYS - 1)
+    report = run(job_conn, FakeMailer(), SITE)
+    assert report.deleted == 1
+    assert state(committed.conn, IDLE) == (False, False)
+    assert state(committed.conn, IDLE_TOO) == (True, True)
+
+
+# Signing in again cancels the deletion
+def test_coming_back_cancels_the_warning(committed, job_conn):
+    idle_account(committed, IDLE, DUE, warned=WARN_DAYS + 1)
+    # What the API does when the user signs in again
+    committed.conn.execute(
+        "update users set last_active_at = now(),"
+        " retention_warned_at = null where id = %s",
+        [IDLE],
+    )
+    report = run(job_conn, FakeMailer(), SITE)
+    assert (report.warned, report.deleted) == (0, 0)
+    assert state(committed.conn, IDLE) == (True, False)
+
+
+# However long idle, a warning always comes first
+def test_unwarned_account_is_warned_not_deleted(committed, job_conn):
+    # The job was down for months: warn first, whatever the idle time
+    idle_account(committed, IDLE, DUE + 100)
+    report = run(job_conn, FakeMailer(), SITE)
+    assert (report.warned, report.deleted) == (1, 0)
+    assert state(committed.conn, IDLE) == (True, True)
+
+
+# --- Caps, dry runs, housekeeping ---
+
+
+# Each run stops at its cap, longest idle first
+def test_each_run_is_capped(committed, job_conn):
+    idle_account(committed, IDLE, WARN_AT)
+    idle_account(committed, IDLE_TOO, WARN_AT + 1)
+    mailer = FakeMailer()
+    assert run(job_conn, mailer, SITE, cap=1).warned == 1
+    # Longest idle first
+    assert [to for to, _s, _b in mailer.sent] == [email_of(IDLE_TOO)]
+
+
+# A dry run counts but sends, writes and deletes nothing
+def test_dry_run_changes_nothing(committed, job_conn):
+    idle_account(committed, IDLE, WARN_AT)
+    idle_account(committed, IDLE_TOO, DUE, warned=WARN_DAYS + 1)
+    committed.account(ACTIVE, profile=False, created_at="2020-01-01")
+    mailer = FakeMailer()
+
+    report = run(job_conn, mailer, SITE, dry_run=True)
+
+    assert report == RunReport(warned=1, deleted=1, dry_run=True)
+    assert mailer.sent == []
+    assert state(committed.conn, IDLE) == (True, False)
+    assert state(committed.conn, IDLE_TOO) == (True, True)
+    orphan = committed.conn.execute(
+        "select count(*) as n from auth.users where id = %s", [ACTIVE]
+    ).fetchone()["n"]
+    assert orphan == 1
+
+
+# Abandoned sign-ups are purged
+def test_purges_orphans_and_old_audit_rows(committed, job_conn):
+    committed.account(ACTIVE, profile=False, created_at="2020-01-01")
+    report = run(job_conn, FakeMailer(), SITE)
+    assert report.orphans_purged >= 1
+    gone = committed.conn.execute(
+        "select count(*) as n from auth.users where id = %s", [ACTIVE]
+    ).fetchone()["n"]
+    assert gone == 0
+
+
+# --- Logs (S20) ---
+
+
+# Logs carry counts and error types, never addresses or ids
+def test_logs_hold_counts_but_no_personal_data(committed, job_conn, caplog):
+    idle_account(committed, IDLE, WARN_AT)
+    idle_account(committed, IDLE_TOO, DUE, warned=WARN_DAYS + 1)
+    caplog.set_level(logging.DEBUG)
+
+    run(job_conn, FakeMailer(fail=True), SITE)
+    run(job_conn, FakeMailer(), SITE)
+
+    text = caplog.text
+    assert "warn_failed=1" in text
+    assert "OSError" in text
+    for secret in (IDLE, IDLE_TOO, "@", "example.com"):
+        assert secret not in text
+
+
+# --- Real SMTP (local Mailpit) ---
+
+
+# Messages Mailpit holds for this address
+def mailpit_messages(address: str) -> list[dict]:
+    query = urllib.parse.quote(f"to:{address}")
+    url = f"{MAILPIT_API}/search?query={query}"
+    with urllib.request.urlopen(url, timeout=5) as res:
+        return json.load(res)["messages"]
+
+
+# A real warning email arrives in local Mailpit
+def test_warning_reaches_mailpit(committed, job_conn):
+    idle_account(committed, IDLE, WARN_AT)
+    with SmtpMailer(MAILPIT_SMTP) as mailer:
+        assert run(job_conn, mailer, SITE).warned == 1
+
+    address = email_of(IDLE)
+    for _ in range(20):  # Mailpit indexes asynchronously
+        messages = mailpit_messages(address)
+        if messages:
+            break
+        time.sleep(0.1)
+    (message,) = messages[-1:]
+    assert message["Subject"].startswith(
+        "Your Diagnosis Unknown account will be deleted on"
+    )
+    assert message["From"]["Name"] == "Diagnosis Unknown"

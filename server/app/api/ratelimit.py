@@ -1,0 +1,75 @@
+# Author:      Wajid Ali Saleem Chaudhry
+# Description: In-memory fixed-window rate limits (S16) for the single
+#              API process. Counters reset on restart (accepted risk);
+#              each window's table is swapped out whole, so there is no
+#              slow pruning pass under the lock.
+
+import math
+import threading
+import time
+from collections.abc import Callable
+from typing import NamedTuple
+
+
+# At most `max` requests per key in each `seconds`-long window
+class Limit(NamedTuple):
+    name: str
+    max: int
+    seconds: int
+
+
+# Requests without a valid token, per client IP (only these, so a
+# whole class behind one university IP isn't blocked once signed in)
+ANONYMOUS = Limit("anonymous", 300, 60)
+# Signed-in requests, per user
+SIGNED_IN = Limit("signed_in", 120, 60)
+# Writes (POST/PUT/PATCH/DELETE), per user — moves, notes and saves
+WRITES = Limit("writes", 60, 60)
+# Join-code guesses, per user
+JOIN_CODES = Limit("join_codes", 10, 3600)
+# Account deletions, per user
+ACCOUNT_DELETES = Limit("account_deletes", 5, 3600)
+
+# Keys tracked per limit per window; past this, new keys get through
+MAX_KEYS = 100_000
+
+
+# Counts requests per (limit, key) in the current fixed window
+class RateLimiter:
+    # clock returns seconds; enabled=False turns every check off
+    def __init__(
+        self,
+        clock: Callable[[], float] = time.monotonic,
+        max_keys: int = MAX_KEYS,
+        enabled: bool = True,
+    ):
+        self._clock = clock
+        self._max_keys = max_keys
+        self.enabled = enabled
+        self._lock = threading.Lock()
+        # limit name -> (window number, key -> count)
+        self._windows: dict[str, tuple[int, dict[str, int]]] = {}
+        # New keys let through because a table was full
+        self.overflowed = 0
+
+    # Count one request; None if allowed, else seconds until the next
+    # window (Retry-After)
+    def hit(self, limit: Limit, key: str) -> int | None:
+        if not self.enabled:
+            return None
+        now = self._clock()
+        window = int(now // limit.seconds)
+        with self._lock:
+            current, counts = self._windows.get(limit.name, (None, {}))
+            if current != window:
+                counts = {}
+                self._windows[limit.name] = (window, counts)
+            if key not in counts and len(counts) >= self._max_keys:
+                # Fail open: never block everyone because of a flood
+                self.overflowed += 1
+                return None
+            counts[key] = counts.get(key, 0) + 1
+            if counts[key] <= limit.max:
+                return None
+        ends = (window + 1) * limit.seconds
+        return max(1, math.ceil(ends - now))

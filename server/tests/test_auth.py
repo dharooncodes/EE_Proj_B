@@ -19,8 +19,9 @@ from tests.helpers import TestIssuer
 USER_ID = UUID("11111111-1111-4111-8111-000000000003")
 
 
-# Pool stand-in where no profile exists, so an authenticated request
-# ends in 403 PROFILE_REQUIRED without a real database
+# Pool stand-in where the sign-in account exists but no profile does,
+# so an authenticated request ends in 403 PROFILE_REQUIRED without a
+# real database
 class NoProfilePool:
     # Yield a connection whose every query finds nothing
     def connection(self):
@@ -37,13 +38,14 @@ class _NoRows:
     def __exit__(self, *_exc):
         return False
 
-    # Any query: a cursor with no rows
-    def execute(self, *_args, **_kwargs):
+    # Any query: no rows, except that the account itself exists
+    def execute(self, query, *_args, **_kwargs):
+        self._row = {"ok": True} if "account_exists" in str(query) else None
         return self
 
-    # The (missing) row
+    # The row for the last query (usually none)
     def fetchone(self):
-        return None
+        return self._row
 
 
 # One throwaway signing key for this file
@@ -81,7 +83,44 @@ def test_valid_token_returns_user_id(issuer):
 )
 def test_identity_email(issuer, email, expected):
     token = issuer.sign(USER_ID, claims={"email": email})
-    assert issuer.verifier.verify_identity(token) == (USER_ID, expected)
+    identity = issuer.verifier.verify_identity(token)
+    assert (identity.id, identity.email) == (USER_ID, expected)
+
+
+# When the password was last typed, from Supabase's amr claim; other
+# methods and malformed entries are ignored
+@pytest.mark.parametrize(
+    ("amr", "expected"),
+    [
+        ([{"method": "password", "timestamp": 1700000000}], 1700000000),
+        (
+            [
+                {"method": "password", "timestamp": 1700000000},
+                {"method": "password", "timestamp": 1700000500},
+            ],
+            1700000500,
+        ),
+        ([{"method": "otp", "timestamp": 1700000000}], None),
+        ([{"method": "password", "timestamp": "1700000000"}], None),
+        ([{"method": "password", "timestamp": True}], None),
+        (["password"], None),
+        ("password", None),
+        (None, None),
+    ],
+    ids=[
+        "password",
+        "latest",
+        "other-method",
+        "text-time",
+        "bool-time",
+        "not-objects",
+        "not-a-list",
+        "missing",
+    ],
+)
+def test_identity_password_at(issuer, amr, expected):
+    token = issuer.sign(USER_ID, claims={"amr": amr})
+    assert issuer.verifier.verify_identity(token).password_at == expected
 
 
 # A token stamped a few seconds in the future (Supabase's clock ahead

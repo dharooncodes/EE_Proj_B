@@ -29,12 +29,18 @@ vi.mock("../lib/authClient.js", async () => ({
   authClient: (await import("./fakeAuth.js")).fakeAuth,
 }))
 
-// A button that "solves" the CAPTCHA with a fixed token
+// Buttons that "solve" the CAPTCHA with a fixed token, or let it
+// expire as Turnstile does after a few minutes
 vi.mock("../components/Turnstile.jsx", () => ({
   Turnstile: ({ onToken }) => (
-    <button type="button" onClick={() => onToken("captcha-ok")}>
-      Complete CAPTCHA
-    </button>
+    <>
+      <button type="button" onClick={() => onToken("captcha-ok")}>
+        Complete CAPTCHA
+      </button>
+      <button type="button" onClick={() => onToken(null)}>
+        Expire CAPTCHA
+      </button>
+    </>
   ),
 }))
 

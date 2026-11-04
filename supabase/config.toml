@@ -127,7 +127,8 @@ enabled = true
 port = 54324
 # Uncomment to expose additional ports for testing user applications that send
 # emails.
-# smtp_port = 54325
+# Exposed so the retention job's warning emails can be tested (Phase 6)
+smtp_port = 54325
 # pop3_port = 54326
 # admin_email = "admin@email.com"
 # sender_name = "Admin"

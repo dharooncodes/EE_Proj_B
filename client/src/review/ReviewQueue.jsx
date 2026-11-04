@@ -9,6 +9,7 @@ import { useAuthorCases } from "../author/authorApi.js"
 import { Chip } from "../components/Chip.jsx"
 import { LoadError, Loading } from "../components/Loading.jsx"
 import { PageHeader } from "../components/PageHeader.jsx"
+import { DELETED_USER } from "../lib/roles.js"
 import { ReviewActions } from "./ReviewActions.jsx"
 
 const DATE = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" })
@@ -28,7 +29,7 @@ function ReviewRow({ row, showOrg }) {
           {row.title}
         </Link>
         <p className="text-xs text-muted">
-          {row.discipline.name} · {row.authorName ?? "Unknown author"}
+          {row.discipline.name} · {row.authorName ?? DELETED_USER}
           {showOrg && ` · ${row.organization.name}`} · updated{" "}
           {DATE.format(new Date(row.updatedAt))}
         </p>

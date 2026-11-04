@@ -13,4 +13,10 @@ if __name__ == "__main__":
         reload=True,
         env_file=".env",
         port=int(os.environ.get("PORT", "3000")),
+        # Don't advertise the server software (S16)
+        server_header=False,
+        # Client IPs for rate limits come from X-Forwarded-For only when
+        # it is set by a trusted proxy (the Vite dev proxy locally)
+        proxy_headers=True,
+        forwarded_allow_ips=os.environ.get("FORWARDED_ALLOW_IPS", "127.0.0.1"),
     )

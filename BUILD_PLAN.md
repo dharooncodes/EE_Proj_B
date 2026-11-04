@@ -352,8 +352,11 @@ unfamiliar, see the glossary at the end of this section.
 **S21 · We keep only the data we need**
 - *Risk:* holding more personal data than necessary, for longer than
   necessary.
-- *We:* store email, role, org and game progress only. Agree a
-  retention period and a way for users to delete their account.
+- *We:* store email, role, org and game progress only. Users can
+  delete their account themselves (password re-entered). Accounts
+  unused for 2 years are deleted after an email warning 30 days
+  before; sign-ups that never made a profile go after 30 days, and
+  Supabase's sign-in audit rows after 90 days.
 - *Phase:* 6
 
 **S22 · Disclaimer accepted at sign-up**
@@ -519,6 +522,12 @@ publish, status changes recorded), S13, S14, S15.
 (integration test), and a new case can go draft → published.
 
 ### Phase 6 — Security review
+
+**Status:** built 2026-11-04, awaiting the second reviewer (Daniyaal)
+— see [`docs/phase-6-security.md`](docs/phase-6-security.md),
+[`docs/threat-model.md`](docs/threat-model.md) and
+[`docs/security-checklist.md`](docs/security-checklist.md).
+
 A dedicated pass once every endpoint exists, before the app is
 shown to anyone outside the team. Builds what's left and checks
 everything in §7.
@@ -597,6 +606,8 @@ are published, and `main` is protected.
 | Review of org-only cases | **Decided 2026-11-02:** a university's org admin approves its own org-only cases; publishing to the public library needs an internal admin, who can also review anything (§6) | Phase 5 |
 | Styling approach | **Decided 2026-10-14:** Tailwind for both, installed through npm/Vite (not the prototype's CDN script) | Phase 0 |
 | Disclaimer & terms wording | Draft in-house, ideally checked by a university partner or legal advisor before any external launch | Phase 4 |
+| Account deletion & retention | **Decided 2026-11-03:** hard delete (cases stay as "Deleted user"); 2 years unused → deleted after a 30-day email warning; deleting needs the password typed in the last 10 minutes. Done through narrow database functions, never a service-role key in the API (S18) | Phase 6 |
+| Production origins | **Decided 2026-11-03:** app and API on one origin (`/api` via the host's proxy), so the API has no CORS at all | Phase 7 |
 
 ## 10. Out of scope (for now)
 

@@ -4,6 +4,7 @@
 
 import { useState } from "react"
 import { LoadError, Loading } from "../components/Loading.jsx"
+import { DELETED_USER } from "../lib/roles.js"
 import { useCaseHistory } from "./authorApi.js"
 import { STATUS_LABELS } from "./editorShared.js"
 
@@ -40,7 +41,7 @@ function HistoryList({ caseId }) {
               {STATUS_LABELS[change.toStatus]}
             </span>{" "}
             <span className="text-muted">
-              by {change.changedByName ?? "a removed user"},{" "}
+              by {change.changedByName ?? DELETED_USER},{" "}
               {DATE.format(new Date(change.changedAt))}
             </span>
           </p>

@@ -3,19 +3,32 @@
 #              verified identity (S2) and their profile, with role and
 #              org read from our users table, never the token (S3).
 
-import re
+import time
+from datetime import timedelta
 from uuid import UUID
 
 from fastapi import Depends, Request
 from psycopg_pool import ConnectionPool
 
-from app.api.errors import HttpError, not_found
-from app.auth.tokens import Identity, InvalidTokenError, TokenVerifier
-from app.db.users import find_user, refresh_email
+from app.api.errors import HttpError, not_found, rate_limited
+from app.api.ratelimit import SIGNED_IN, WRITES, Limit, RateLimiter
+from app.api.security import BEARER, IDENTITY_KEY
+from app.auth.tokens import Identity
+from app.db.users import (
+    account_exists,
+    find_user,
+    refresh_email,
+    touch_activity,
+)
 from app.domain.models import Actor
+from app.services.clock import utc_now
 
-# "Bearer <token>"; the scheme name is case-insensitive (RFC 7235)
-BEARER = re.compile(r"^Bearer ([A-Za-z0-9._~+/=-]+)$", re.IGNORECASE)
+# How often a profile's last_active_at is refreshed (S21)
+ACTIVITY_GRANULARITY = timedelta(days=1)
+
+# How recently the password must have been typed for actions that
+# can't be undone, such as deleting the account
+REAUTH_SECONDS = 600
 
 
 # Pool created at startup (see app.main)
@@ -23,19 +36,51 @@ def get_pool(request: Request) -> ConnectionPool:
     return request.app.state.pool
 
 
-# The caller's id and email from a valid bearer token, else 401 (S2)
+# Methods that change something; limited more tightly (S16)
+WRITE_METHODS = ("POST", "PUT", "PATCH", "DELETE")
+
+
+# The app's rate limiter (see app.main)
+def get_limiter(request: Request) -> RateLimiter:
+    return request.app.state.limiter
+
+
+# Count one request against a limit; 429 RATE_LIMITED when over
+def _check(limiter: RateLimiter, limit: Limit, key: str) -> None:
+    retry_after = limiter.hit(limit, key)
+    if retry_after is not None:
+        raise rate_limited(retry_after)
+
+
+# The caller's id and email from a valid bearer token, else 401 (S2).
+# The token was verified once, by the rate-limit middleware, which
+# also counted a missing or bad one against the IP; a valid one counts
+# against the user's own limits here (S16).
 def current_identity(request: Request) -> Identity:
-    match = BEARER.match(request.headers.get("authorization", ""))
-    if not match:
-        raise HttpError(401, "UNAUTHENTICATED", "Log in first")
-    verifier: TokenVerifier = request.app.state.verifier
-    try:
-        return verifier.verify_identity(match.group(1))
-    except InvalidTokenError:
-        # Same reply for expired, forged or malformed tokens
-        raise HttpError(
-            401, "UNAUTHENTICATED", "Invalid or expired token"
-        ) from None
+    identity = request.scope.get("state", {}).get(IDENTITY_KEY)
+    if identity is None:
+        # Same reply for missing, expired, forged or malformed tokens
+        has_bearer = BEARER.match(request.headers.get("authorization", ""))
+        message = "Invalid or expired token" if has_bearer else "Log in first"
+        raise HttpError(401, "UNAUTHENTICATED", message)
+    limiter = get_limiter(request)
+    user = str(identity.id)
+    _check(limiter, SIGNED_IN, user)
+    if request.method in WRITE_METHODS:
+        _check(limiter, WRITES, user)
+    return identity
+
+
+# Dependency counting the caller against an extra per-user limit
+def limited(limit: Limit):
+    # Count this request for the verified caller
+    def check(
+        request: Request,
+        identity: Identity = Depends(current_identity),
+    ) -> None:
+        _check(get_limiter(request), limit, str(identity.id))
+
+    return check
 
 
 # The caller's user id from a valid bearer token, else 401 (S2)
@@ -46,7 +91,9 @@ def current_user_id(
 
 
 # The caller's profile (an Actor); 403 until POST /me created it. A
-# changed login email is copied to the profile on the way.
+# changed login email is copied to the profile on the way, and the
+# activity date is refreshed at most once a day (S21) — on the same
+# connection, so most requests make no extra round trip.
 def current_user(
     identity: Identity = Depends(current_identity),
     pool: ConnectionPool = Depends(get_pool),
@@ -54,10 +101,32 @@ def current_user(
     with pool.connection() as conn:
         row = find_user(conn, identity.id)
         if row is None:
+            # A token can outlive its account by up to an hour (S21):
+            # tell the client to sign out, not to finish signing up
+            if not account_exists(conn, identity.id):
+                raise HttpError(
+                    401, "ACCOUNT_DELETED", "This account has been deleted"
+                )
             raise HttpError(403, "PROFILE_REQUIRED", "Create a profile")
         if identity.email and identity.email != row["email"]:
             refresh_email(conn, identity.id, identity.email)
+        if row["last_active_at"] < utc_now() - ACTIVITY_GRANULARITY:
+            touch_activity(conn, identity.id, ACTIVITY_GRANULARITY)
     return Actor(row["id"], row["role"], row["organization_id"])
+
+
+# The caller's identity if they typed their password in the last 10
+# minutes, else 403 REAUTH_REQUIRED. 403 rather than 401: the session
+# is fine, so the client must not sign the user out.
+def recent_password(
+    identity: Identity = Depends(current_identity),
+) -> Identity:
+    typed_at = identity.password_at
+    if typed_at is None or time.time() - typed_at > REAUTH_SECONDS:
+        raise HttpError(
+            403, "REAUTH_REQUIRED", "Enter your password again to continue"
+        )
+    return identity
 
 
 # Roles that write and review cases

@@ -1,7 +1,8 @@
 # Author:      Wajid Ali Saleem Chaudhry
 # Description: Builds the FastAPI app. create_app() takes its database
-#              pool and token verifier from the caller so tests can
-#              inject their own; build_app() is what uvicorn runs.
+#              pool, token verifier and rate limiter from the caller so
+#              tests can inject their own; build_app() is what uvicorn
+#              runs.
 
 from contextlib import asynccontextmanager
 
@@ -13,21 +14,38 @@ from app.api.errors import (
     CatchUnexpected,
     register_error_handlers,
 )
+from app.api.ratelimit import RateLimiter
 from app.api.routes import admin, author, cases, me, org, sessions
+from app.api.security import (
+    AnonymousRateLimit,
+    SecurityHeaders,
+    install_access_log_filter,
+)
 from app.auth.tokens import TokenVerifier
 from app.config import load_settings
 from app.db.pool import create_pool
 
 
-# The app; without a pool and verifier only /health is served
+# The app; without a pool and verifier only /health is served. With
+# no limiter, rate limits are off (tests); build_app always passes one.
+# docs serves /docs and /openapi.json (local development only).
 def create_app(
     pool: ConnectionPool | None = None,
     verifier: TokenVerifier | None = None,
     lifespan=None,
+    limiter: RateLimiter | None = None,
+    docs: bool = False,
 ) -> FastAPI:
-    app = FastAPI(title="Diagnosis Unknown API", lifespan=lifespan)
+    app = FastAPI(
+        title="Diagnosis Unknown API",
+        lifespan=lifespan,
+        docs_url="/docs" if docs else None,
+        redoc_url=None,
+        openapi_url="/openapi.json" if docs else None,
+    )
     app.state.pool = pool
     app.state.verifier = verifier
+    app.state.limiter = limiter or RateLimiter(enabled=False)
 
     # Liveness check for CI, hosting and monitoring — no DB access
     @app.get("/health")
@@ -44,9 +62,15 @@ def create_app(
         app.include_router(admin.router)
 
     register_error_handlers(app)
-    # Added last = runs first: size cap before anything reads a body
-    app.add_middleware(CatchUnexpected)
+    # The last one added runs first, so requests pass through, in order:
+    # SecurityHeaders (stamps every reply, S16) -> CatchUnexpected (any
+    # crash below becomes a clean 500, S20) -> BodySizeLimit (413
+    # before a body is read, S13) -> AnonymousRateLimit (verifies the
+    # token; 429 for floods without one, S16) -> the routes
+    app.add_middleware(AnonymousRateLimit)
     app.add_middleware(BodySizeLimit)
+    app.add_middleware(CatchUnexpected)
+    app.add_middleware(SecurityHeaders)
     return app
 
 
@@ -62,4 +86,11 @@ def build_app() -> FastAPI:
         yield
         pool.close()
 
-    return create_app(pool, TokenVerifier(settings.auth), lifespan)
+    install_access_log_filter()
+    return create_app(
+        pool,
+        TokenVerifier(settings.auth),
+        lifespan,
+        limiter=RateLimiter(),
+        docs=settings.api_docs,
+    )

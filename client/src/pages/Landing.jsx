@@ -4,9 +4,15 @@
 
 import { useAuth } from "../auth/auth.js"
 
+// Why the last session ended -> what the landing page says
+const ENDED_MESSAGES = {
+  expired: "Your session expired. Please sign in again.",
+  deleted: "This account has been deleted.",
+}
+
 // Title over the ECG trace
 export function Landing() {
-  const { session, expired } = useAuth()
+  const { session, ended } = useAuth()
 
   return (
     <section
@@ -18,9 +24,9 @@ export function Landing() {
         className="ecg-line absolute inset-x-0 top-1/2 -z-10
           -translate-y-1/2"
       />
-      {expired && !session && (
+      {ended && !session && (
         <p role="status" className="mb-6 text-sm text-accent-2">
-          Your session expired. Please sign in again.
+          {ENDED_MESSAGES[ended]}
         </p>
       )}
       <h1

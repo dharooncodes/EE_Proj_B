@@ -13,6 +13,8 @@ from psycopg_pool import ConnectionPool
 from app.api.errors import HttpError, not_found
 from app.db import members as db
 from app.db.pool import transaction
+from app.db.users import delete_account as delete_account_rows
+from app.domain.errors import DomainError
 from app.domain.membership import (
     change_role,
     format_join_code,
@@ -25,6 +27,13 @@ from app.domain.models import Actor, Org, RoleChange
 from app.services.clock import utc_now
 
 USERS_PAGE_SIZE = 25
+
+# SQLSTATE app_private.delete_account raises for the last internal admin
+LAST_ADMIN_STATE = "DU001"
+LAST_ADMIN_MESSAGE = (
+    "You're the only internal admin. Make another user an internal"
+    " admin before deleting your account."
+)
 # Fresh codes tried before giving up; a clash is ~1 in 10^11 per try
 CODE_ATTEMPTS = 3
 
@@ -242,7 +251,10 @@ def users(pool: ConnectionPool, query: str | None, page: int) -> dict:
     }
 
 
-# Place any user in any role and org the rules allow
+# Place any user in any role and org the rules allow. Never leaves the
+# platform without an internal admin: the admin lock (taken before any
+# row lock, the same order as account deletion) makes two admins
+# demoting each other at once run one after the other.
 def place_user(
     pool: ConnectionPool,
     user: Actor,
@@ -251,7 +263,33 @@ def place_user(
     org_id: UUID | None,
 ) -> dict:
     with transaction(pool) as conn:
+        conn.execute("select app_private.lock_admins()")
         target = _lock_member(conn, target_id, None)
         to_org = _org(conn, org_id)
-        _apply(conn, change_role(user, target, role, to_org, utc_now()))
+        # The role rules answer first (e.g. no changing yourself)
+        change = change_role(user, target, role, to_org, utc_now())
+        if (
+            target.role == "admin"
+            and role != "admin"
+            and db.count_other_admins(conn, target_id) == 0
+        ):
+            raise DomainError(
+                "LAST_ADMIN", "The platform needs at least one internal admin"
+            )
+        _apply(conn, change)
         return db.find_profile(conn, target_id)
+
+
+# --- Account deletion (S21) ---
+
+
+# Delete the caller's account and everything that is theirs; cases
+# they wrote stay, credited to a deleted user
+def delete_account(pool: ConnectionPool, user: Actor) -> None:
+    try:
+        with transaction(pool) as conn:
+            delete_account_rows(conn, user.id)
+    except pg_errors.Error as error:
+        if error.sqlstate == LAST_ADMIN_STATE:
+            raise DomainError("LAST_ADMIN", LAST_ADMIN_MESSAGE) from None
+        raise

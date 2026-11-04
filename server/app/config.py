@@ -1,6 +1,7 @@
 # Author:      Wajid Ali Saleem Chaudhry
-# Description: Reads the API's settings from the environment once at
-#              startup and fails fast when a required one is missing.
+# Description: Reads the API's and the retention job's settings from
+#              the environment once at startup and fails fast when a
+#              required one is missing.
 
 import os
 from collections.abc import Mapping
@@ -15,11 +16,13 @@ class AuthSettings:
     audience: str = "authenticated"
 
 
-# Everything the server needs to start
+# Everything the server needs to start. api_docs serves the
+# interactive API docs — for local development only (API_DOCS=1).
 @dataclass(frozen=True)
 class Settings:
     database_url: str
     auth: AuthSettings
+    api_docs: bool = False
 
 
 # Value of a required variable; raises so a misconfigured server never
@@ -39,5 +42,49 @@ def load_settings(env: Mapping[str, str] = os.environ) -> Settings:
         auth=AuthSettings(
             jwks_url=f"{supabase_url}/auth/v1/.well-known/jwks.json",
             issuer=f"{supabase_url}/auth/v1",
+        ),
+        api_docs=env.get("API_DOCS") == "1",
+    )
+
+
+# --- Retention job (S21) ---
+
+
+# Where the retention job sends its warning emails from
+@dataclass(frozen=True)
+class MailSettings:
+    host: str
+    port: int
+    sender: str
+    user: str | None = None
+    password: str | None = None
+    # Upgrade to TLS before logging in (off only for local Mailpit)
+    starttls: bool = True
+
+
+# Everything the retention job needs. Its database URL is its own
+# least-privilege login (retention_job), never the API's.
+@dataclass(frozen=True)
+class JobSettings:
+    database_url: str
+    site_url: str
+    mail: MailSettings
+
+
+# Typed job settings from the environment
+def load_job_settings(env: Mapping[str, str] = os.environ) -> JobSettings:
+    starttls = env.get("SMTP_STARTTLS", "true").strip().lower()
+    if starttls not in ("true", "false"):
+        raise RuntimeError("SMTP_STARTTLS must be true or false")
+    return JobSettings(
+        database_url=_required(env, "JOB_DATABASE_URL"),
+        site_url=_required(env, "SITE_URL").rstrip("/"),
+        mail=MailSettings(
+            host=_required(env, "SMTP_HOST"),
+            port=int(env.get("SMTP_PORT") or 587),
+            sender=_required(env, "MAIL_FROM"),
+            user=env.get("SMTP_USER") or None,
+            password=env.get("SMTP_PASSWORD") or None,
+            starttls=starttls == "true",
         ),
     )

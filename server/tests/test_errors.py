@@ -103,8 +103,12 @@ def test_unexpected_error_is_generic(client, caplog):
         "error": {"code": "INTERNAL", "message": "Something went wrong"}
     }
     assert "postgres" not in res.text
-    assert "GET /crash failed" in caplog.text
+    assert "GET /crash failed: RuntimeError" in caplog.text
     assert "secret-token" not in caplog.text
+    # The message can hold personal data (e.g. a database error naming
+    # an email), so only the type and stack are logged (S20)
+    assert "postgres://secret@db" not in caplog.text
+    assert "test_errors.py" in caplog.text  # where it happened
 
 
 # Unknown routes and wrong methods use the same JSON shape

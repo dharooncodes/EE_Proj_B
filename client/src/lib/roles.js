@@ -9,6 +9,10 @@ export const ROLE_LABELS = {
   player: "Player",
 }
 
+// Shown wherever the person behind a case or change has deleted their
+// account (the API sends their name as null only then)
+export const DELETED_USER = "Deleted user"
+
 // Write cases in their org (admins: any org)
 export const AUTHOR_ROLES = ["author", "org_admin", "admin"]
 // Approve, reject and unpublish

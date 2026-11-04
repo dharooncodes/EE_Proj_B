@@ -6,9 +6,16 @@ from fastapi import APIRouter, Depends, Response
 from psycopg import errors as pg_errors
 from psycopg_pool import ConnectionPool
 
-from app.api.deps import current_identity, current_user, get_pool
+from app.api.deps import (
+    current_identity,
+    current_user,
+    get_pool,
+    limited,
+    recent_password,
+)
 from app.api.errors import HttpError
 from app.api.member_schemas import JoinOrg, UpdateProfile
+from app.api.ratelimit import ACCOUNT_DELETES, JOIN_CODES
 from app.api.schemas import CreateProfile, Profile, Stats
 from app.auth.tokens import Identity
 from app.db.users import create_player, find_stats
@@ -36,10 +43,12 @@ def create_profile(
     with pool.connection() as conn:
         try:
             created = create_player(conn, user_id, identity.email)
-        except pg_errors.ForeignKeyViolation:
-            # The token's account no longer exists in Supabase Auth
+        except pg_errors.ForeignKeyViolation as error:
+            # The token outlived its account: it was deleted (S21)
+            if error.diag.constraint_name != "users_id_fkey":
+                raise
             raise HttpError(
-                401, "UNAUTHENTICATED", "Account not found"
+                401, "ACCOUNT_DELETED", "This account has been deleted"
             ) from None
     if not created:
         response.status_code = 200
@@ -65,8 +74,27 @@ def update_profile(
     return members.rename(pool, user, body.display_name or None)
 
 
-# Join a university with its join code (players only)
-@router.post("/org", response_model=Profile)
+# Delete the caller's account for good (S21). Needs the password typed
+# in the last 10 minutes (403 REAUTH_REQUIRED otherwise); the last
+# internal admin gets 409 LAST_ADMIN.
+@router.delete(
+    "", status_code=204, dependencies=[Depends(limited(ACCOUNT_DELETES))]
+)
+def delete_me(
+    _identity: Identity = Depends(recent_password),
+    user: Actor = Depends(current_user),
+    pool: ConnectionPool = Depends(get_pool),
+):
+    members.delete_account(pool, user)
+
+
+# Join a university with its join code (players only). Guesses are
+# limited to 10 an hour per user (S16).
+@router.post(
+    "/org",
+    response_model=Profile,
+    dependencies=[Depends(limited(JOIN_CODES))],
+)
 def join_org(
     body: JoinOrg,
     user: Actor = Depends(current_user),

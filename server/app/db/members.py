@@ -40,6 +40,14 @@ def lock_user(conn: Connection, user_id: UUID) -> dict | None:
     ).fetchone()
 
 
+# Internal admins other than user_id (call with the admin lock held)
+def count_other_admins(conn: Connection, user_id: UUID) -> int:
+    return conn.execute(
+        "select count(*) as n from users where role = 'admin' and id <> %s",
+        [user_id],
+    ).fetchone()["n"]
+
+
 # Users with this email (any case): normally one, but stored emails
 # are copies and may briefly lag behind a change
 def find_users_by_email(conn: Connection, email: str) -> list[dict]:

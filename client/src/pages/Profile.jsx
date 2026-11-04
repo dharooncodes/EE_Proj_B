@@ -1,6 +1,7 @@
 // Author:      Wajid Ali Saleem Chaudhry
-// Description: The caller's profile — display name, role, and joining
-//              or leaving a university with its join code.
+// Description: The caller's profile — display name, role, joining or
+//              leaving a university with its join code, and deleting
+//              the account.
 
 import { useId, useState } from "react"
 import {
@@ -9,6 +10,7 @@ import {
   useProfile,
   useUpdateProfile,
 } from "../auth/profile.js"
+import { DeleteAccount } from "../auth/DeleteAccount.jsx"
 import { ConfirmDialog } from "../components/ConfirmDialog.jsx"
 import { FIELD_CLASS } from "../components/fieldStyle.js"
 import { PageHeader } from "../components/PageHeader.jsx"
@@ -188,6 +190,7 @@ export function Profile() {
         </h2>
         {profile.organization ? <Membership profile={profile} /> : <JoinForm />}
       </section>
+      <DeleteAccount profile={profile} />
     </section>
   )
 }

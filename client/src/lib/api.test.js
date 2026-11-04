@@ -13,6 +13,35 @@ beforeEach(() => {
   configureApi({ getToken: async () => "tok-123", onUnauthorized })
 })
 
+describe("api rate limits", () => {
+  // A 429 keeps the server's message, which says how long to wait
+  it("passes the wait on to the user", async () => {
+    server.use(
+      http.post(apiUrl("/sessions"), () =>
+        HttpResponse.json(
+          {
+            error: {
+              code: "RATE_LIMITED",
+              message: "Too many requests — try again in 12 seconds.",
+            },
+          },
+          { status: 429, headers: { "Retry-After": "12" } },
+        ),
+      ),
+    )
+    const error = await api("/sessions", { method: "POST", body: {} }).catch(
+      (thrown) => thrown,
+    )
+    expect(error).toBeInstanceOf(ApiError)
+    expect(error).toMatchObject({
+      status: 429,
+      code: "RATE_LIMITED",
+      message: "Too many requests — try again in 12 seconds.",
+    })
+    expect(onUnauthorized).not.toHaveBeenCalled()
+  })
+})
+
 describe("api", () => {
   // Sends the bearer token and returns the parsed body
   it("adds the token and parses JSON", async () => {

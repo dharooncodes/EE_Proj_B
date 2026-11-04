@@ -254,13 +254,14 @@ def test_profile_needs_terms(sign_up):
     assert error_of(res) == (400, "INVALID_INPUT")
 
 
-# A token for a deleted account cannot create a profile
+# A token for a deleted account cannot create a profile (S21)
 def test_profile_for_missing_account(sign_up):
     ghost = "aaaaaaaa-aaaa-4aaa-8aaa-0000000000ff"
     res = sign_up(ghost, {"acceptedTerms": True})
+    assert res.status_code == 401
     assert res.json()["error"] == {
-        "code": "UNAUTHENTICATED",
-        "message": "Account not found",
+        "code": "ACCOUNT_DELETED",
+        "message": "This account has been deleted",
     }
 
 
