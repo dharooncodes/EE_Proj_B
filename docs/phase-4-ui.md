@@ -142,7 +142,7 @@ client/src/
   theme as CSS variables swapped by a `light` class.
 - **Left:** disclaimer and seed cases need clinical/legal sign-off;
   the committed Playwright E2E test and a full error/loading pass are
-  Phase 7; the client bundle is ~146 kB gzipped (Vite warns above
-  500 kB unzipped) — code-splitting can wait for Phase 7; CORS,
+  Phase 8; the client bundle is ~146 kB gzipped (Vite warns above
+  500 kB unzipped) — code-splitting can wait for Phase 8; CORS,
   security headers (including a CSP hash for the theme script in
   `index.html`) and rate limits are Phase 6.

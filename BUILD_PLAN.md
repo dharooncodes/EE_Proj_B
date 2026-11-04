@@ -308,10 +308,12 @@ unfamiliar, see the glossary at the end of this section.
 **S16 · Web server hardening**
 - *Risk:* other websites calling our API, brute-force attempts,
   browser-level attacks.
-- *We:* security headers (`helmet`), only our own sites allowed to
-  call the API (CORS), and rate limits on our endpoints (moves,
-  submissions). Login and sign-up go to Supabase, which applies its
-  own rate limits — we review those settings.
+- *We:* security headers (set by a FastAPI middleware; the
+  server moved from Express, so not `helmet`), only our own sites
+  allowed to call the API (CORS), and rate limits on our endpoints
+  (moves, submissions, join-code guesses). Login and sign-up go to
+  Supabase, which applies its own rate limits — we review those
+  settings.
 - *Phase:* 6
 
 ### E. Secrets & dependencies
@@ -536,9 +538,49 @@ everything in §7.
 clean, and a second team member has ticked off S1–S22 and reviewed
 the threat model.
 
-### Phase 7 — End-to-end & polish
-- Playwright smoke test: log in → play case → submit → see score
-- Error states, loading states, basic accessibility pass
+### Phase 7 — Launch readiness
+Everything outside the code itself that a real deployment to
+university users needs. Comes after the security review so the
+hosting setup includes the S16 headers, CORS and rate limits.
+
+- **Hosting & deployment** — pick a host (§9), container or build
+  config committed to the repo, HTTPS, separate staging and
+  production environments with their own secrets, a written deploy
+  and rollback procedure
+- **Monitoring** — error tracking for client and API (no tokens or
+  personal data sent, per S20), an uptime check on `GET /health`,
+  and an alert that reaches a team member
+- **Backups & recovery** — confirm the database backup schedule on
+  the chosen plan, write down how to restore, and do one test
+  restore into staging
+- **Legal pages** — a privacy policy (what we store, why, for how
+  long, how to delete it — matches S21) linked from sign-up and the
+  footer; disclaimer and terms checked by a partner or legal
+  advisor (§9)
+- **Accessibility audit** — target WCAG 2.2 AA. axe already runs per
+  page; add the manual checks it can't do: screen reader (NVDA and
+  VoiceOver) through sign-in, play, author and review; keyboard-only
+  pass (tab order, visible focus, focus in and out of dialogs, no
+  traps); 200% zoom and 320 px reflow; reduced motion. Publish an
+  accessibility statement (required for UK public-sector use)
+- **Repo hygiene** — LICENSE, SECURITY.md (how to report a
+  vulnerability), PR template with the "Done when" checklist, and
+  branch protection on `main` requiring CI and one approving review
+
+**Non-code, tracked here:** every case shown to users outside the
+team has a recorded clinical sign-off (the seed cases are still
+marked TODO).
+
+**Done when:** a staging deploy is live over HTTPS with monitoring
+and a tested restore, the privacy policy and accessibility statement
+are published, and `main` is protected.
+
+### Phase 8 — End-to-end & polish
+- Playwright smoke test: log in → play case → submit → see score,
+  committed and run in CI (replaces the ad-hoc browser scripts)
+- Error states, loading states
+- Bring the main bundle back under Vite's 500 kB warning (more
+  lazy-loaded routes)
 
 **Done when:** the E2E test runs in CI.
 
@@ -550,7 +592,7 @@ the threat model.
 | DB access layer | **Decided 2026-10-18:** plain SQL migrations, run by the Supabase CLI (`npx supabase db reset`); queries in plain parameterised SQL (`pg`, now psycopg 3) | Phase 1 |
 | Scoring values | **Decided 2026-10-19:** pool of 500 / 1000 / 1500 by difficulty; investigation 1–2 moves + 5% of the pool, ARIA 2 moves + 15%, 1–2 free hints per case; correct = remaining pool + 2% per move left, × 0.8 / 1 / 1.2 for Unsure / Reasonably Confident / Certain; wrong = 0, then retry at 75% and 50% (a wrong Certain burns a retry) or reveal; an empty pool fails the attempt. Values live in `server/app/domain/rules.py` | Phase 2 |
 | Starting moves per case | **Decided 2026-10-18:** per-case column, default 10 | Phase 1 |
-| Hosting | Not needed until a demo is shared outside the team | After Phase 4 |
+| Hosting | Not needed until a demo is shared outside the team. Must support HTTPS, separate staging/production, and database backups with a restore path | Phase 7 |
 | How players join an org | **Decided 2026-11-02:** a **join code** per university (8 characters, rotatable by its org admin), typed on the player's profile — works with any email, matching open sign-up. Rejected: email invites (need a mailer and a pending-invite table), email-domain auto-join (fails for personal emails) | Phase 5 |
 | Review of org-only cases | **Decided 2026-11-02:** a university's org admin approves its own org-only cases; publishing to the public library needs an internal admin, who can also review anything (§6) | Phase 5 |
 | Styling approach | **Decided 2026-10-14:** Tailwind for both, installed through npm/Vite (not the prototype's CDN script) | Phase 0 |
