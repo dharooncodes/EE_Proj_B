@@ -111,13 +111,14 @@ on `main`.
 | `npm run dev` | Client and server together, with live reload |
 | `npm test` | Client tests (Vitest) and server unit tests (pytest) — no database needed; the server part fails below 100% coverage of `server/app/domain` |
 | `npm run test:db` | Database and API integration tests — needs `npx supabase start` |
+| `npm run test:e2e` | Browser smoke test of the player journey (Playwright) — needs `npx supabase start`, a fresh `npx supabase db reset` and `npm run build`; starts the API and preview server itself. First time: `npx -w e2e playwright install chromium` |
 | `npm run lint` | ESLint on the client, ruff on the server |
 | `npm run format` | Format everything (Prettier + ruff) |
 | `npm run format:check` | Check formatting without changing files |
 | `npm run build` | Production build of the client |
 
-CI runs formatting, lint, tests, build, a dependency audit and a secret
-scan on every pull request.
+CI runs formatting, lint, tests, build, the browser smoke test, a
+dependency audit and a secret scan on every pull request.
 
 ### Security
 
@@ -136,6 +137,7 @@ scan on every pull request.
 client/      React app (Vite + Tailwind)
 server/      Python API (FastAPI) — app/, tests/, tests_db/
 supabase/    Local Supabase config (auth settings live here)
+e2e/         Playwright smoke test of the player journey
 docs/        Notes for each finished phase
 ```
 
