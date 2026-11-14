@@ -74,10 +74,10 @@
 
 /* --- Base --- */
 
-/* Fluid scale: every size is in rem, so the whole UI grows with the
-   screen — 16px at 1280 wide, 20px at 2560 (1440p), capped both ways */
+/* The browser's own text size (16px unless the reader changed it), so
+   big monitors aren't blown up and a reader's setting is respected */
 html {
-  font-size: clamp(15px, calc(12px + 0.3125vw), 22px);
+  font-size: 100%;
 }
 
 body {
