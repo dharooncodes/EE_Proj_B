@@ -62,6 +62,52 @@ describe("Disciplines", () => {
   })
 })
 
+describe("Continue card", () => {
+  // An unfinished attempt gets a Resume link straight back into play
+  it("resumes the newest unfinished case", async () => {
+    servePlayerApi({
+      sessions: [
+        summary({ id: "s9", status: "completed", isCorrect: true }),
+        summary({ id: "s2", movesRemaining: 7, pointsRemaining: 700 }),
+      ],
+    })
+    renderRoute("/disciplines", signedIn)
+    const resume = await screen.findByRole("link", { name: "Resume case" })
+    expect(resume).toHaveAttribute("href", "/play/s2")
+    screen.getByText("7 moves left · 700 pts")
+  })
+
+  // Nothing unfinished, no card
+  it("is absent with nothing in progress", async () => {
+    servePlayerApi()
+    renderRoute("/disciplines", signedIn)
+    await screen.findByRole("link", { name: /Internal Medicine/ })
+    expect(screen.queryByRole("link", { name: "Resume case" })).toBeNull()
+  })
+})
+
+describe("Landing", () => {
+  // Signed out, Start a case asks to sign in and then lands on cases
+  it("sends visitors to sign in first", () => {
+    renderRoute("/")
+    expect(
+      screen.getByRole("link", { name: "Start a case" }),
+    ).toHaveAttribute("href", "/?auth=login&next=%2Fdisciplines")
+  })
+
+  // Signed in, it goes straight to the cases
+  it("sends players to the cases", async () => {
+    servePlayerApi()
+    renderRoute("/", signedIn)
+    // The session is read asynchronously, so wait for the link to update
+    await waitFor(() =>
+      expect(
+        screen.getByRole("link", { name: "Start a case" }),
+      ).toHaveAttribute("href", "/disciplines"),
+    )
+  })
+})
+
 describe("CaseList", () => {
   // The card for a case never played: New, Start case
   it("lists the discipline's cases", async () => {

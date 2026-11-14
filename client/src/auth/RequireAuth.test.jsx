@@ -52,7 +52,7 @@ describe("RequireAuth", () => {
       }),
     )
     renderRoute("/disciplines", { session: makeSession() })
-    await screen.findByRole("heading", { name: /Clinical Disciplines/ })
+    await screen.findByRole("heading", { name: /Pick your specialty/ })
     expect(auth).toBe("Bearer test-token")
   })
 
@@ -60,7 +60,7 @@ describe("RequireAuth", () => {
   it("creates the profile on first login", async () => {
     const created = profileApi()
     renderRoute("/disciplines", { session: makeSession() })
-    await screen.findByRole("heading", { name: /Clinical Disciplines/ })
+    await screen.findByRole("heading", { name: /Pick your specialty/ })
     expect(created).toEqual([{ acceptedTerms: true }])
   })
 
@@ -76,7 +76,7 @@ describe("RequireAuth", () => {
 
     await userEvent.click(screen.getByRole("checkbox"))
     await userEvent.click(proceed)
-    await screen.findByRole("heading", { name: /Clinical Disciplines/ })
+    await screen.findByRole("heading", { name: /Pick your specialty/ })
     expect(created).toEqual([{ acceptedTerms: true }])
   })
 })

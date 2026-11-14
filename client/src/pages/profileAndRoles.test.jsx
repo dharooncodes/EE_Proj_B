@@ -39,7 +39,7 @@ describe("Header links by role", () => {
     servePlayerApi()
     renderRoute("/disciplines", signedIn)
     await screen.findByRole("button", { name: "Account menu" })
-    await screen.findByRole("heading", { name: /Clinical/ })
+    await screen.findByRole("heading", { name: /Pick your specialty/ })
     expect(screen.queryByRole("button", { name: "Staff" })).toBeNull()
   })
 

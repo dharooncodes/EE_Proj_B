@@ -1,83 +1,119 @@
 // Author:      Wajid Ali Saleem Chaudhry
-// Description: Discipline grid from dashboard.html — first page after
-//              sign-in; each card leads to that discipline's cases.
+// Description: Discipline grid — first page after sign-in. A Continue
+//              card resumes an unfinished case; each discipline card
+//              leads to its cases.
 
 import { Link } from "react-router"
 import { LoadError, Loading } from "../components/Loading.jsx"
 import { PageHeader } from "../components/PageHeader.jsx"
 import { StatsStrip } from "../components/StatsStrip.jsx"
-import { useDisciplines } from "../lib/queries.js"
+import { useDisciplines, useSessions } from "../lib/queries.js"
 
-// Ring colours from the mockup, cycled across the grid (decorative)
-const RINGS = [
-  "border-indigo-500",
-  "border-teal-500",
-  "border-rose-500",
-  "border-purple-500",
-  "border-pink-500",
-  "border-yellow-500",
-  "border-sky-500",
-  "border-red-500",
-  "border-orange-500",
-  "border-cyan-500",
-  "border-green-500",
-  "border-amber-500",
-]
+// One heartbeat-style trace per card (decorative)
+const ECG_POINTS =
+  "0,20 70,20 80,20 86,4 92,36 98,20 170,20 180,20 186,8 192,32 " +
+  "198,20 240,20"
 
-// "Physical Medicine & Rehabilitation" -> "PM"
-const initials = (name) =>
-  name
-    .split(/\s+/)
-    .filter((word) => /^[A-Z]/.test(word))
-    .slice(0, 2)
-    .map((word) => word[0])
-    .join("")
+// ECG trace for playable disciplines, a flat line for empty ones
+function Trace({ live }) {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 240 40"
+      preserveAspectRatio="none"
+      className="mt-3.5 block h-10 w-full"
+    >
+      {live ? (
+        <polyline
+          fill="none"
+          stroke="var(--accent)"
+          strokeWidth="2"
+          vectorEffect="non-scaling-stroke"
+          points={ECG_POINTS}
+        />
+      ) : (
+        <line
+          x1="0"
+          y1="20"
+          x2="240"
+          y2="20"
+          stroke="var(--line)"
+          strokeWidth="2"
+          vectorEffect="non-scaling-stroke"
+        />
+      )}
+    </svg>
+  )
+}
 
-// Card body: initials ring, name and case count
-function CardBody({ discipline, ring }) {
+// Card body: name, case count and trace
+function CardBody({ discipline }) {
   const count = discipline.caseCount
   return (
     <>
-      <span
-        aria-hidden="true"
-        className={`flex h-14 w-14 shrink-0 items-center justify-center
-          rounded-full border-2 font-bold text-ink ${ring}`}
-      >
-        {initials(discipline.name)}
-      </span>
-      <span className="min-w-0 text-left">
-        <span
-          className="block font-bold uppercase leading-tight
-            tracking-wider"
-        >
-          {discipline.name}
-        </span>{" "}
-        <span className="block text-xs tracking-wide text-muted">
-          {count === 0
-            ? "Coming soon"
-            : `${count} case${count === 1 ? "" : "s"}`}
-        </span>
+      <span className="block font-serif text-2xl font-bold leading-tight">
+        {discipline.name}
+      </span>{" "}
+      <Trace live={count > 0} />
+      <span className="mt-2.5 block font-mono text-sm text-muted">
+        {count === 0 ? "Coming soon" : `${count} case${count === 1 ? "" : "s"}`}
       </span>
     </>
   )
 }
 
-const CARD =
-  "panel-glow flex items-center gap-4 rounded-xl border border-line " +
-  "bg-panel p-5"
+const CARD = "block h-full rounded-2xl border p-5"
+
+// "Pick up where you left off" — the newest unfinished attempt, if any
+function ContinueCard() {
+  const { data } = useSessions()
+  const open = data
+    ?.filter((s) => s.status === "in_progress")
+    .sort((a, b) => b.startedAt.localeCompare(a.startedAt))[0]
+  if (!open) return null
+
+  return (
+    <div
+      className="mb-7 flex flex-wrap items-center justify-between gap-5
+        rounded-2xl border border-line bg-panel px-6 py-5"
+    >
+      <div className="min-w-0">
+        <h2
+          className="text-xs font-extrabold uppercase tracking-[0.12em]
+            text-muted"
+        >
+          Pick up where you left off
+        </h2>
+        <p className="mt-1.5 font-serif text-2xl font-bold">{open.caseTitle}</p>
+        <p className="mt-1 font-mono text-sm text-muted">
+          {open.movesRemaining} moves left · {open.pointsRemaining} pts
+        </p>
+      </div>
+      <Link
+        to={`/play/${open.id}`}
+        className="cta-glow rounded-xl bg-accent px-7 py-4 font-extrabold
+          uppercase tracking-widest text-on-accent transition
+          hover:bg-accent-hover"
+      >
+        Resume case
+      </Link>
+    </div>
+  )
+}
 
 // Grid of every discipline; empty ones are shown but not links
 export function Disciplines() {
   const disciplines = useDisciplines()
 
   return (
-    <section className="mx-auto w-full max-w-7xl p-6">
+    <section className="mx-auto w-full max-w-[75rem] px-6 py-10 sm:px-10">
       <PageHeader
-        title="Clinical"
-        accent="Disciplines"
-        subtitle="Select a specialty to begin case review"
+        title="Pick your"
+        accent="specialty."
+        subtitle="Choose a discipline to see its cases"
         aside={<StatsStrip />}
       />
+      <ContinueCard />
       {disciplines.isPending && <Loading />}
       {disciplines.isError && (
         <LoadError
@@ -87,29 +123,26 @@ export function Disciplines() {
       )}
       {disciplines.data && (
         <ul
-          className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3
-            xl:grid-cols-4"
+          className="grid grid-cols-[repeat(auto-fill,minmax(15rem,1fr))]
+            gap-4"
         >
-          {disciplines.data.map((discipline, i) => {
-            const ring = RINGS[i % RINGS.length]
-            return (
-              <li key={discipline.id}>
-                {discipline.caseCount > 0 ? (
-                  <Link
-                    to={`/disciplines/${discipline.slug}`}
-                    className={`${CARD} transition hover:-translate-y-1
-                      hover:border-accent`}
-                  >
-                    <CardBody discipline={discipline} ring={ring} />
-                  </Link>
-                ) : (
-                  <div className={`${CARD} border-dashed`}>
-                    <CardBody discipline={discipline} ring={ring} />
-                  </div>
-                )}
-              </li>
-            )
-          })}
+          {disciplines.data.map((discipline) => (
+            <li key={discipline.id}>
+              {discipline.caseCount > 0 ? (
+                <Link
+                  to={`/disciplines/${discipline.slug}`}
+                  className={`${CARD} border-line bg-panel transition
+                    hover:-translate-y-0.5 hover:border-accent`}
+                >
+                  <CardBody discipline={discipline} />
+                </Link>
+              ) : (
+                <div className={`${CARD} border-dashed border-line text-muted`}>
+                  <CardBody discipline={discipline} />
+                </div>
+              )}
+            </li>
+          ))}
         </ul>
       )}
     </section>

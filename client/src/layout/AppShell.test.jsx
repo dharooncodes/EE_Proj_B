@@ -35,7 +35,7 @@ describe("AppShell", () => {
   it.each(["dark", "light"])("is accessible in %s mode", async (theme) => {
     localStorage.setItem("theme", theme)
     const { container } = renderRoute("/")
-    screen.getByRole("heading", { name: /Diagnosis Unknown/ })
+    screen.getByRole("heading", { name: /Ten moves/ })
     expect(await a11yViolations(container)).toEqual([])
   })
 

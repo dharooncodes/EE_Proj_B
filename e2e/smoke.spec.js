@@ -35,7 +35,7 @@ async function scoreOnCasesPage(page) {
     .getByRole("link", { name: "Cases" })
     .click()
   await expect(
-    page.getByRole("heading", { name: "Clinical Disciplines" }),
+    page.getByRole("heading", { name: /Pick your specialty/ }),
   ).toBeVisible()
   return page.locator("dt", { hasText: /^Score$/ }).locator("+ dd")
 }
