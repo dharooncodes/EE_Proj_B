@@ -32,10 +32,10 @@ import { EditorContext, SECTIONS } from "./editorShared.js"
 import { EditorSections } from "./EditorSections.jsx"
 
 const BUTTON =
-  "rounded px-4 py-2 text-sm font-semibold uppercase tracking-wider " +
+  "rounded-lg px-4 py-2 text-sm font-bold uppercase tracking-widest " +
   "disabled:opacity-50"
-const PRIMARY = `${BUTTON} bg-accent text-on-accent`
-const SECONDARY = `${BUTTON} border border-line hover:text-accent`
+const PRIMARY = `${BUTTON} bg-accent text-on-accent hover:bg-accent-hover`
+const SECONDARY = `${BUTTON} border border-line-strong hover:text-accent`
 
 // Why the case can't be edited, if it can't
 function lockMessage(doc) {

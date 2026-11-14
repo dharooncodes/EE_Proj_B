@@ -21,8 +21,8 @@ const TITLES = {
 // --- Shared form pieces ---
 
 const BUTTON =
-  "w-full rounded bg-accent py-2 font-semibold uppercase " +
-  "tracking-wider text-on-accent transition hover:opacity-90 " +
+  "w-full rounded-lg bg-accent py-2.5 font-bold uppercase " +
+  "tracking-widest text-on-accent transition hover:bg-accent-hover " +
   "disabled:cursor-not-allowed disabled:opacity-50"
 
 // Labelled input

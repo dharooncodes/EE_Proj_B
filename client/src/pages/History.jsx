@@ -19,7 +19,7 @@ export function History() {
   const sessions = useSessions()
 
   return (
-    <section className="mx-auto w-full max-w-5xl p-6">
+    <section className="mx-auto w-full max-w-[75rem] px-6 py-10 sm:px-10">
       <PageHeader
         title="Case"
         accent="History"
@@ -43,10 +43,16 @@ export function History() {
         </p>
       )}
       {sessions.data?.length > 0 && (
-        <table className="w-full text-left text-sm">
-          <thead className="text-xs uppercase tracking-wider text-muted">
-            <tr className="border-b border-line">
-              <th scope="col" className="py-2">
+        <table
+          className="w-full overflow-hidden rounded-2xl border border-line
+            bg-panel text-left text-sm"
+        >
+          <thead
+            className="text-xs font-extrabold uppercase tracking-[0.12em]
+              text-muted"
+          >
+            <tr className="border-b border-line-strong">
+              <th scope="col" className="px-5 py-3">
                 Case
               </th>
               <th scope="col">Attempt</th>
@@ -54,26 +60,30 @@ export function History() {
               <th scope="col" className="text-right">
                 Score
               </th>
-              <th scope="col" className="text-right">
+              <th scope="col" className="px-5 text-right">
                 Started
               </th>
             </tr>
           </thead>
           <tbody>
             {sessions.data.map((session) => (
-              <tr key={session.id} className="border-b border-line">
-                <td className="py-3">
+              <tr
+                key={session.id}
+                className="border-b border-line last:border-0"
+              >
+                <td className="px-5 py-3.5">
                   <Link
                     to={`/play/${session.id}`}
-                    className="text-accent hover:underline"
+                    className="font-serif text-base font-bold text-ink
+                      hover:text-accent"
                   >
                     {session.caseTitle}
                   </Link>
                 </td>
-                <td>{session.attempt}</td>
+                <td className="font-mono">{session.attempt}</td>
                 <td>{attemptResult(session)}</td>
-                <td className="text-right">{session.score ?? "—"}</td>
-                <td className="text-right text-muted">
+                <td className="text-right font-mono">{session.score ?? "—"}</td>
+                <td className="px-5 text-right font-mono text-muted">
                   {DATE.format(new Date(session.startedAt))}
                 </td>
               </tr>
