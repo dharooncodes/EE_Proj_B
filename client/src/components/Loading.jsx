@@ -1,6 +1,8 @@
 // Author:      Wajid Ali Saleem Chaudhry
 // Description: Simple loading and error placeholders for pages.
 
+import { SECONDARY_BUTTON } from "./buttonStyle.js"
+
 // Centred "Loading…" line, announced politely
 export function Loading({ label = "Loading…" }) {
   return (
@@ -16,13 +18,7 @@ export function LoadError({ message, onRetry }) {
     <div role="alert" className="m-auto p-6 text-center">
       <p className="mb-4 text-danger">{message}</p>
       {onRetry && (
-        <button
-          type="button"
-          onClick={onRetry}
-          className="rounded-lg border border-line-strong px-4 py-2 text-sm
-            font-bold uppercase tracking-widest text-ink-2 transition
-            hover:border-accent hover:text-ink"
-        >
+        <button type="button" onClick={onRetry} className={SECONDARY_BUTTON}>
           Try again
         </button>
       )}

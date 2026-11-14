@@ -43,53 +43,57 @@ export function History() {
         </p>
       )}
       {sessions.data?.length > 0 && (
-        <table
-          className="w-full overflow-hidden rounded-2xl border border-line
-            bg-panel text-left text-sm"
+        <div
+          className="overflow-x-auto rounded-2xl border border-line
+            bg-panel"
         >
-          <thead
-            className="text-xs font-extrabold uppercase tracking-[0.12em]
+          <table className="w-full min-w-[36rem] text-left text-sm">
+            <thead
+              className="text-xs font-extrabold uppercase tracking-[0.12em]
               text-muted"
-          >
-            <tr className="border-b border-line-strong">
-              <th scope="col" className="px-5 py-3">
-                Case
-              </th>
-              <th scope="col">Attempt</th>
-              <th scope="col">Result</th>
-              <th scope="col" className="text-right">
-                Score
-              </th>
-              <th scope="col" className="px-5 text-right">
-                Started
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {sessions.data.map((session) => (
-              <tr
-                key={session.id}
-                className="border-b border-line last:border-0"
-              >
-                <td className="px-5 py-3.5">
-                  <Link
-                    to={`/play/${session.id}`}
-                    className="font-serif text-base font-bold text-ink
-                      hover:text-accent"
-                  >
-                    {session.caseTitle}
-                  </Link>
-                </td>
-                <td className="font-mono">{session.attempt}</td>
-                <td>{attemptResult(session)}</td>
-                <td className="text-right font-mono">{session.score ?? "—"}</td>
-                <td className="px-5 text-right font-mono text-muted">
-                  {DATE.format(new Date(session.startedAt))}
-                </td>
+            >
+              <tr className="border-b border-line-strong">
+                <th scope="col" className="px-5 py-3">
+                  Case
+                </th>
+                <th scope="col">Attempt</th>
+                <th scope="col">Result</th>
+                <th scope="col" className="text-right">
+                  Score
+                </th>
+                <th scope="col" className="px-5 text-right">
+                  Started
+                </th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {sessions.data.map((session) => (
+                <tr
+                  key={session.id}
+                  className="border-b border-line last:border-0"
+                >
+                  <td className="px-5 py-3.5">
+                    <Link
+                      to={`/play/${session.id}`}
+                      className="font-serif text-base font-bold text-ink
+                      hover:text-accent"
+                    >
+                      {session.caseTitle}
+                    </Link>
+                  </td>
+                  <td className="font-mono">{session.attempt}</td>
+                  <td>{attemptResult(session)}</td>
+                  <td className="text-right font-mono">
+                    {session.score ?? "—"}
+                  </td>
+                  <td className="px-5 text-right font-mono text-muted">
+                    {DATE.format(new Date(session.startedAt))}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
     </section>
   )

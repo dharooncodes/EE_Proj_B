@@ -1,7 +1,7 @@
 // Author:      Wajid Ali Saleem Chaudhry
 // Description: Disclosure dropdown for the header menus — a button that
-//              shows a panel of links/buttons. Escape, an outside click
-//              or a route change closes it.
+//              shows a panel of links/buttons. Escape, an outside click,
+//              focus leaving it or a route change closes it.
 
 import { useEffect, useId, useRef, useState } from "react"
 import { useLocation } from "react-router"
@@ -22,11 +22,13 @@ export function Dropdown({ label, buttonClassName, panelLabel, children }) {
   // Close on Escape (focus back to the button) or a click outside
   useEffect(() => {
     if (!open) return undefined
+    // Escape closes and returns focus to the toggle
     const onKey = (event) => {
       if (event.key !== "Escape") return
       setOpen(false)
       buttonRef.current?.focus()
     }
+    // A press anywhere outside the menu closes it
     const onPointer = (event) => {
       if (!rootRef.current?.contains(event.target)) setOpen(false)
     }
@@ -44,8 +46,13 @@ export function Dropdown({ label, buttonClassName, panelLabel, children }) {
     setOpen((was) => !was)
   }
 
+  // Tabbing out of the menu (focus lands outside it) closes it
+  const onBlur = (event) => {
+    if (!rootRef.current?.contains(event.relatedTarget)) setOpen(false)
+  }
+
   return (
-    <div ref={rootRef} className="relative">
+    <div ref={rootRef} onBlur={onBlur} className="relative">
       <button
         ref={buttonRef}
         type="button"

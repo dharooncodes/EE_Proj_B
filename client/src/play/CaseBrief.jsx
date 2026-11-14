@@ -16,7 +16,7 @@ export function CaseBrief({ brief, back = null, aside = null }) {
   return (
     <header
       className="flex flex-wrap items-center justify-between gap-x-7
-        gap-y-4 border-b border-line bg-[var(--header)] px-4 py-5
+        gap-y-4 border-b border-line bg-header px-4 py-5
         sm:px-10"
     >
       <div className="min-w-0 flex-[1_1_28rem]">

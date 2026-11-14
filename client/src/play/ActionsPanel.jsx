@@ -4,12 +4,10 @@
 
 import { useState } from "react"
 import { ConfirmDialog } from "../components/ConfirmDialog.jsx"
+import { PanelHeading } from "../components/PanelHeading.jsx"
 import { costLabel } from "./format.js"
 
 const CONFIRM_FROM = 2 // ask before actions costing this many moves
-
-const HEADING =
-  "mb-3.5 text-xs font-extrabold uppercase tracking-[0.12em] text-muted"
 
 // One investigation: name and cost, or a tick once taken
 function ActionButton({ action, used, disabled, onTake }) {
@@ -56,9 +54,7 @@ export function ActionsPanel({ briefing, session, playable, action }) {
   return (
     <div className="space-y-6">
       <section aria-labelledby="actions-heading" className="space-y-2">
-        <h2 id="actions-heading" className={HEADING}>
-          Investigate
-        </h2>
+        <PanelHeading id="actions-heading">Investigate</PanelHeading>
         {investigations.map((item) => (
           <ActionButton
             key={item.id}
@@ -75,9 +71,7 @@ export function ActionsPanel({ briefing, session, playable, action }) {
       </section>
 
       <section aria-labelledby="assist-heading" className="space-y-2">
-        <h2 id="assist-heading" className={HEADING}>
-          Ask for help
-        </h2>
+        <PanelHeading id="assist-heading">Ask for help</PanelHeading>
         {consults.map((consult) => (
           <button
             key={consult.id}

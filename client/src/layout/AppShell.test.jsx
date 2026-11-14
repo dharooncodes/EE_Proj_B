@@ -107,6 +107,17 @@ describe("Account menu", () => {
     expect(button).toHaveFocus()
   })
 
+  // Tabbing past the last item closes it, so it never covers the page
+  it("closes when focus leaves it", async () => {
+    servePlayerApi()
+    renderRoute("/disciplines", signedIn)
+    const [button, panel] = await openMenu()
+    within(panel).getByRole("button", { name: "Sign Out" }).focus()
+    await userEvent.tab()
+    expect(panel).not.toBeVisible()
+    expect(button).toHaveAttribute("aria-expanded", "false")
+  })
+
   // A click elsewhere on the page closes it
   it("closes on an outside click", async () => {
     servePlayerApi()

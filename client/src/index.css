@@ -65,6 +65,7 @@
   --color-accent-hover: var(--accent-hover);
   --color-on-accent: var(--on-accent);
   --color-ring: var(--ring);
+  --color-header: var(--header);
   --color-danger: var(--danger);
   --font-serif: "Playfair Display Variable", Georgia, serif;
   --font-sans: "DM Sans Variable", "Segoe UI", sans-serif;

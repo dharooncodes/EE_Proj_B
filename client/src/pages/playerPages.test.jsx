@@ -8,6 +8,7 @@ import { HttpResponse, http } from "msw"
 import { describe, expect, it } from "vitest"
 import { makeSession } from "../test/fakeAuth.js"
 import { CASE, servePlayerApi, summary } from "../test/fixtures.js"
+import { BRIEFING } from "../test/playFixtures.js"
 import { a11yViolations, renderRoute } from "../test/render.jsx"
 import { apiUrl, server } from "../test/server.js"
 
@@ -71,10 +72,26 @@ describe("Continue card", () => {
         summary({ id: "s2", movesRemaining: 7, pointsRemaining: 700 }),
       ],
     })
+    server.use(http.get(apiUrl("/cases/c1"), () => HttpResponse.json(BRIEFING)))
     renderRoute("/disciplines", signedIn)
     const resume = await screen.findByRole("link", { name: "Resume case" })
     expect(resume).toHaveAttribute("href", "/play/s2")
     screen.getByText("7 moves left · 700 pts")
+  })
+
+  // A case withdrawn since the attempt began (briefing 404s) gets none
+  it("skips a case that is no longer available", async () => {
+    servePlayerApi({ sessions: [summary({ id: "s2" })] })
+    server.use(
+      http.get(apiUrl("/cases/c1"), () =>
+        HttpResponse.json({ code: "NOT_FOUND" }, { status: 404 }),
+      ),
+    )
+    renderRoute("/disciplines", signedIn)
+    await screen.findByRole("link", { name: /Internal Medicine/ })
+    await waitFor(() =>
+      expect(screen.queryByRole("link", { name: "Resume case" })).toBeNull(),
+    )
   })
 
   // Nothing unfinished, no card
@@ -87,25 +104,19 @@ describe("Continue card", () => {
 })
 
 describe("Landing", () => {
-  // Signed out, Start a case asks to sign in and then lands on cases
-  it("sends visitors to sign in first", () => {
-    renderRoute("/")
-    expect(screen.getByRole("link", { name: "Start a case" })).toHaveAttribute(
-      "href",
-      "/?auth=login&next=%2Fdisciplines",
-    )
+  // Signed out, Start a case goes through sign-in, back to the cases
+  it("sends visitors to sign in first", async () => {
+    const { router } = renderRoute("/")
+    await userEvent.click(screen.getByRole("link", { name: "Start a case" }))
+    expect(router.state.location.search).toBe("?auth=login&next=%2Fdisciplines")
   })
 
   // Signed in, it goes straight to the cases
   it("sends players to the cases", async () => {
     servePlayerApi()
     renderRoute("/", signedIn)
-    // The session is read asynchronously, so wait for the link to update
-    await waitFor(() =>
-      expect(
-        screen.getByRole("link", { name: "Start a case" }),
-      ).toHaveAttribute("href", "/disciplines"),
-    )
+    await userEvent.click(screen.getByRole("link", { name: "Start a case" }))
+    await screen.findByRole("heading", { name: /Pick your specialty/ })
   })
 })
 

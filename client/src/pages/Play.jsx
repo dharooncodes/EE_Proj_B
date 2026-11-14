@@ -94,7 +94,7 @@ function SectionTabs({ current, onChange, evidenceCount }) {
     <div
       role="group"
       aria-label="Case sections"
-      className="flex border-b border-line bg-[var(--header)] px-4 lg:hidden"
+      className="flex border-b border-line bg-header px-4 lg:hidden"
     >
       {SECTIONS.map((section) => (
         <button
@@ -209,7 +209,7 @@ function Play({ sessionId }) {
   const showVerdict = () => {
     setSection("evidence")
     requestAnimationFrame(() =>
-      document.getElementById("accuse-heading")?.scrollIntoView(),
+      document.getElementById("accuse-heading")?.scrollIntoView?.(),
     )
   }
   const action = {
@@ -304,7 +304,7 @@ function Play({ sessionId }) {
       {playable && shown !== "evidence" && (
         <div
           className="sticky bottom-0 border-t border-line
-            bg-[var(--header)] px-4 py-3.5 backdrop-blur-md lg:hidden"
+            bg-header px-4 py-3.5 backdrop-blur-md lg:hidden"
         >
           <button
             type="button"

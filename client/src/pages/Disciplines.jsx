@@ -8,6 +8,7 @@ import { LoadError, Loading } from "../components/Loading.jsx"
 import { PageHeader } from "../components/PageHeader.jsx"
 import { StatsStrip } from "../components/StatsStrip.jsx"
 import { useDisciplines, useSessions } from "../lib/queries.js"
+import { useCaseDetail } from "../play/playApi.js"
 
 // One heartbeat-style trace per card (decorative)
 const ECG_POINTS =
@@ -64,13 +65,14 @@ function CardBody({ discipline }) {
 
 const CARD = "block h-full rounded-2xl border p-5"
 
-// "Pick up where you left off" — the newest unfinished attempt, if any
+// "Pick up where you left off" — the newest unfinished attempt, if any.
+// Sessions arrive newest first. Attempts at a case that has since been
+// withdrawn or unshared (its briefing 404s) get no card.
 function ContinueCard() {
   const { data } = useSessions()
-  const open = data
-    ?.filter((s) => s.status === "in_progress")
-    .sort((a, b) => b.startedAt.localeCompare(a.startedAt))[0]
-  if (!open) return null
+  const open = data?.find((s) => s.status === "in_progress")
+  const briefing = useCaseDetail(open?.caseId)
+  if (!open || !briefing.data) return null
 
   return (
     <div

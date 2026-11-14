@@ -150,6 +150,9 @@ export function CaseList() {
   const discipline = disciplines.data?.find((d) => d.slug === slug)
   const progress = progressByCase(sessions.data)
   const loading = cases.isPending || sessions.isPending
+  // The box hides at one case or fewer; drop its text so it can't strand
+  // the player on "No cases match" with nothing to clear
+  const filter = (cases.data?.length ?? 0) > 1 ? query : ""
   const failed = cases.isError || sessions.isError
 
   return (
@@ -195,8 +198,8 @@ export function CaseList() {
       )}
       {!loading && !failed && cases.data.length > 0 && (
         <CaseRows
-          cases={cases.data.filter((item) => matches(item, query))}
-          query={query}
+          cases={cases.data.filter((item) => matches(item, filter))}
+          query={filter}
           progress={progress}
           start={start}
         />

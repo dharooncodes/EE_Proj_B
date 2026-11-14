@@ -114,7 +114,7 @@ export function AppShell() {
       </a>
       <header
         className="relative z-30 flex flex-wrap items-center gap-x-9
-          gap-y-1 border-b border-line bg-[var(--header)]
+          gap-y-1 border-b border-line bg-header
           px-4 py-3 backdrop-blur-md sm:px-10 sm:py-4"
       >
         {/* Phones: logo + menus on one row, nav full width below it */}
@@ -135,7 +135,7 @@ export function AppShell() {
 
       <footer
         className="flex flex-wrap items-center justify-between gap-4
-          border-t border-line bg-[var(--header)] px-4 py-3 text-xs
+          border-t border-line bg-header px-4 py-3 text-xs
           tracking-wider text-muted backdrop-blur-md sm:px-10"
       >
         <div className="flex items-center gap-5">

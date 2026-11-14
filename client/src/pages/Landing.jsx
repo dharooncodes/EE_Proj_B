@@ -26,12 +26,6 @@ const STEPS = [
   },
 ]
 
-// Signed in: straight to the cases. Signed out: sign in, then cases.
-const START_TARGET = {
-  in: "/disciplines",
-  out: "/?auth=login&next=%2Fdisciplines",
-}
-
 // Hero, call to action and how-it-works steps
 export function Landing() {
   const { session, ended } = useAuth()
@@ -63,8 +57,10 @@ export function Landing() {
         accusation before the moves run out. Fewer moves, higher score.
       </p>
       <div className="mt-9 flex flex-wrap items-center gap-4">
+        {/* The cases page is guarded: signed-out visitors are sent to sign
+            in and brought back, so one target works before auth is known */}
         <Link
-          to={session ? START_TARGET.in : START_TARGET.out}
+          to="/disciplines"
           className="cta-glow rounded-xl bg-accent px-8 py-4 font-extrabold
             uppercase tracking-widest text-on-accent transition
             hover:bg-accent-hover"
