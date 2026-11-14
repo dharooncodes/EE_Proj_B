@@ -1,65 +1,75 @@
 /* Author:      Wajid Ali Saleem Chaudhry
    Description: Global stylesheet — Tailwind plus the theme colour
-                tokens from the mockups (dark default, .light on
-                <html>) and the shared background effects. */
+                tokens (dark default, .light on <html>), the chart-
+                paper grid and the call-to-action glow. */
 
 @import "tailwindcss";
 
 /* --- Theme tokens --- */
 
-/* Every text/background pair used together meets WCAG AA (4.5:1).
-   Light mode darkens the accents: #4fd1c5 on white is only ~1.9:1. */
+/* One accent per theme (emerald dark, clinical red light); everything
+   else is grey. Every text/background pair used together meets WCAG
+   AA (4.5:1); theme.test.jsx checks them. */
 :root {
-  --page: #0d1522;
-  --panel: #1a2332;
-  --field: #0d1522;
-  --ink: #e2e8f0;
-  --muted: #9ca3af;
-  --line: #374151;
-  --accent: #4fd1c5;
-  --on-accent: #0d1522;
-  --accent-2: #c084fc;
-  --danger: #f87171;
-  --warn: #e8b86d;
-  --grid-line: rgb(255 255 255 / 0.05);
-  --glow: rgb(79 209 197 / 0.5);
-  --panel-glow: rgb(168 85 247 / 0.4);
+  --page: #0a101d;
+  --panel: #151f30;
+  --field: #1a2639;
+  --ink: #f1f5f9;
+  --ink-2: #cbd5e1;
+  --muted: #94a3b8;
+  --line: #26354d;
+  --line-strong: #334766;
+  --accent: #10b981;
+  --accent-hover: #34d399;
+  --on-accent: #0a101d;
+  --ring: #10b981;
+  --danger: #f08a8a;
+  --grid-line: rgb(16 185 129 / 0.05);
+  --glow: rgb(16 185 129 / 0.45);
+  --header: rgb(10 16 29 / 0.82);
   color-scheme: dark;
 }
 
 :root.light {
-  --page: #f0f4f8;
-  --panel: #ffffff;
-  --field: #e2e8f0;
-  --ink: #1a202c;
-  --muted: #4a5568;
-  --line: #cbd5e0;
-  --accent: #115e59;
+  --page: #f4f5f7;
+  --panel: #fbfbfc;
+  --field: #eef0f3;
+  --ink: #0f172a;
+  --ink-2: #334155;
+  --muted: #475569;
+  --line: #dde1e7;
+  --line-strong: #c3c9d2;
+  --accent: #b91c1c;
+  --accent-hover: #991b1b;
   --on-accent: #ffffff;
-  --accent-2: #7e22ce;
-  --danger: #b91c1c;
-  --warn: #92400e;
-  --grid-line: rgb(0 0 0 / 0.05);
-  --glow: rgb(79 209 197 / 0.2);
-  --panel-glow: rgb(168 85 247 / 0.2);
+  --ring: #dc2626;
+  --danger: #9f1239; /* deeper than the accent so errors read apart */
+  --grid-line: rgb(185 28 28 / 0.045);
+  --glow: rgb(185 28 28 / 0.3);
+  --header: rgb(251 251 252 / 0.92);
   color-scheme: light;
 }
 
-/* Expose the tokens as Tailwind colours: bg-page, text-muted, ... */
+/* Expose the tokens as Tailwind colours: bg-page, text-muted, ...
+   Fonts are self-hosted (CSP font-src 'self'), imported in main.jsx. */
 @theme inline {
   --color-page: var(--page);
   --color-panel: var(--panel);
   --color-field: var(--field);
   --color-ink: var(--ink);
+  --color-ink-2: var(--ink-2);
   --color-muted: var(--muted);
   --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
   --color-accent: var(--accent);
+  --color-accent-hover: var(--accent-hover);
   --color-on-accent: var(--on-accent);
-  --color-accent-2: var(--accent-2);
+  --color-ring: var(--ring);
+  --color-header: var(--header);
   --color-danger: var(--danger);
-  --color-warn: var(--warn);
-  --font-serif: Georgia, "Times New Roman", serif;
-  --font-sans: "Segoe UI", Tahoma, Geneva, Verdana, sans-serif;
+  --font-serif: "Playfair Display Variable", Georgia, serif;
+  --font-sans: "DM Sans Variable", "Segoe UI", sans-serif;
+  --font-mono: "DM Mono", ui-monospace, Consolas, monospace;
 }
 
 /* --- Base --- */
@@ -81,43 +91,38 @@ body {
 
 /* Visible focus everywhere, in both themes */
 :focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 2px;
 }
 
 /* --- Shared effects --- */
 
+/* Fine 20px chart-paper grid behind every page */
 .grid-bg {
   background-image:
     linear-gradient(to right, var(--grid-line) 1px, transparent 1px),
     linear-gradient(to bottom, var(--grid-line) 1px, transparent 1px);
-  background-size: 50px 50px;
+  background-size: 20px 20px;
 }
 
-.panel-glow {
-  box-shadow: 0 0 15px var(--panel-glow);
+/* Glow is reserved for the one main call to action on a screen */
+.cta-glow {
+  box-shadow: 0 0 26px var(--glow);
 }
 
-.neon-text {
-  color: var(--accent);
-  text-shadow: 0 0 5px var(--glow);
-}
-
-/* Scrolling heartbeat trace behind the landing page. Sized in rem
-   (one 300x100 beat = 18.75rem x 6.25rem) so it scales with the UI. */
-.ecg-line {
-  height: 6.25rem;
-  opacity: 0.3;
-  background-image: url("./assets/ecg.svg");
-  background-repeat: repeat-x;
-  background-size: 18.75rem 6.25rem;
-  animation: ecg-scroll 1.5s linear infinite;
-}
-
-@keyframes ecg-scroll {
-  to {
-    background-position: -18.75rem 0;
-  }
+/* Error messages get a warning triangle in the text colour, so they
+   differ from accent-coloured actions by shape as well as hue. Drawn
+   with a mask (not an emoji or text), so screen readers skip it. */
+p.text-danger::before,
+[role="alert"].text-danger::before {
+  content: "";
+  display: inline-block;
+  width: 1em;
+  height: 1em;
+  margin-right: 0.4em;
+  vertical-align: -0.15em;
+  background-color: currentColor;
+  mask: url("./assets/warning.svg") no-repeat center / contain;
 }
 
 /* Moves/points bars in the theme's colours (native look is green) */
@@ -152,11 +157,5 @@ dialog::backdrop {
   *::after {
     animation: none !important;
     transition: none !important;
-  }
-
-  /* The heartbeat is the brand's signature, faint and decorative: keep
-     it moving, but slowly, rather than freezing it into a picture */
-  .ecg-line {
-    animation: ecg-scroll 6s linear infinite !important;
   }
 }

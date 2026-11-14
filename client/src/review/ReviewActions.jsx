@@ -13,7 +13,7 @@ import { errorText } from "../lib/errors.js"
 import { hasRole, REVIEW_ROLES } from "../lib/roles.js"
 
 const BUTTON =
-  "rounded px-3 py-1.5 text-xs font-semibold uppercase tracking-wider " +
+  "rounded-lg px-3 py-1.5 text-xs font-bold uppercase tracking-widest " +
   "disabled:opacity-50"
 
 // Dialog asking the reviewer what the author should change

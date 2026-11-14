@@ -18,10 +18,10 @@ import { errorText } from "../lib/errors.js"
 import { ROLE_LABELS } from "../lib/roles.js"
 
 const BUTTON =
-  "rounded bg-accent px-4 py-2 text-sm font-semibold uppercase " +
-  "tracking-wider text-on-accent disabled:opacity-50"
+  "rounded-lg bg-accent px-4 py-2 text-sm font-bold uppercase " +
+  "tracking-widest text-on-accent disabled:opacity-50"
 
-const PANEL = "space-y-4 rounded-xl border border-line bg-panel p-6"
+const PANEL = "space-y-4 rounded-2xl border border-line bg-panel p-6"
 
 // Name shown in member lists; blank falls back to the email
 function DisplayNameForm({ profile }) {
@@ -37,7 +37,7 @@ function DisplayNameForm({ profile }) {
 
   return (
     <form onSubmit={submit} className={PANEL}>
-      <h2 className="font-serif text-xl">Display name</h2>
+      <h2 className="font-serif text-2xl font-bold">Display name</h2>
       <p className="text-sm text-muted">
         Shown to your university and reviewers. Leave it blank to show your
         email instead.
@@ -147,7 +147,7 @@ function Membership({ profile }) {
         type="button"
         onClick={() => setConfirming(true)}
         disabled={leave.isPending}
-        className="rounded border border-danger px-4 py-2 text-sm
+        className="rounded-lg border border-danger px-4 py-2 text-sm
           font-semibold uppercase tracking-wider text-danger
           disabled:opacity-50"
       >
@@ -185,7 +185,7 @@ export function Profile() {
       />
       <DisplayNameForm profile={profile} />
       <section className={PANEL} aria-labelledby="org-heading">
-        <h2 id="org-heading" className="font-serif text-xl">
+        <h2 id="org-heading" className="font-serif text-2xl font-bold">
           University
         </h2>
         {profile.organization ? <Membership profile={profile} /> : <JoinForm />}

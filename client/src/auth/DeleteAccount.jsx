@@ -18,13 +18,13 @@ import { useDeleteAccount } from "./profile.js"
 const CONFIRM_WORD = "delete"
 
 const DANGER_BUTTON =
-  "rounded border border-danger px-4 py-2 text-sm font-semibold " +
-  "uppercase tracking-wider text-danger disabled:cursor-not-allowed " +
+  "rounded-lg border border-danger px-4 py-2 text-sm font-bold " +
+  "uppercase tracking-widest text-danger disabled:cursor-not-allowed " +
   "disabled:opacity-50"
 
 const PLAIN_BUTTON =
-  "rounded border border-line px-4 py-2 text-sm uppercase " +
-  "tracking-wider hover:text-accent"
+  "rounded-lg border border-line-strong px-4 py-2 text-sm uppercase " +
+  "tracking-widest hover:text-accent"
 
 // What deleting removes and keeps, in plain words
 function Consequences({ profile }) {

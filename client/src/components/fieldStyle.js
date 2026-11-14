@@ -2,5 +2,6 @@
 // Description: The one look for text inputs, text areas and selects.
 
 export const FIELD_CLASS =
-  "w-full rounded border border-line bg-field p-2 text-ink outline-none " +
-  "focus:border-accent"
+  "w-full rounded-lg border border-line-strong bg-field px-3 py-2 " +
+  "text-ink outline-none focus:border-accent focus:ring-2 " +
+  "focus:ring-ring/30"

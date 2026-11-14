@@ -52,7 +52,7 @@ describe("RequireAuth", () => {
       }),
     )
     renderRoute("/disciplines", { session: makeSession() })
-    await screen.findByRole("heading", { name: /Clinical Disciplines/ })
+    await screen.findByRole("heading", { name: /Pick your specialty/ })
     expect(auth).toBe("Bearer test-token")
   })
 
@@ -60,7 +60,7 @@ describe("RequireAuth", () => {
   it("creates the profile on first login", async () => {
     const created = profileApi()
     renderRoute("/disciplines", { session: makeSession() })
-    await screen.findByRole("heading", { name: /Clinical Disciplines/ })
+    await screen.findByRole("heading", { name: /Pick your specialty/ })
     expect(created).toEqual([{ acceptedTerms: true }])
   })
 
@@ -76,7 +76,7 @@ describe("RequireAuth", () => {
 
     await userEvent.click(screen.getByRole("checkbox"))
     await userEvent.click(proceed)
-    await screen.findByRole("heading", { name: /Clinical Disciplines/ })
+    await screen.findByRole("heading", { name: /Pick your specialty/ })
     expect(created).toEqual([{ acceptedTerms: true }])
   })
 })
@@ -100,12 +100,16 @@ describe("session", () => {
     expect(router.state.location.pathname).toBe("/")
   })
 
-  // Sign Out ends the session and leaves the player pages
+  // Sign Out (in the account menu) ends the session and leaves the
+  // player pages
   it("signs out from the header", async () => {
     server.use(http.get(apiUrl("/me"), () => HttpResponse.json(PROFILE)))
     const { router } = renderRoute("/disciplines", {
       session: makeSession(),
     })
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Account menu" }),
+    )
     await userEvent.click(
       await screen.findByRole("button", { name: "Sign Out" }),
     )

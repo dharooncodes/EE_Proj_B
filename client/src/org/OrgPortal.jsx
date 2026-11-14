@@ -22,8 +22,8 @@ import {
 const DATE = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" })
 const PANEL = "space-y-4 rounded-xl border border-line bg-panel p-6"
 const BUTTON =
-  "rounded border px-3 py-1.5 text-xs font-semibold uppercase " +
-  "tracking-wider disabled:opacity-50"
+  "rounded-lg border px-3 py-1.5 text-xs font-bold uppercase " +
+  "tracking-widest disabled:opacity-50"
 
 // Roles an org admin may hand out
 const GRANTABLE = ["player", "author"]

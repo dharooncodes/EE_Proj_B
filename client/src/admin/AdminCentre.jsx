@@ -22,10 +22,10 @@ import {
 
 const PANEL = "space-y-4 rounded-xl border border-line bg-panel p-6"
 const BUTTON =
-  "rounded px-3 py-1.5 text-xs font-semibold uppercase tracking-wider " +
+  "rounded-lg px-3 py-1.5 text-xs font-bold uppercase tracking-widest " +
   "disabled:opacity-50"
-const PRIMARY = `${BUTTON} bg-accent text-on-accent`
-const SECONDARY = `${BUTTON} border border-line hover:text-accent`
+const PRIMARY = `${BUTTON} bg-accent text-on-accent hover:bg-accent-hover`
+const SECONDARY = `${BUTTON} border border-line-strong hover:text-accent`
 
 // --- Stats ---
 

@@ -7,7 +7,7 @@ import { STATUS_LABELS } from "./editorShared.js"
 
 const STATUS_TONES = {
   draft: "muted",
-  in_review: "accent-2",
+  in_review: "strong",
   published: "accent",
 }
 

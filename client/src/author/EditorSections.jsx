@@ -12,8 +12,8 @@ import { EditorContext } from "./editorShared.js"
 import { CheckField, SelectField, TextField } from "./fields.jsx"
 
 const SMALL_BUTTON =
-  "rounded border border-line px-2 py-1 text-xs uppercase " +
-  "tracking-wider text-muted hover:text-accent disabled:opacity-40"
+  "rounded-lg border border-line-strong px-2 py-1 text-xs uppercase " +
+  "tracking-widest text-muted hover:text-accent disabled:opacity-40"
 
 // --- Shared pieces ---
 

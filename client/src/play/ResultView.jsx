@@ -8,7 +8,7 @@ import { ConfirmDialog } from "../components/ConfirmDialog.jsx"
 // Headline and detail for the ended attempt
 function outcome(session, categories) {
   if (session.revealedAt) {
-    return { title: "Answer revealed", tone: "text-accent-2" }
+    return { title: "Answer revealed", tone: "text-ink" }
   }
   if (session.submission?.isCorrect) {
     return {
@@ -42,16 +42,15 @@ export function ResultView({ session, categories, retry, reveal }) {
   return (
     <section
       aria-labelledby="result-title"
-      className="panel-glow space-y-4 rounded-xl border border-line
-        bg-panel p-6"
+      className="space-y-4 rounded-2xl border border-line bg-panel p-6"
     >
       <h2
         id="result-title"
-        className={`font-serif text-2xl uppercase tracking-wide ${result.tone}`}
+        className={`font-serif text-4xl font-black ${result.tone}`}
       >
         {result.title}
       </h2>
-      {result.detail && <p className="text-sm">{result.detail}</p>}
+      {result.detail && <p className="text-ink-2">{result.detail}</p>}
       {session.correctCategory && (
         <p className="text-sm">
           The answer:{" "}
@@ -67,9 +66,9 @@ export function ResultView({ session, categories, retry, reveal }) {
             type="button"
             disabled={retry.isPending}
             onClick={retry.start}
-            className="rounded bg-accent px-4 py-2 text-sm font-semibold
-              uppercase tracking-wider text-on-accent hover:opacity-90
-              disabled:opacity-50"
+            className="cta-glow rounded-xl bg-accent px-6 py-3.5 text-sm
+              font-extrabold uppercase tracking-widest text-on-accent
+              transition hover:bg-accent-hover disabled:opacity-50"
           >
             Try again
           </button>
@@ -79,9 +78,9 @@ export function ResultView({ session, categories, retry, reveal }) {
             type="button"
             disabled={reveal.isPending}
             onClick={() => setConfirmReveal(true)}
-            className="rounded border border-accent-2 px-4 py-2 text-sm
-              font-semibold uppercase tracking-wider text-accent-2
-              hover:bg-accent-2 hover:text-on-accent disabled:opacity-50"
+            className="rounded-xl border border-line-strong px-6 py-3.5
+              text-sm font-extrabold uppercase tracking-widest text-ink
+              transition hover:border-accent disabled:opacity-50"
           >
             Reveal answer
           </button>

@@ -1,6 +1,6 @@
 // Author:      Wajid Ali Saleem Chaudhry
 // Description: The consultant's advice popping up at the bottom of the
-//              screen, as in the mockup; also kept on the evidence board.
+//              screen; it is also kept on the evidence board.
 
 // Shown when consult is set; onDismiss hides it
 export function ConsultPopup({ consult, onDismiss }) {
@@ -10,12 +10,12 @@ export function ConsultPopup({ consult, onDismiss }) {
     <div
       role="status"
       className="fixed bottom-6 left-1/2 z-40 w-[90%] max-w-lg
-        -translate-x-1/2 rounded-xl border border-warn/50 bg-panel p-5
+        -translate-x-1/2 rounded-2xl border-2 border-accent bg-panel p-5
         shadow-2xl shadow-black/60"
     >
       <p
-        className="mb-2 font-mono text-xs uppercase tracking-[0.12em]
-          text-warn"
+        className="mb-2 font-mono text-xs uppercase tracking-wider
+          text-accent"
       >
         {consult.label.replace(/^Consult\s+/i, "")} — senior consultant
       </p>

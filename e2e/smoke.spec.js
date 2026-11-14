@@ -35,7 +35,7 @@ async function scoreOnCasesPage(page) {
     .getByRole("link", { name: "Cases" })
     .click()
   await expect(
-    page.getByRole("heading", { name: "Clinical Disciplines" }),
+    page.getByRole("heading", { name: /Pick your specialty/ }),
   ).toBeVisible()
   return page.locator("dt", { hasText: /^Score$/ }).locator("+ dd")
 }
@@ -48,7 +48,9 @@ test("player signs in, solves a case and sees the score", async ({ page }) => {
     await page.getByLabel("Email").fill(EMAIL)
     await page.getByLabel("Password", { exact: true }).fill(PASSWORD)
     await page.getByRole("button", { name: "Sign in", exact: true }).click()
-    await expect(page.getByRole("button", { name: "Sign Out" })).toBeVisible()
+    await expect(
+      page.getByRole("button", { name: "Account menu" }),
+    ).toBeVisible()
   })
 
   const score = await scoreOnCasesPage(page)
@@ -82,7 +84,7 @@ test("player signs in, solves a case and sees the score", async ({ page }) => {
   await test.step("diagnose and see the result", async () => {
     await choose(page, ANSWER)
     await choose(page, CONFIDENCE)
-    await page.getByRole("button", { name: /^Submit accusation/ }).click()
+    await page.getByRole("button", { name: "Submit verdict" }).click()
     await page
       .getByRole("dialog", { name: "Submit diagnosis?" })
       .getByRole("button", { name: "Submit", exact: true })

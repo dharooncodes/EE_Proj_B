@@ -1,23 +1,20 @@
 // Author:      Wajid Ali Saleem Chaudhry
-// Description: Centre panel from the mockup — the evidence collected
-//              so far (locked cards until investigated) and the
-//              symptoms noted.
+// Description: Centre panel — the evidence collected so far (locked
+//              cards until investigated) and the symptoms noted.
 
 import { useState } from "react"
 import { PanelHeading } from "../components/PanelHeading.jsx"
-import { evidenceDot } from "./icons.js"
 
-// Card face: coloured dot + what kind of evidence it is
-function EvidenceType({ kind, children }) {
+const SECTION = "rounded-2xl border border-line bg-panel p-5 sm:p-6"
+
+// Card face: what kind of evidence it is, in mono caps
+function EvidenceType({ locked = false, children }) {
   return (
     <p
-      className="mb-2 flex items-center gap-2 font-mono text-[0.65rem]
-        uppercase tracking-[0.12em] text-muted"
+      className={`font-mono text-xs uppercase tracking-wider ${
+        locked ? "text-muted" : "text-accent"
+      }`}
     >
-      <span
-        aria-hidden="true"
-        className={`h-1.5 w-1.5 rounded-full ${evidenceDot(kind)}`}
-      />
       {children}
     </p>
   )
@@ -29,13 +26,12 @@ function EvidenceCard({ taken }) {
   const type = taken.kind === "consult" ? "Consultant" : taken.label
 
   return (
-    <li
-      className="rounded-xl border border-line bg-panel p-4 transition
-        hover:-translate-y-0.5 hover:border-accent/50"
-    >
-      <EvidenceType kind={taken.kind}>{type}</EvidenceType>
-      <h3 className="mb-1 text-sm font-semibold">{taken.resultTitle}</h3>
-      <p className="whitespace-pre-wrap text-sm leading-relaxed text-muted">
+    <li className="border-t-[3px] border-accent pt-3.5">
+      <EvidenceType>{type}</EvidenceType>
+      <h3 className="my-1.5 font-serif text-xl font-bold leading-snug">
+        {taken.resultTitle}
+      </h3>
+      <p className="whitespace-pre-wrap text-sm leading-relaxed text-ink-2">
         {showDetail ? taken.resultMedicalDetail : taken.resultBody}
       </p>
       {taken.resultMedicalDetail && (
@@ -43,8 +39,8 @@ function EvidenceCard({ taken }) {
           type="button"
           aria-expanded={showDetail}
           onClick={() => setShowDetail((shown) => !shown)}
-          className="mt-3 w-full border-t border-line pt-2 text-left
-            font-mono text-xs text-accent hover:opacity-75"
+          className="mt-2.5 font-mono text-xs text-accent
+            hover:text-accent-hover"
         >
           {showDetail ? "− show plain summary" : "+ show medical detail"}
         </button>
@@ -56,18 +52,9 @@ function EvidenceCard({ taken }) {
 // Placeholder for an investigation not yet done
 function LockedCard({ action }) {
   return (
-    <li
-      className="relative rounded-xl border border-dashed border-line
-        bg-panel/60 p-4"
-    >
-      <span
-        aria-hidden="true"
-        className="absolute right-3 top-3 text-base opacity-70"
-      >
-        🔒
-      </span>
-      <EvidenceType kind={action.kind}>{action.label}</EvidenceType>
-      <h3 className="mb-1 text-sm font-semibold text-muted">
+    <li className="border-t-[3px] border-dashed border-line-strong pt-3.5">
+      <EvidenceType locked>{action.label}</EvidenceType>
+      <h3 className="my-1.5 font-serif text-xl font-bold text-muted">
         Not yet reviewed
       </h3>
       <p className="text-sm text-muted">Investigate to unlock this evidence.</p>
@@ -86,13 +73,13 @@ export function EvidenceBoard({ briefing, session }) {
 
   return (
     <div className="space-y-6">
-      <section aria-labelledby="evidence-heading">
-        <PanelHeading id="evidence-heading" trailing>
+      <section aria-labelledby="evidence-heading" className={SECTION}>
+        <PanelHeading id="evidence-heading">
           Evidence collected ({unlocked.length})
         </PanelHeading>
         <ul
-          className="grid gap-3
-            grid-cols-[repeat(auto-fill,minmax(14rem,1fr))]"
+          className="grid gap-x-5 gap-y-6
+            grid-cols-[repeat(auto-fill,minmax(15rem,1fr))]"
         >
           {unlocked.map((item) => (
             <EvidenceCard key={item.id} taken={item} />
@@ -103,8 +90,8 @@ export function EvidenceBoard({ briefing, session }) {
         </ul>
       </section>
 
-      <section aria-labelledby="symptoms-heading">
-        <PanelHeading id="symptoms-heading" trailing>
+      <section aria-labelledby="symptoms-heading" className={SECTION}>
+        <PanelHeading id="symptoms-heading">
           Symptoms noted ({session.symptoms.length})
         </PanelHeading>
         {session.symptoms.length === 0 ? (
@@ -114,10 +101,10 @@ export function EvidenceBoard({ briefing, session }) {
             {session.symptoms.map((symptom) => (
               <li
                 key={symptom.name}
-                className={`rounded-md border px-3 py-1 text-sm ${
+                className={`rounded-full border bg-field px-3 py-1 text-sm ${
                   symptom.isKeySymptom
-                    ? "border-accent-2 text-accent-2"
-                    : "border-line text-ink"
+                    ? "border-accent font-bold"
+                    : "border-line-strong"
                 }`}
               >
                 {symptom.name}
