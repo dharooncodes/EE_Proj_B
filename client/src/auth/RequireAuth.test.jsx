@@ -100,12 +100,16 @@ describe("session", () => {
     expect(router.state.location.pathname).toBe("/")
   })
 
-  // Sign Out ends the session and leaves the player pages
+  // Sign Out (in the account menu) ends the session and leaves the
+  // player pages
   it("signs out from the header", async () => {
     server.use(http.get(apiUrl("/me"), () => HttpResponse.json(PROFILE)))
     const { router } = renderRoute("/disciplines", {
       session: makeSession(),
     })
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Account menu" }),
+    )
     await userEvent.click(
       await screen.findByRole("button", { name: "Sign Out" }),
     )

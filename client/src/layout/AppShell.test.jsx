@@ -1,12 +1,13 @@
 // Author:      Wajid Ali Saleem Chaudhry
 // Description: Tests for the page frame — disclaimer on every page
-//              (S22), 404 route and an axe accessibility check.
+//              (S22), 404 route, the account menu and axe checks.
 
 import { screen, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { HttpResponse, http } from "msw"
 import { describe, expect, it, vi } from "vitest"
 import { makeSession } from "../test/fakeAuth.js"
+import { PROFILE, servePlayerApi } from "../test/fixtures.js"
 import { a11yViolations, renderRoute } from "../test/render.jsx"
 import { apiUrl, server } from "../test/server.js"
 
@@ -58,5 +59,79 @@ describe("AppShell", () => {
       name: "Register / Sign In",
     })
     expect(link).toHaveAttribute("href", "/about?auth=login&next=%2Fabout")
+  })
+})
+
+describe("Account menu", () => {
+  const signedIn = { session: makeSession() }
+
+  // Open the menu from the avatar button and return [button, panel]
+  async function openMenu() {
+    const button = await screen.findByRole("button", { name: "Account menu" })
+    await userEvent.click(button)
+    return [button, screen.getByRole("group", { name: "Account" })]
+  }
+
+  // Shows the player's initial; items are hidden until it opens
+  it("starts closed with the player's initial", async () => {
+    servePlayerApi({ profile: { ...PROFILE, displayName: "Ali Chaudhry" } })
+    renderRoute("/disciplines", signedIn)
+    const button = await screen.findByRole("button", { name: "Account menu" })
+    await within(button).findByText("AC")
+    expect(button).toHaveAttribute("aria-expanded", "false")
+    expect(screen.queryByRole("link", { name: "Profile" })).toBeNull()
+  })
+
+  // Opening shows Profile, the theme switch and Sign Out
+  it("opens with profile, theme and sign out", async () => {
+    servePlayerApi()
+    renderRoute("/disciplines", signedIn)
+    const [button, panel] = await openMenu()
+    expect(button).toHaveAttribute("aria-expanded", "true")
+    within(panel).getByRole("link", { name: "Profile" })
+    within(panel).getByRole("button", { name: "Sign Out" })
+
+    await userEvent.click(
+      within(panel).getByRole("button", { name: "Switch to light mode" }),
+    )
+    expect(document.documentElement).toHaveClass("light")
+  })
+
+  // Escape closes it and puts focus back on the button
+  it("closes on Escape", async () => {
+    servePlayerApi()
+    renderRoute("/disciplines", signedIn)
+    const [button, panel] = await openMenu()
+    await userEvent.keyboard("{Escape}")
+    expect(panel).not.toBeVisible()
+    expect(button).toHaveFocus()
+  })
+
+  // A click elsewhere on the page closes it
+  it("closes on an outside click", async () => {
+    servePlayerApi()
+    renderRoute("/disciplines", signedIn)
+    const [, panel] = await openMenu()
+    await userEvent.click(screen.getByRole("contentinfo"))
+    expect(panel).not.toBeVisible()
+  })
+
+  // Following a link inside it closes it on the new page
+  it("closes after navigating", async () => {
+    servePlayerApi()
+    const { router } = renderRoute("/disciplines", signedIn)
+    const [button, panel] = await openMenu()
+    await userEvent.click(within(panel).getByRole("link", { name: "Profile" }))
+    expect(router.state.location.pathname).toBe("/profile")
+    expect(button).toHaveAttribute("aria-expanded", "false")
+  })
+
+  // No axe violations with the menu open, in either theme
+  it.each(["dark", "light"])("is accessible open in %s", async (theme) => {
+    localStorage.setItem("theme", theme)
+    servePlayerApi()
+    const { container } = renderRoute("/disciplines", signedIn)
+    await openMenu()
+    expect(await a11yViolations(container)).toEqual([])
   })
 })

@@ -48,7 +48,9 @@ test("player signs in, solves a case and sees the score", async ({ page }) => {
     await page.getByLabel("Email").fill(EMAIL)
     await page.getByLabel("Password", { exact: true }).fill(PASSWORD)
     await page.getByRole("button", { name: "Sign in", exact: true }).click()
-    await expect(page.getByRole("button", { name: "Sign Out" })).toBeVisible()
+    await expect(
+      page.getByRole("button", { name: "Account menu" }),
+    ).toBeVisible()
   })
 
   const score = await scoreOnCasesPage(page)
