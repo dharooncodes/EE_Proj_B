@@ -43,7 +43,7 @@
   --accent-hover: #991b1b;
   --on-accent: #ffffff;
   --ring: #dc2626;
-  --danger: #b91c1c;
+  --danger: #9f1239; /* deeper than the accent so errors read apart */
   --grid-line: rgb(185 28 28 / 0.045);
   --glow: rgb(185 28 28 / 0.3);
   --header: rgb(251 251 252 / 0.92);
@@ -108,6 +108,21 @@ body {
 /* Glow is reserved for the one main call to action on a screen */
 .cta-glow {
   box-shadow: 0 0 26px var(--glow);
+}
+
+/* Error messages get a warning triangle in the text colour, so they
+   differ from accent-coloured actions by shape as well as hue. Drawn
+   with a mask (not an emoji or text), so screen readers skip it. */
+p.text-danger::before,
+[role="alert"].text-danger::before {
+  content: "";
+  display: inline-block;
+  width: 1em;
+  height: 1em;
+  margin-right: 0.4em;
+  vertical-align: -0.15em;
+  background-color: currentColor;
+  mask: url("./assets/warning.svg") no-repeat center / contain;
 }
 
 /* Moves/points bars in the theme's colours (native look is green) */
