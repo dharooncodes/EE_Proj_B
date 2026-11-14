@@ -4,7 +4,7 @@
 const TONES = {
   muted: "border-line text-muted",
   accent: "border-accent text-accent",
-  "accent-2": "border-accent-2 text-accent-2",
+  "accent-2": "border-line-strong text-ink-2",
   danger: "border-danger text-danger",
 }
 
@@ -12,8 +12,8 @@ const TONES = {
 export function Chip({ tone = "muted", children }) {
   return (
     <span
-      className={`inline-block rounded-full border px-2 py-0.5 text-xs
-        font-semibold uppercase tracking-wider ${TONES[tone]}`}
+      className={`inline-block rounded-full border px-2.5 py-0.5 font-mono
+        text-xs font-medium uppercase tracking-wider ${TONES[tone]}`}
     >
       {children}
     </span>

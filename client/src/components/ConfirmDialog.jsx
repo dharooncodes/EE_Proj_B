@@ -20,16 +20,18 @@ export function ConfirmDialog({
         <button
           type="button"
           onClick={onCancel}
-          className="rounded border border-line px-4 py-2 text-sm
-            uppercase tracking-wider hover:text-accent"
+          className="rounded-lg border border-line-strong px-4 py-2 text-sm
+            font-bold uppercase tracking-widest text-ink-2 transition
+            hover:border-accent hover:text-ink"
         >
           Cancel
         </button>
         <button
           type="button"
           onClick={onConfirm}
-          className="rounded bg-accent px-4 py-2 text-sm font-semibold
-            uppercase tracking-wider text-on-accent hover:opacity-90"
+          className="rounded-lg bg-accent px-4 py-2 text-sm font-extrabold
+            uppercase tracking-widest text-on-accent transition
+            hover:bg-accent-hover"
         >
           {confirmLabel}
         </button>

@@ -19,8 +19,9 @@ export function LoadError({ message, onRetry }) {
         <button
           type="button"
           onClick={onRetry}
-          className="rounded border border-line px-4 py-2 text-sm
-            uppercase tracking-wider hover:text-accent"
+          className="rounded-lg border border-line-strong px-4 py-2 text-sm
+            font-bold uppercase tracking-widest text-ink-2 transition
+            hover:border-accent hover:text-ink"
         >
           Try again
         </button>
