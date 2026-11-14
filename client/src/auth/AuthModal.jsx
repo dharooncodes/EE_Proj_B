@@ -276,7 +276,7 @@ function Tab({ view, current, onSelect }) {
       onClick={() => onSelect(view)}
       className={`w-1/2 border-b-2 py-2 font-semibold transition-colors ${
         selected
-          ? "border-accent-2 text-accent-2"
+          ? "border-line-strong text-ink-2"
           : "border-transparent text-muted hover:text-ink"
       }`}
     >

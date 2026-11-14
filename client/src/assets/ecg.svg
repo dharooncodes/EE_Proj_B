@@ -1,9 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="300" height="100">
-  <!-- Author:      Wajid Ali Saleem Chaudhry -->
-  <!-- Description: One normal sinus beat; tiled by .ecg-line -->
-  <path d="M 0 50 L 40 50 C 45 50 45 42 50 42 C 55 42 55 50 60 50
-           L 78 50 L 82 55 L 88 10 L 94 65 L 98 50 L 115 50
-           C 125 50 130 35 140 35 C 147 35 150 50 155 50 L 300 50"
-        fill="none" stroke="#4fd1c5" stroke-width="2"
-        stroke-linejoin="round" stroke-linecap="round" />
-</svg>

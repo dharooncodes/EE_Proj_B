@@ -1,7 +1,7 @@
 /* Author:      Wajid Ali Saleem Chaudhry
    Description: Global stylesheet — Tailwind plus the theme colour
-                tokens from the mockups (dark default, .light on
-                <html>) and the shared background effects. */
+                tokens (dark default, .light on <html>), the chart-
+                paper grid and the call-to-action glow. */
 
 @import "tailwindcss";
 
@@ -9,8 +9,7 @@
 
 /* One accent per theme (emerald dark, clinical red light); everything
    else is grey. Every text/background pair used together meets WCAG
-   AA (4.5:1). accent-2 and warn are greys now, kept as names so older
-   screens still resolve while they are restyled. */
+   AA (4.5:1); theme.test.jsx checks them. */
 :root {
   --page: #0a101d;
   --panel: #151f30;
@@ -24,9 +23,7 @@
   --accent-hover: #34d399;
   --on-accent: #0a101d;
   --ring: #10b981;
-  --accent-2: #cbd5e1;
   --danger: #f08a8a;
-  --warn: #cbd5e1;
   --grid-line: rgb(16 185 129 / 0.05);
   --glow: rgb(16 185 129 / 0.45);
   --header: rgb(10 16 29 / 0.82);
@@ -46,9 +43,7 @@
   --accent-hover: #991b1b;
   --on-accent: #ffffff;
   --ring: #dc2626;
-  --accent-2: #334155;
   --danger: #b91c1c;
-  --warn: #334155;
   --grid-line: rgb(185 28 28 / 0.045);
   --glow: rgb(185 28 28 / 0.3);
   --header: rgb(251 251 252 / 0.92);
@@ -70,9 +65,7 @@
   --color-accent-hover: var(--accent-hover);
   --color-on-accent: var(--on-accent);
   --color-ring: var(--ring);
-  --color-accent-2: var(--accent-2);
   --color-danger: var(--danger);
-  --color-warn: var(--warn);
   --font-serif: "Playfair Display Variable", Georgia, serif;
   --font-sans: "DM Sans Variable", "Segoe UI", sans-serif;
   --font-mono: "DM Mono", ui-monospace, Consolas, monospace;
@@ -116,33 +109,6 @@ body {
   box-shadow: 0 0 26px var(--glow);
 }
 
-/* Legacy hooks: no glow on panels or text any more. Removed once
-   every screen is restyled. */
-.panel-glow {
-  box-shadow: none;
-}
-
-.neon-text {
-  color: var(--accent);
-}
-
-/* Scrolling heartbeat trace behind the landing page. Sized in rem
-   (one 300x100 beat = 18.75rem x 6.25rem) so it scales with the UI. */
-.ecg-line {
-  height: 6.25rem;
-  opacity: 0.3;
-  background-image: url("./assets/ecg.svg");
-  background-repeat: repeat-x;
-  background-size: 18.75rem 6.25rem;
-  animation: ecg-scroll 1.5s linear infinite;
-}
-
-@keyframes ecg-scroll {
-  to {
-    background-position: -18.75rem 0;
-  }
-}
-
 /* Moves/points bars in the theme's colours (native look is green) */
 meter {
   appearance: none;
@@ -175,11 +141,5 @@ dialog::backdrop {
   *::after {
     animation: none !important;
     transition: none !important;
-  }
-
-  /* The heartbeat is the brand's signature, faint and decorative: keep
-     it moving, but slowly, rather than freezing it into a picture */
-  .ecg-line {
-    animation: ecg-scroll 6s linear infinite !important;
   }
 }

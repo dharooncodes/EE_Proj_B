@@ -44,7 +44,9 @@ function HowItPlays({ preview }) {
         <ul className="space-y-1.5 text-sm">
           {preview.symptoms.map((symptom) => (
             <li key={symptom.name}>
-              <span className={symptom.isKeySymptom ? "text-accent-2" : ""}>
+              <span
+                className={symptom.isKeySymptom ? "font-bold text-ink" : ""}
+              >
                 {symptom.name}
                 {symptom.isKeySymptom && " (key)"}
               </span>

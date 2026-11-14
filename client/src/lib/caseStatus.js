@@ -46,7 +46,7 @@ export function caseStatus(latest) {
     return { label: "Solved", tone: "accent", action: "review" }
   }
   if (latest.canRetry) {
-    return { label: "Retry available", tone: "accent-2", action: "start" }
+    return { label: "Retry available", tone: "strong", action: "start" }
   }
   return { label: "Not solved", tone: "danger", action: "review" }
 }

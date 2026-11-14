@@ -68,13 +68,11 @@ function CaseRow({ item, progress, start }) {
           {item.title}
           {item.visibility === "org" && (
             <span className="ml-3 align-middle">
-              <Chip tone="accent-2">Org</Chip>
+              <Chip tone="strong">Org</Chip>
             </span>
           )}
         </h2>
-        <p className="mt-1.5 line-clamp-2 text-sm text-muted">
-          {item.summary}
-        </p>
+        <p className="mt-1.5 line-clamp-2 text-sm text-muted">{item.summary}</p>
       </div>
 
       <dl

@@ -4,7 +4,7 @@
 const TONES = {
   muted: "border-line text-muted",
   accent: "border-accent text-accent",
-  "accent-2": "border-line-strong text-ink-2",
+  strong: "border-line-strong text-ink-2",
   danger: "border-danger text-danger",
 }
 

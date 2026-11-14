@@ -297,14 +297,17 @@ function EditorForm({ doc }) {
 
           {lockMessage(doc) && (
             <p
-              className="rounded-xl border border-accent-2 bg-panel p-4
+              className="rounded-xl border border-line-strong bg-panel p-4
                 text-sm"
             >
               {lockMessage(doc)}
             </p>
           )}
           {doc?.hasAttempts && !readOnly && (
-            <p className="rounded-xl border border-warn bg-panel p-4 text-sm">
+            <p
+              className="rounded-xl border border-line-strong bg-panel p-4
+                text-sm"
+            >
               Players have attempted this case. You can reword it and add rows,
               but not remove rows or change the answer, moves, hints,
               difficulty, costs or what reveals each symptom.
