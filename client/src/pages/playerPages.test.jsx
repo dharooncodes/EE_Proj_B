@@ -30,6 +30,42 @@ describe("Disciplines", () => {
     expect(screen.queryByRole("link", { name: /Family Medicine/ })).toBeNull()
   })
 
+  // Many disciplines: a search box filters cards and the coming-soon
+  // list, and a long list of playable ones gets compact cards
+  it("searches and compacts a long list", async () => {
+    const many = Array.from({ length: 10 }, (_, i) => ({
+      id: `m${i}`,
+      slug: `spec-${i}`,
+      name: i === 3 ? "Cardiology" : `Specialty ${i}`,
+      caseCount: i < 9 ? 2 : 0,
+    }))
+    servePlayerApi({ disciplines: many })
+    renderRoute("/disciplines", signedIn)
+    const card = await screen.findByRole("link", { name: /Cardiology/ })
+    // Compact: name and count only, no ECG trace
+    expect(card.querySelector("svg")).toBeNull()
+
+    await userEvent.type(
+      screen.getByRole("searchbox", { name: "Search specialties" }),
+      "cardio",
+    )
+    expect(screen.getAllByRole("link", { name: /cases$/ })).toHaveLength(1)
+    expect(screen.queryByRole("region", { name: "Coming soon" })).toBeNull()
+
+    await userEvent.clear(screen.getByRole("searchbox"))
+    await userEvent.type(screen.getByRole("searchbox"), "zebra")
+    screen.getByText("No specialties with cases match “zebra”.")
+  })
+
+  // A short list has full cards (with the trace) and no search box
+  it("keeps full cards for a short list", async () => {
+    servePlayerApi()
+    renderRoute("/disciplines", signedIn)
+    const card = await screen.findByRole("link", { name: /Internal Medicine/ })
+    expect(card.querySelector("svg")).not.toBeNull()
+    expect(screen.queryByRole("searchbox")).toBeNull()
+  })
+
   // The stats strip sits beside the title
   it("shows the player's stats", async () => {
     servePlayerApi()

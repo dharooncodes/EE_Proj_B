@@ -2,8 +2,11 @@
 // Description: Discipline grid — first page after sign-in. A Continue
 //              card resumes an unfinished case; disciplines with cases
 //              are cards leading to them, the rest a short list below.
+//              A search box filters both once the list gets long.
 
+import { useState } from "react"
 import { Link } from "react-router"
+import { FIELD_CLASS } from "../components/fieldStyle.js"
 import { LoadError, Loading } from "../components/Loading.jsx"
 import { PageHeader } from "../components/PageHeader.jsx"
 import { StatsStrip } from "../components/StatsStrip.jsx"
@@ -35,25 +38,47 @@ function Trace() {
   )
 }
 
-// A discipline with cases: name, trace and count, linking to its cases
-function DisciplineCard({ discipline }) {
-  const count = discipline.caseCount
+const SEARCH_FROM = 9 // show search when there are more disciplines
+const COMPACT_FROM = 9 // smaller cards from this many with cases
+
+// "3 cases" / "1 case"
+const caseCount = (n) => `${n} case${n === 1 ? "" : "s"}`
+
+// A discipline with cases, linking to them: name, ECG trace and count,
+// or just name and count on one line when compact
+function DisciplineCard({ discipline, compact }) {
+  const count = caseCount(discipline.caseCount)
+  const link =
+    "block h-full rounded-2xl border border-line bg-panel transition " +
+    "hover:-translate-y-0.5 hover:border-accent"
+  if (compact) {
+    return (
+      <Link
+        to={`/disciplines/${discipline.slug}`}
+        className={`${link} flex items-baseline justify-between gap-3
+          px-4 py-3`}
+      >
+        <span className="font-serif text-lg font-bold leading-tight">
+          {discipline.name}
+        </span>{" "}
+        <span className="shrink-0 font-mono text-sm text-muted">{count}</span>
+      </Link>
+    )
+  }
   return (
-    <Link
-      to={`/disciplines/${discipline.slug}`}
-      className="block h-full rounded-2xl border border-line bg-panel p-5
-        transition hover:-translate-y-0.5 hover:border-accent"
-    >
+    <Link to={`/disciplines/${discipline.slug}`} className={`${link} p-5`}>
       <span className="block font-serif text-2xl font-bold leading-tight">
         {discipline.name}
       </span>{" "}
       <Trace />
-      <span className="mt-2.5 block font-mono text-sm text-muted">
-        {count} case{count === 1 ? "" : "s"}
-      </span>
+      <span className="mt-2.5 block font-mono text-sm text-muted">{count}</span>
     </Link>
   )
 }
+
+// True if the discipline's name contains the search text
+const matches = (discipline, query) =>
+  discipline.name.toLowerCase().includes(query.trim().toLowerCase())
 
 // Disciplines without cases yet, as one short wrapped list of names
 function ComingSoon({ disciplines }) {
@@ -122,9 +147,17 @@ function ContinueCard() {
 
 // Cards for disciplines with cases, then the ones still to come
 export function Disciplines() {
+  const [query, setQuery] = useState("")
   const disciplines = useDisciplines()
-  const playable = disciplines.data?.filter((d) => d.caseCount > 0) ?? []
-  const upcoming = disciplines.data?.filter((d) => d.caseCount === 0) ?? []
+  const all = disciplines.data ?? []
+  const searchable = all.length >= SEARCH_FROM
+  // The box hides on short lists; drop its text so it can't filter then
+  const filter = searchable ? query : ""
+  const allPlayable = all.filter((d) => d.caseCount > 0)
+  const compact = allPlayable.length >= COMPACT_FROM
+  const playable = allPlayable.filter((d) => matches(d, filter))
+  const upcoming = all.filter((d) => d.caseCount === 0 && matches(d, filter))
+  const nothingFound = filter.trim() !== "" && !playable.length
 
   return (
     <section className="mx-auto w-full max-w-[75rem] px-6 py-10 sm:px-10">
@@ -144,16 +177,39 @@ export function Disciplines() {
       )}
       {disciplines.data && (
         <>
-          {playable.length === 0 && (
+          {searchable && (
+            <div className="mb-5 max-w-md">
+              <label htmlFor="discipline-search" className="sr-only">
+                Search specialties
+              </label>
+              <input
+                id="discipline-search"
+                type="search"
+                placeholder="Search specialties"
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                className={FIELD_CLASS}
+              />
+            </div>
+          )}
+          {allPlayable.length === 0 && (
             <p className="text-muted">No cases are published yet.</p>
           )}
+          {nothingFound && allPlayable.length > 0 && (
+            <p role="status" className="text-muted">
+              No specialties with cases match &ldquo;{filter.trim()}&rdquo;.
+            </p>
+          )}
           <ul
-            className="grid grid-cols-[repeat(auto-fill,minmax(15rem,1fr))]
-              gap-4"
+            className={`grid ${
+              compact
+                ? "grid-cols-[repeat(auto-fill,minmax(14rem,1fr))] gap-3"
+                : "grid-cols-[repeat(auto-fill,minmax(15rem,1fr))] gap-4"
+            }`}
           >
             {playable.map((discipline) => (
               <li key={discipline.id}>
-                <DisciplineCard discipline={discipline} />
+                <DisciplineCard discipline={discipline} compact={compact} />
               </li>
             ))}
           </ul>
