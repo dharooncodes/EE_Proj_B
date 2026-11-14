@@ -90,9 +90,10 @@ describe("Landing", () => {
   // Signed out, Start a case asks to sign in and then lands on cases
   it("sends visitors to sign in first", () => {
     renderRoute("/")
-    expect(
-      screen.getByRole("link", { name: "Start a case" }),
-    ).toHaveAttribute("href", "/?auth=login&next=%2Fdisciplines")
+    expect(screen.getByRole("link", { name: "Start a case" })).toHaveAttribute(
+      "href",
+      "/?auth=login&next=%2Fdisciplines",
+    )
   })
 
   // Signed in, it goes straight to the cases
@@ -173,6 +174,24 @@ describe("CaseList", () => {
     servePlayerApi({ cases: [] })
     renderRoute("/disciplines/nothing-here", signedIn)
     await screen.findByText("No cases here yet.")
+  })
+
+  // Search narrows the list by title or summary, and says when nothing
+  // matches
+  it("filters cases by search", async () => {
+    const second = { ...CASE, id: "c2", title: "A Fall at Home" }
+    servePlayerApi({ cases: [CASE, second] })
+    renderRoute("/disciplines/internal-medicine", signedIn)
+    const search = await screen.findByRole("searchbox", {
+      name: "Search cases",
+    })
+    await userEvent.type(search, "fall")
+    screen.getByText("A Fall at Home")
+    expect(screen.queryByText(CASE.title)).toBeNull()
+
+    await userEvent.clear(search)
+    await userEvent.type(search, "zebra")
+    screen.getByText("No cases match “zebra”.")
   })
 
   it("is accessible", async () => {
