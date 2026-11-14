@@ -113,15 +113,18 @@ export function AppShell() {
         Skip to content
       </a>
       <header
-        className="relative z-30 flex flex-wrap items-center
-          justify-between gap-4 border-b border-line bg-[var(--header)]
+        className="relative z-30 flex flex-wrap items-center gap-x-9
+          gap-y-1 border-b border-line bg-[var(--header)]
           px-4 py-3 backdrop-blur-md sm:px-10 sm:py-4"
       >
-        <div className="flex flex-wrap items-center gap-x-9 gap-y-2">
-          <Logo />
-          {session && <NavLinks />}
-        </div>
-        <div className="flex items-center gap-3">
+        {/* Phones: logo + menus on one row, nav full width below it */}
+        <Logo />
+        {session && (
+          <div className="order-last w-full sm:order-none sm:mr-auto sm:w-auto">
+            <NavLinks />
+          </div>
+        )}
+        <div className="ml-auto flex items-center gap-3 sm:ml-0">
           <HeaderActions />
         </div>
       </header>

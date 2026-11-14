@@ -84,7 +84,7 @@ test("player signs in, solves a case and sees the score", async ({ page }) => {
   await test.step("diagnose and see the result", async () => {
     await choose(page, ANSWER)
     await choose(page, CONFIDENCE)
-    await page.getByRole("button", { name: /^Submit accusation/ }).click()
+    await page.getByRole("button", { name: "Submit verdict" }).click()
     await page
       .getByRole("dialog", { name: "Submit diagnosis?" })
       .getByRole("button", { name: "Submit", exact: true })

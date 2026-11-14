@@ -1,16 +1,9 @@
 // Author:      Wajid Ali Saleem Chaudhry
-// Description: Right panel from the mockup — the patient file (avatar,
-//              vitals, history), the story so far and the player's notes.
+// Description: Right panel — the patient file (name, vitals, history),
+//              the story so far and the player's notes.
 
 import { PanelHeading } from "../components/PanelHeading.jsx"
 import { NotesPanel } from "./NotesPanel.jsx"
-import { patientAvatar } from "./icons.js"
-
-const SOURCE_STYLE = {
-  patient: "text-accent",
-  nurse: "text-accent-2",
-  doctor: "text-warn",
-}
 
 // Patient card, history, timeline and (when playing) notes
 export function PatientFile({ briefing, session, withNotes = true }) {
@@ -28,55 +21,42 @@ export function PatientFile({ briefing, session, withNotes = true }) {
         <PanelHeading id="patient-heading" ruled>
           Patient file
         </PanelHeading>
-        <div className="rounded-xl border border-line bg-panel p-4 text-center">
-          <span
-            aria-hidden="true"
-            className="mx-auto mb-2 flex h-12 w-12 items-center justify-center
-              rounded-full border-2 border-line bg-field text-2xl"
-          >
-            {patientAvatar(briefing.patientAge, briefing.patientSex)}
-          </span>
-          <p className="font-serif text-lg">{briefing.patientName}</p>
-          <p className="mb-3 text-xs text-muted">{detail}</p>
-          {briefing.vitals.length > 0 && (
-            <dl className="grid grid-cols-2 gap-1.5">
-              {briefing.vitals.map((vital) => (
-                <div
-                  key={vital.label}
-                  className="flex flex-col-reverse rounded-md bg-field p-2"
+        <p className="font-serif text-2xl font-black leading-tight">
+          {briefing.patientName}
+        </p>
+        <p className="mt-1 text-sm text-muted">{detail}</p>
+        {briefing.vitals.length > 0 && (
+          <dl className="mt-4 grid grid-cols-2 gap-2.5">
+            {briefing.vitals.map((vital) => (
+              <div
+                key={vital.label}
+                className="rounded-xl border border-line bg-field p-3"
+              >
+                <dt
+                  className="text-[0.7rem] font-extrabold uppercase
+                    tracking-widest text-muted"
                 >
-                  <dt
-                    className="mt-0.5 text-[0.65rem] uppercase tracking-wider
-                      text-muted"
-                  >
-                    {vital.label}
-                    {vital.unit && ` (${vital.unit})`}
-                  </dt>
-                  <dd className="font-mono text-sm font-semibold">
-                    {vital.value}
-                  </dd>
-                </div>
-              ))}
-            </dl>
-          )}
-        </div>
+                  {vital.label}
+                  {vital.unit && ` (${vital.unit})`}
+                </dt>
+                <dd className="font-serif text-2xl font-black">
+                  {vital.value}
+                </dd>
+              </div>
+            ))}
+          </dl>
+        )}
       </section>
 
       <section aria-labelledby="history-heading">
         <PanelHeading id="history-heading" ruled>
           Patient history
         </PanelHeading>
-        <dl className="space-y-1.5">
+        <dl className="space-y-3.5 text-sm">
           {briefing.history.map((item) => (
-            <div
-              key={item.section}
-              className="rounded-lg border border-line bg-panel px-3 py-2.5
-                text-sm"
-            >
-              <dt className="mb-0.5 font-mono text-xs font-semibold">
-                {item.section}
-              </dt>
-              <dd className="whitespace-pre-wrap leading-relaxed text-muted">
+            <div key={item.section}>
+              <dt className="mb-1 font-bold">{item.section}</dt>
+              <dd className="whitespace-pre-wrap leading-relaxed text-ink-2">
                 {item.body}
               </dd>
             </div>
@@ -89,17 +69,15 @@ export function PatientFile({ briefing, session, withNotes = true }) {
           <PanelHeading id="timeline-heading" ruled>
             Timeline
           </PanelHeading>
-          <ol className="space-y-3 border-l border-line pl-4 text-sm">
+          <ol className="space-y-3 border-l-2 border-line-strong pl-4 text-sm">
             {briefing.timeline.map((event, i) => (
               <li key={i}>
                 <p className="font-mono text-xs uppercase text-muted">
                   Day {event.storyDay}
                   {event.storyTime && ` · ${event.storyTime}`} ·{" "}
-                  <span className={SOURCE_STYLE[event.source] ?? "text-ink"}>
-                    {event.source}
-                  </span>
+                  <span className="text-ink-2">{event.source}</span>
                 </p>
-                <p className="whitespace-pre-wrap">{event.body}</p>
+                <p className="whitespace-pre-wrap text-ink-2">{event.body}</p>
               </li>
             ))}
           </ol>

@@ -46,8 +46,8 @@ function capturePost(path, respond, status = 201) {
   return bodies
 }
 
-// The moves badge in the play bar, e.g. "9 / 10 moves left"
-const movesBadge = () => screen.getByText(/moves left/)
+// The moves counter in the case header, e.g. "9 of 10 moves left"
+const movesBadge = () => screen.getByText(/moves left/).closest("p")
 
 describe("layout", () => {
   // Actions left, evidence centre, patient file right (the mockup)
@@ -55,7 +55,6 @@ describe("layout", () => {
     await openPlay()
     const actions = screen.getByRole("complementary", { name: "Actions" })
     within(actions).getByRole("button", { name: /Review blood results/ })
-    within(actions).getByText(/AI assistant — coming soon/)
 
     const file = screen.getByRole("complementary", { name: "Patient file" })
     within(file).getByText("George Hargreaves")
@@ -63,7 +62,7 @@ describe("layout", () => {
     within(file).getByText("Dry cough.")
     within(file).getByText("Admitted.")
 
-    expect(movesBadge()).toHaveTextContent("10 / 10 moves left")
+    expect(movesBadge()).toHaveTextContent("10 of 10 moves left")
     screen.getByRole("link", { name: "Save & Exit" })
     // Every investigation starts as a locked card
     expect(screen.getAllByText("Not yet reviewed")).toHaveLength(2)
@@ -93,6 +92,36 @@ describe("layout", () => {
   })
 })
 
+describe("phone sections", () => {
+  // Pressed state of a section tab
+  const tab = (name) =>
+    within(screen.getByRole("group", { name: "Case sections" })).getByRole(
+      "button",
+      { name: new RegExp(`^${name}`) },
+    )
+
+  // A fresh attempt opens on the brief; tabs switch section
+  it("switches between brief, evidence and actions", async () => {
+    await openPlay()
+    expect(tab("Brief")).toHaveAttribute("aria-pressed", "true")
+    expect(tab("Evidence")).toHaveTextContent("Evidence · 0")
+
+    await user.click(tab("Actions"))
+    expect(tab("Actions")).toHaveAttribute("aria-pressed", "true")
+    expect(tab("Brief")).toHaveAttribute("aria-pressed", "false")
+  })
+
+  // Give your verdict jumps to the Evidence tab, where the form is
+  it("jumps to the verdict", async () => {
+    await openPlay()
+    await user.click(screen.getByRole("button", { name: "Give your verdict" }))
+    expect(tab("Evidence")).toHaveAttribute("aria-pressed", "true")
+    expect(
+      screen.queryByRole("button", { name: "Give your verdict" }),
+    ).toBeNull()
+  })
+})
+
 describe("investigating", () => {
   // The server's session replaces ours: moves and the new result
   it("spends a move and shows the result", async () => {
@@ -105,7 +134,7 @@ describe("investigating", () => {
     )
     expect(posts).toEqual([{ actionId: BLOODS.id }])
     await screen.findByText("Review blood results result")
-    expect(movesBadge()).toHaveTextContent("9 / 10 moves left")
+    expect(movesBadge()).toHaveTextContent("9 of 10 moves left")
     // One fewer locked card, and the action is marked used
     expect(screen.getAllByText("Not yet reviewed")).toHaveLength(1)
     expect(
@@ -218,7 +247,7 @@ describe("diagnosis", () => {
     )
 
     const submitButton = screen.getByRole("button", {
-      name: "Submit accusation →",
+      name: "Submit verdict",
     })
     expect(submitButton).toBeDisabled() // nothing chosen yet
     await user.click(
@@ -237,9 +266,7 @@ describe("diagnosis", () => {
     screen.getByText("You scored 1080 points.")
     screen.getByRole("link", { name: "Back to cases" })
     // The form is gone once the attempt has ended
-    expect(
-      screen.queryByRole("button", { name: "Submit accusation →" }),
-    ).toBeNull()
+    expect(screen.queryByRole("button", { name: "Submit verdict" })).toBeNull()
   })
 
   // A miss offers a retry, which opens the next attempt
@@ -409,7 +436,7 @@ describe("review fixes", () => {
 
     await screen.findByText(/Could not save your note/)
     screen.getByText("Review blood results result")
-    expect(movesBadge()).toHaveTextContent("9 / 10 moves left")
+    expect(movesBadge()).toHaveTextContent("9 of 10 moves left")
   })
 
   // An error from one attempt is gone on the next attempt
