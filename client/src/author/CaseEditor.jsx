@@ -1,10 +1,11 @@
 // Author:      Wajid Ali Saleem Chaudhry
-// Description: The case editor — one page of sections with a sticky
-//              status bar. Saves send the whole document; refusals
-//              come back as a list of problems that link to their
-//              inputs. Staff only; loaded on demand.
+// Description: The case editor — a sidebar of sections (one shown at a
+//              time) and a sticky status bar. Saves send the whole
+//              document; refusals come back as a list of problems that
+//              open their section and focus the input. Staff only.
 
 import { useEffect, useMemo, useReducer, useRef, useState } from "react"
+import { flushSync } from "react-dom"
 import { Link, useBlocker, useNavigate, useParams } from "react-router"
 import { ConfirmDialog } from "../components/ConfirmDialog.jsx"
 import { LoadError, Loading } from "../components/Loading.jsx"
@@ -28,7 +29,7 @@ import {
 } from "./caseDoc.js"
 import { CaseHistory } from "./CaseHistory.jsx"
 import { CaseStatusChip } from "./CaseStatusChip.jsx"
-import { EditorContext, SECTIONS } from "./editorShared.js"
+import { EditorContext, SECTIONS, sectionOf } from "./editorShared.js"
 import { EditorSections } from "./EditorSections.jsx"
 
 const BUTTON =
@@ -54,15 +55,17 @@ function problemsOf(error) {
   return null
 }
 
-// The problem list: each links to (and focuses) its input
-function ProblemList({ problems, title }) {
+// The problem list: each links to its input; onJump(path) opens that
+// input's section and focuses it
+function ProblemList({ problems, title, onJump }) {
   const ref = useRef(null)
   // Move focus here when a new list appears, so it is announced
   useEffect(() => ref.current?.focus(), [problems])
 
-  // Focus the input for path (scrolling is done by the anchor)
-  const focusField = (path) => () => {
-    document.getElementById(fieldId(path))?.focus()
+  // Open the section holding path, then focus its input
+  const focusField = (path) => (event) => {
+    event.preventDefault()
+    onJump(path)
   }
 
   return (
@@ -113,6 +116,50 @@ function useUnsavedGuard(dirty, skip) {
   return blocker
 }
 
+// --- Section sidebar ---
+
+// One sidebar entry: the number of problems found in it, else a tick
+// once it has been started
+function SectionLink({ section, active, problems, started, onOpen }) {
+  let mark = null
+  if (problems > 0) {
+    mark = (
+      <span
+        className="rounded-full bg-danger px-1.5 font-mono text-xs
+          text-on-accent"
+      >
+        <span aria-hidden="true">{problems}</span>
+        <span className="sr-only">
+          , {problems} problem{problems === 1 ? "" : "s"}
+        </span>
+      </span>
+    )
+  } else if (started) {
+    mark = (
+      <span className="text-accent">
+        <span aria-hidden="true">✓</span>
+        <span className="sr-only">, started</span>
+      </span>
+    )
+  }
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      aria-current={active ? "step" : undefined}
+      className="relative flex w-full items-center justify-between gap-3
+        rounded-lg border border-transparent px-3 py-2 text-left text-sm
+        text-muted transition hover:text-ink
+        aria-[current=step]:border-line-strong
+        aria-[current=step]:bg-panel aria-[current=step]:font-bold
+        aria-[current=step]:text-ink"
+    >
+      <span>{section.title}</span>
+      {mark}
+    </button>
+  )
+}
+
 // --- The form ---
 
 // Editor for doc (null = a new case)
@@ -126,6 +173,7 @@ function EditorForm({ doc }) {
   const [state, dispatch] = useReducer(caseReducer, initial)
   const [problems, setProblems] = useState(null)
   const [confirmDelete, setConfirmDelete] = useState(false)
+  const [current, setCurrent] = useState(SECTIONS[0].id)
 
   // A newer server version (after a save or reload) replaces the form
   const [seenVersion, setSeenVersion] = useState(doc?.version)
@@ -222,48 +270,60 @@ function EditorForm({ doc }) {
   )
   const canSubmit = doc?.nextStatuses.includes("in_review")
   const canDelete = doc && doc.status === "draft" && !doc.hasAttempts
+  const position = SECTIONS.findIndex((section) => section.id === current)
+  const previous = SECTIONS[position - 1]
+  const next = SECTIONS[position + 1]
+
+  // Problems in one section, from the last failed save or submit
+  const problemCount = (id) =>
+    (problems ?? []).filter((problem) => sectionOf(problem.field) === id).length
+
+  // Open a section and start at the top of it
+  const open = (id) => {
+    setCurrent(id)
+    window.scrollTo?.({ top: 0 })
+  }
+
+  // Problem link: open the section holding path, then focus its input
+  // (flushSync renders the section first, so the input exists)
+  const jumpTo = (path) => {
+    flushSync(() => setCurrent(sectionOf(path)))
+    document.getElementById(fieldId(path))?.focus()
+  }
 
   return (
     <EditorContext.Provider value={context}>
       <div
-        className="mx-auto grid w-full max-w-6xl gap-6 p-6
-          lg:grid-cols-[12rem_1fr]"
+        className="mx-auto grid w-full max-w-6xl gap-6 px-6 pb-10 pt-4
+          grid-cols-1 lg:grid-cols-[15rem_1fr]"
       >
-        <nav aria-label="Sections" className="hidden lg:block">
-          <ul className="sticky top-24 space-y-2 text-sm">
-            {SECTIONS.map(([id, title]) => (
-              <li key={id}>
-                <a
-                  href={`#section-${id}`}
-                  className="text-muted hover:text-accent"
-                >
-                  {title}
-                </a>
-              </li>
-            ))}
-          </ul>
-        </nav>
-        <div className="min-w-0 space-y-6">
-          <div
-            className="sticky top-0 z-10 flex flex-wrap items-center gap-3
-              rounded-xl border border-line bg-page/90 p-4 backdrop-blur-md"
-          >
-            <h1 className="mr-auto font-serif text-xl">
-              {state.title.trim() || (doc ? "Untitled case" : "New case")}
-            </h1>
-            {doc && <CaseStatusChip status={doc.status} />}
-            <p role="status" className="text-sm text-muted">
-              {dirty ? "Unsaved changes" : doc ? `Saved · v${doc.version}` : ""}
-            </p>
-            {!readOnly && (
-              <button
-                type="button"
-                onClick={saveNow}
-                disabled={busy || (doc && !dirty)}
-                className={SECONDARY}
+        <aside className="min-w-0 space-y-4 lg:sticky lg:top-6 lg:self-start">
+          <nav aria-label="Sections">
+            <ol
+              className="flex gap-1.5 overflow-x-auto pb-1 lg:flex-col
+                lg:overflow-visible"
+            >
+              {SECTIONS.map((section) => (
+                <li key={section.id} className="shrink-0">
+                  <SectionLink
+                    section={section}
+                    active={section.id === current}
+                    problems={problemCount(section.id)}
+                    started={section.started(state)}
+                    onOpen={() => open(section.id)}
+                  />
+                </li>
+              ))}
+            </ol>
+          </nav>
+          <div className="flex flex-wrap gap-2 lg:flex-col">
+            {doc && (
+              <Link
+                to={`/author/cases/${doc.id}/preview`}
+                className={`${SECONDARY} text-center`}
               >
-                {doc ? "Save" : "Create draft"}
-              </button>
+                Preview
+              </Link>
             )}
             {canSubmit && (
               <button
@@ -275,14 +335,6 @@ function EditorForm({ doc }) {
                 Submit for review
               </button>
             )}
-            {doc && (
-              <Link
-                to={`/author/cases/${doc.id}/preview`}
-                className={SECONDARY}
-              >
-                Preview
-              </Link>
-            )}
             {canDelete && (
               <button
                 type="button"
@@ -291,6 +343,32 @@ function EditorForm({ doc }) {
                 className={`${BUTTON} border border-danger text-danger`}
               >
                 Delete
+              </button>
+            )}
+          </div>
+        </aside>
+
+        <div className="min-w-0 space-y-5">
+          <div
+            className="sticky top-0 z-10 flex flex-wrap items-center gap-3
+              rounded-2xl border border-line bg-panel/95 p-4
+              backdrop-blur-md"
+          >
+            <h1 className="mr-auto font-serif text-2xl font-black">
+              {state.title.trim() || (doc ? "Untitled case" : "New case")}
+            </h1>
+            {doc && <CaseStatusChip status={doc.status} />}
+            <p role="status" className="text-sm text-muted">
+              {dirty ? "Unsaved changes" : doc ? `Saved · v${doc.version}` : ""}
+            </p>
+            {!readOnly && (
+              <button
+                type="button"
+                onClick={saveNow}
+                disabled={busy || (doc && !dirty)}
+                className={doc ? SECONDARY : PRIMARY}
+              >
+                {doc ? "Save" : "Create draft"}
               </button>
             )}
           </div>
@@ -331,6 +409,7 @@ function EditorForm({ doc }) {
           {problems && (
             <ProblemList
               problems={problems}
+              onJump={jumpTo}
               title={
                 lastError?.code === "CASE_NOT_READY"
                   ? "Not ready for review yet"
@@ -345,7 +424,30 @@ function EditorForm({ doc }) {
           )}
 
           {doc && <CaseHistory caseId={doc.id} />}
-          <EditorSections />
+          <EditorSections current={current} />
+
+          <div className="flex items-center justify-between gap-3">
+            {previous ? (
+              <button
+                type="button"
+                onClick={() => open(previous.id)}
+                className={SECONDARY}
+              >
+                &larr; {previous.title}
+              </button>
+            ) : (
+              <span />
+            )}
+            {next && (
+              <button
+                type="button"
+                onClick={() => open(next.id)}
+                className={SECONDARY}
+              >
+                {next.title} &rarr;
+              </button>
+            )}
+          </div>
         </div>
       </div>
 
