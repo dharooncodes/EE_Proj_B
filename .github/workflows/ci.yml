@@ -1,7 +1,8 @@
 # Author:      Wajid Ali Saleem Chaudhry
 # Description: CI for every PR and every push to main — client checks,
-#              Python server lint + tests, database tests, dependency
-#              audit (S19) and secret scanning (S17).
+#              Python server lint + tests, database tests, browser
+#              smoke test, dependency audit (S19) and secret scanning
+#              (S17).
 
 name: CI
 
@@ -68,6 +69,43 @@ jobs:
       # Schema tests plus API tests (incl. a real Supabase login)
       - run: uv run pytest tests_db
         working-directory: server
+
+  # --- Browser smoke test of the player journey (Phase 7a) ---
+  e2e:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - uses: astral-sh/setup-uv@v10.3.2
+        with:
+          working-directory: server
+      - run: uv sync --locked
+        working-directory: server
+      - run: npx supabase start
+      # The templates already hold the local values; only the anon key
+      # comes from the running stack (public, local only)
+      - name: Write local .env files
+        run: |
+          cp server/.env.example server/.env
+          eval "$(npx supabase status -o env | grep '^ANON_KEY=')"
+          sed "s|^VITE_SUPABASE_ANON_KEY=.*|VITE_SUPABASE_ANON_KEY=$ANON_KEY|" \
+            client/.env.example > client/.env
+      - run: npm run build
+      - run: npx -w e2e playwright install --with-deps chromium
+      # Playwright starts the API and the preview server itself
+      - run: npm run test:e2e
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: playwright-report
+          path: |
+            e2e/playwright-report/
+            e2e/test-results/
+          retention-days: 7
 
   # --- Known vulnerabilities in dependencies (S19) ---
   audit:

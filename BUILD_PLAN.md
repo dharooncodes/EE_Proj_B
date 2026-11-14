@@ -552,10 +552,20 @@ Everything outside the code itself that a real deployment to
 university users needs. Comes after the security review so the
 hosting setup includes the S16 headers, CORS and rate limits.
 
+**7a — Smoke test first** (moved here from Phase 8 on 2026-11-11, so
+nothing is deployed or demoed without proof the main journey works):
+a Playwright test signs in, plays a case, submits and checks the score
+and stats, in CI on every PR against a fresh local Supabase. It takes
+`BASE_URL`, so the same test checks staging after each deploy (7b).
+**Done when:** the smoke test runs in CI.
+
+**7b — Launch readiness:**
+
 - **Hosting & deployment** — pick a host (§9), container or build
   config committed to the repo, HTTPS, separate staging and
   production environments with their own secrets, a written deploy
-  and rollback procedure
+  and rollback procedure; a deploy only counts once the 7a smoke test
+  passes against staging
 - **Monitoring** — error tracking for client and API (no tokens or
   personal data sent, per S20), an uptime check on `GET /health`,
   and an alert that reaches a team member
@@ -584,14 +594,14 @@ marked TODO).
 and a tested restore, the privacy policy and accessibility statement
 are published, and `main` is protected.
 
-### Phase 8 — End-to-end & polish
-- Playwright smoke test: log in → play case → submit → see score,
-  committed and run in CI (replaces the ad-hoc browser scripts)
+### Phase 8 — Polish
 - Error states, loading states
 - Bring the main bundle back under Vite's 500 kB warning (more
   lazy-loaded routes)
+- (The Playwright smoke test moved to Phase 7a.)
 
-**Done when:** the E2E test runs in CI.
+**Done when:** every page has designed error and loading states and
+the build gives no bundle-size warning.
 
 ## 9. Open decisions
 
