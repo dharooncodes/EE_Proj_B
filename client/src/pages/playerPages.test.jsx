@@ -15,7 +15,7 @@ import { apiUrl, server } from "../test/server.js"
 const signedIn = { session: makeSession() }
 
 describe("Disciplines", () => {
-  // Cards with cases link on; empty ones say so and are not links
+  // Cards with cases link on; empty ones are a plain list below
   it("shows the grid with counts", async () => {
     servePlayerApi()
     renderRoute("/disciplines", signedIn)
@@ -24,7 +24,10 @@ describe("Disciplines", () => {
     })
     expect(link).toHaveAttribute("href", "/disciplines/internal-medicine")
     screen.getByRole("link", { name: /Geriatrics 2 cases/ })
-    expect(screen.getByText("Coming soon").closest("a")).toBeNull()
+    // Empty ones are listed under Coming soon, not as links
+    const soon = screen.getByRole("region", { name: "Coming soon" })
+    expect(within(soon).getByText("Family Medicine").closest("a")).toBeNull()
+    expect(screen.queryByRole("link", { name: /Family Medicine/ })).toBeNull()
   })
 
   // The stats strip sits beside the title

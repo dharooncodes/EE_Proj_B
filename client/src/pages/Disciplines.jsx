@@ -1,7 +1,7 @@
 // Author:      Wajid Ali Saleem Chaudhry
 // Description: Discipline grid — first page after sign-in. A Continue
-//              card resumes an unfinished case; each discipline card
-//              leads to its cases.
+//              card resumes an unfinished case; disciplines with cases
+//              are cards leading to them, the rest a short list below.
 
 import { Link } from "react-router"
 import { LoadError, Loading } from "../components/Loading.jsx"
@@ -15,8 +15,8 @@ const ECG_POINTS =
   "0,20 70,20 80,20 86,4 92,36 98,20 170,20 180,20 186,8 192,32 " +
   "198,20 240,20"
 
-// ECG trace for playable disciplines, a flat line for empty ones
-function Trace({ live }) {
+// The ECG trace drawn across each playable discipline's card
+function Trace() {
   return (
     <svg
       aria-hidden="true"
@@ -24,46 +24,63 @@ function Trace({ live }) {
       preserveAspectRatio="none"
       className="mt-3.5 block h-10 w-full"
     >
-      {live ? (
-        <polyline
-          fill="none"
-          stroke="var(--accent)"
-          strokeWidth="2"
-          vectorEffect="non-scaling-stroke"
-          points={ECG_POINTS}
-        />
-      ) : (
-        <line
-          x1="0"
-          y1="20"
-          x2="240"
-          y2="20"
-          stroke="var(--line)"
-          strokeWidth="2"
-          vectorEffect="non-scaling-stroke"
-        />
-      )}
+      <polyline
+        fill="none"
+        stroke="var(--accent)"
+        strokeWidth="2"
+        vectorEffect="non-scaling-stroke"
+        points={ECG_POINTS}
+      />
     </svg>
   )
 }
 
-// Card body: name, case count and trace
-function CardBody({ discipline }) {
+// A discipline with cases: name, trace and count, linking to its cases
+function DisciplineCard({ discipline }) {
   const count = discipline.caseCount
   return (
-    <>
+    <Link
+      to={`/disciplines/${discipline.slug}`}
+      className="block h-full rounded-2xl border border-line bg-panel p-5
+        transition hover:-translate-y-0.5 hover:border-accent"
+    >
       <span className="block font-serif text-2xl font-bold leading-tight">
         {discipline.name}
       </span>{" "}
-      <Trace live={count > 0} />
+      <Trace />
       <span className="mt-2.5 block font-mono text-sm text-muted">
-        {count === 0 ? "Coming soon" : `${count} case${count === 1 ? "" : "s"}`}
+        {count} case{count === 1 ? "" : "s"}
       </span>
-    </>
+    </Link>
   )
 }
 
-const CARD = "block h-full rounded-2xl border p-5"
+// Disciplines without cases yet, as one short wrapped list of names
+function ComingSoon({ disciplines }) {
+  if (disciplines.length === 0) return null
+  return (
+    <section aria-labelledby="coming-soon-heading" className="mt-10">
+      <h2
+        id="coming-soon-heading"
+        className="text-xs font-extrabold uppercase tracking-[0.12em]
+          text-muted"
+      >
+        Coming soon
+      </h2>
+      <ul className="mt-3 flex flex-wrap gap-2">
+        {disciplines.map((discipline) => (
+          <li
+            key={discipline.id}
+            className="rounded-full border border-dashed border-line px-3
+              py-1 text-sm text-muted"
+          >
+            {discipline.name}
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
+}
 
 // "Pick up where you left off" — the newest unfinished attempt, if any.
 // Sessions arrive newest first. Attempts at a case that has since been
@@ -103,9 +120,11 @@ function ContinueCard() {
   )
 }
 
-// Grid of every discipline; empty ones are shown but not links
+// Cards for disciplines with cases, then the ones still to come
 export function Disciplines() {
   const disciplines = useDisciplines()
+  const playable = disciplines.data?.filter((d) => d.caseCount > 0) ?? []
+  const upcoming = disciplines.data?.filter((d) => d.caseCount === 0) ?? []
 
   return (
     <section className="mx-auto w-full max-w-[75rem] px-6 py-10 sm:px-10">
@@ -124,28 +143,22 @@ export function Disciplines() {
         />
       )}
       {disciplines.data && (
-        <ul
-          className="grid grid-cols-[repeat(auto-fill,minmax(15rem,1fr))]
-            gap-4"
-        >
-          {disciplines.data.map((discipline) => (
-            <li key={discipline.id}>
-              {discipline.caseCount > 0 ? (
-                <Link
-                  to={`/disciplines/${discipline.slug}`}
-                  className={`${CARD} border-line bg-panel transition
-                    hover:-translate-y-0.5 hover:border-accent`}
-                >
-                  <CardBody discipline={discipline} />
-                </Link>
-              ) : (
-                <div className={`${CARD} border-dashed border-line text-muted`}>
-                  <CardBody discipline={discipline} />
-                </div>
-              )}
-            </li>
-          ))}
-        </ul>
+        <>
+          {playable.length === 0 && (
+            <p className="text-muted">No cases are published yet.</p>
+          )}
+          <ul
+            className="grid grid-cols-[repeat(auto-fill,minmax(15rem,1fr))]
+              gap-4"
+          >
+            {playable.map((discipline) => (
+              <li key={discipline.id}>
+                <DisciplineCard discipline={discipline} />
+              </li>
+            ))}
+          </ul>
+          <ComingSoon disciplines={upcoming} />
+        </>
       )}
     </section>
   )
