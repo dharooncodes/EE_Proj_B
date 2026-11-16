@@ -46,10 +46,12 @@ function EditorSection({ id, title, listPath, children }) {
     <section
       id={`section-${id}`}
       aria-labelledby={`section-${id}-heading`}
-      className="scroll-mt-24 space-y-4 rounded-xl border border-line
-        bg-panel p-6"
+      className="space-y-4 rounded-2xl border border-line bg-panel p-6"
     >
-      <h2 id={`section-${id}-heading`} className="font-serif text-xl">
+      <h2
+        id={`section-${id}-heading`}
+        className="font-serif text-2xl font-bold"
+      >
         {title}
       </h2>
       {listProblem && (
@@ -501,17 +503,18 @@ function Answer() {
   )
 }
 
-// Every section, in the order SECTIONS lists them for the side nav
-export function EditorSections() {
-  return (
-    <>
-      <Basics />
-      <Patient />
-      <History />
-      <Timeline />
-      <Actions />
-      <Symptoms />
-      <Answer />
-    </>
-  )
+const SECTION_VIEWS = {
+  basics: Basics,
+  patient: Patient,
+  history: History,
+  timeline: Timeline,
+  actions: Actions,
+  symptoms: Symptoms,
+  answer: Answer,
+}
+
+// The one section being edited (ids as in SECTIONS)
+export function EditorSections({ current }) {
+  const View = SECTION_VIEWS[current]
+  return <View />
 }

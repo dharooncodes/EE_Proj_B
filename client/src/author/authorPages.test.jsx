@@ -127,6 +127,15 @@ function serveAuthor({ doc = DOC, rows = [ROW], role = "author" } = {}) {
 const editorReady = () =>
   screen.findByRole("heading", { level: 1, name: DOC.title })
 
+// Show one editor section from the sidebar (one is visible at a time)
+const openSection = (name) =>
+  user.click(
+    within(screen.getByRole("navigation", { name: "Sections" })).getByRole(
+      "button",
+      { name: new RegExp(`^${name}`) },
+    ),
+  )
+
 describe("Author case list", () => {
   // Rows link to the editor; filters ask the server for one status
   it("lists cases and filters by status", async () => {
@@ -175,6 +184,7 @@ describe("Case editor: new case", () => {
     const { router } = renderRoute("/author/cases/new", signedIn)
     await user.type(await screen.findByLabelText("Title"), "New one")
     await user.selectOptions(await screen.findByLabelText("Discipline"), "d1")
+    await openSection("Patient & vitals")
     await user.type(screen.getByLabelText("Patient name"), "Ben")
     await user.type(screen.getByLabelText("Age"), "40")
     await user.type(screen.getByLabelText("Sex"), "Male")
@@ -202,7 +212,54 @@ describe("Case editor: new case", () => {
     const problems = await screen.findByRole("alert")
     expect(problems).toHaveTextContent("patientAge: Enter a whole number")
     expect(sent.post).toEqual([])
+    // The sidebar counts it against its section
+    const sections = screen.getByRole("navigation", { name: "Sections" })
+    within(sections).getByRole("button", {
+      name: "Patient & vitals, 1 problem",
+    })
+    await openSection("Patient & vitals")
     expect(screen.getByLabelText("Age")).toHaveAttribute("aria-invalid", "true")
+  })
+})
+
+describe("Case editor: sections", () => {
+  // One section at a time; Next/Back and the sidebar move between them
+  it("shows one section at a time", async () => {
+    serveAuthor()
+    renderRoute("/author/cases/case-1", signedIn)
+    await editorReady()
+    const sections = screen.getByRole("navigation", { name: "Sections" })
+    expect(
+      within(sections).getByRole("button", { name: /^Basics/ }),
+    ).toHaveAttribute("aria-current", "step")
+    expect(screen.queryByLabelText("Patient name")).toBeNull()
+
+    await user.click(screen.getByRole("button", { name: "Patient & vitals →" }))
+    expect(screen.getByLabelText("Patient name")).toHaveValue("Ada Patient")
+    expect(screen.queryByLabelText("Title")).toBeNull()
+
+    await user.click(screen.getByRole("button", { name: "← Basics" }))
+    expect(screen.getByLabelText("Title")).toHaveValue(DOC.title)
+  })
+
+  // Sections with content are ticked; empty ones are not
+  it("ticks started sections", async () => {
+    serveAuthor()
+    renderRoute("/author/cases/new", signedIn)
+    const sections = await screen.findByRole("navigation", {
+      name: "Sections",
+    })
+    within(sections).getByRole("button", { name: "History" })
+    await user.type(screen.getByLabelText("Title"), "New one")
+    within(sections).getByRole("button", { name: "Basics, started" })
+  })
+
+  // No axe violations in the sectioned editor
+  it("is accessible", async () => {
+    serveAuthor()
+    const { container } = renderRoute("/author/cases/case-1", signedIn)
+    await editorReady()
+    expect(await a11yViolations(container)).toEqual([])
   })
 })
 
@@ -255,10 +312,12 @@ describe("Case editor: saving", () => {
     const sent = serveAuthor()
     renderRoute("/author/cases/case-1", signedIn)
     await editorReady()
+    await openSection("Investigations")
     await user.click(screen.getByRole("button", { name: "Add action" }))
     const action = screen.getByRole("group", { name: "Action 2" })
     await user.type(within(action).getByLabelText("Label"), "D-dimer")
 
+    await openSection("Symptoms")
     await user.click(screen.getByRole("button", { name: "Add symptom" }))
     const symptom = screen.getByRole("group", { name: "Symptom 2" })
     await user.type(within(symptom).getByLabelText("Name"), "Raised D-dimer")
@@ -279,6 +338,7 @@ describe("Case editor: saving", () => {
     const sent = serveAuthor()
     renderRoute("/author/cases/case-1", signedIn)
     await editorReady()
+    await openSection("Investigations")
     await user.click(screen.getByRole("button", { name: "Add action" }))
     const second = screen.getByRole("group", { name: "Action 2" })
     await user.selectOptions(within(second).getByLabelText("Kind"), "consult")
@@ -297,6 +357,7 @@ describe("Case editor: saving", () => {
   })
 
   // Server problems are listed, mark their inputs and link to them
+  // (the link opens the input's section first)
   it("shows the server's problems", async () => {
     serveAuthor()
     server.use(
@@ -316,15 +377,15 @@ describe("Case editor: saving", () => {
 
     const list = await screen.findByRole("alert")
     expect(list).toHaveTextContent("Please fix these first")
-    const label = within(
-      screen.getByRole("group", { name: "Action 1" }),
-    ).getByLabelText("Label")
-    expect(label).toHaveAttribute("aria-invalid", "true")
-    expect(label).toHaveAccessibleDescription("Another action has this label")
     await user.click(
       within(list).getByRole("link", { name: "actions[0].label" }),
     )
+    const label = within(
+      screen.getByRole("group", { name: "Action 1" }),
+    ).getByLabelText("Label")
     expect(label).toHaveFocus()
+    expect(label).toHaveAttribute("aria-invalid", "true")
+    expect(label).toHaveAccessibleDescription("Another action has this label")
   })
 
   // Someone else saved first: say so, and reload on request
@@ -360,10 +421,15 @@ describe("Case editor: review fixes", () => {
     serveAuthor()
     renderRoute("/author/cases/case-1", signedIn)
     await editorReady()
+    await openSection("Timeline")
+    screen.getByRole("group", { name: "Event 1" })
     expect(screen.queryByRole("button", { name: "Move Event 1 up" })).toBeNull()
+    await openSection("Symptoms")
+    screen.getByRole("group", { name: "Symptom 1" })
     expect(
       screen.queryByRole("button", { name: "Move Symptom 1 down" }),
     ).toBeNull()
+    await openSection("Investigations")
     expect(
       screen.getByRole("button", { name: "Move Action 1 up" }),
     ).toBeInTheDocument()
@@ -387,9 +453,11 @@ describe("Case editor: review fixes", () => {
     await user.type(screen.getByLabelText("Title"), "!")
     await user.click(screen.getByRole("button", { name: "Save" }))
     await waitFor(() => expect(screen.getByLabelText("Title")).toBeDisabled())
+    await openSection("Investigations")
     expect(screen.getByRole("button", { name: "Add action" })).toBeDisabled()
     release()
     expect(await screen.findByText("Saved · v2")).toBeInTheDocument()
+    await openSection("Basics")
     expect(screen.getByLabelText("Title")).toBeEnabled()
   })
 
@@ -430,9 +498,9 @@ describe("Case editor: review and locks", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "Not ready for review yet",
     )
-    expect(
-      screen.getAllByText("Add at least 2 investigations").length,
-    ).toBeGreaterThan(0)
+    // A whole-list problem shows at the top of that list's section
+    await openSection("Investigations")
+    screen.getByText("Add at least 2 investigations")
   })
 
   // Submitting saves pending edits first, then locks the form
@@ -460,10 +528,12 @@ describe("Case editor: review and locks", () => {
     expect(
       screen.getByText(/Players have attempted this case/),
     ).toBeInTheDocument()
+    await openSection("Investigations")
     expect(screen.queryByRole("button", { name: "Remove Action 1" })).toBeNull()
     const action = screen.getByRole("group", { name: "Action 1" })
     expect(within(action).getByLabelText("Cost in moves")).toBeDisabled()
     expect(within(action).getByLabelText("Label")).toBeEnabled()
+    await openSection("Answer")
     expect(screen.getByLabelText("Correct answer")).toBeDisabled()
     expect(screen.queryByRole("button", { name: "Delete" })).toBeNull()
   })
