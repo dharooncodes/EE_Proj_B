@@ -34,34 +34,45 @@ Browser ──(Supabase public key)──> Supabase Auth      (login only)
 
 ## Tables
 
-Fifteen tables and one view, in three groups.
+Seventeen tables and one view, in three groups.
 
 ### Organisations & people
 
 | Table | Holds |
 |---|---|
-| `organizations` | Us (`internal`) and each `university` |
-| `users` | One row per Supabase Auth account (same `id` as `auth.users`): role, organisation, when they accepted the terms |
+| `organizations` | Us (`internal`) and each `university`. A university has an 8-character `join_code` players use to join it; it can be rotated |
+| `users` | One row per Supabase Auth account (same `id` as `auth.users`): role, organisation, when they accepted the terms, a copy of their `email`, an optional `display_name`, and `last_active_at` / `retention_warned_at` for the inactivity rule |
+| `role_changes` | Append-only audit of every role or organisation change (join, leave, promote, demote, remove, assign) and who made it (S4) |
 
 Roles: `player`, `author`, `org_admin` (reviews and publishes their own
-university's cases), `admin`. Everyone except a player must belong to
-an organisation.
+university's cases, manages its members), `admin`. Everyone except a
+player must belong to an organisation.
+
+`users.email` is a copy taken from the verified login token, so member
+lists can show it without the API reading `auth.users`. It isn't
+unique: Supabase Auth owns uniqueness, and the copy can lag behind an
+email change until the user's next request.
 
 ### Case content (written by authors)
 
 | Table | Holds |
 |---|---|
-| `cases` | Title, summary, patient details, difficulty, status, visibility, starting moves, hint limit, and the hidden correct answer |
+| `disciplines` | The fixed list of specialties (Internal Medicine, Cardiology…) with a `slug` for URLs and a display `position`. Read-only to the API |
+| `cases` | Title, summary, discipline, patient details, difficulty, status, visibility, starting moves, hint limit, the hidden correct answer, and a `version` bumped on every save |
 | `patient_history` | Sections shown from the start (presenting complaint, medical history…) |
 | `vital_signs` | HR, BP, temperature, SpO₂… shown from the start |
 | `timeline_events` | The Patient Story feed, in story time (`story_day` 1 = admission) |
 | `investigation_actions` | What a move buys. `investigation` costs 1–2 moves; `consult` (a senior doctor's hint) costs 0 but is limited by `cases.hint_limit`. The `result_*` columns are hidden until the move is spent |
 | `symptoms` | Known from the start (`revealed_by_action_id` null) or unlocked by one action |
 | `hypothesis_categories` | Shared answer options, e.g. "Adverse Drug Reaction" |
-| `case_status_changes` | Append-only audit of every `draft` → `in_review` → `published` change and who made it (S12) |
+| `case_status_changes` | Append-only audit of every `draft` → `in_review` → `published` change, who made it, and the reviewer's `note` when a case is sent back (S12) |
 
 Deleting a case cascades to its history, vitals, timeline, actions and
 symptoms. It's refused while any player has an attempt at it.
+
+**Edit conflicts.** Every save sends the `version` it started from. A
+save naming an older version is refused, so two authors editing the
+same case never silently overwrite each other.
 
 ### Player progress (written by the game)
 
@@ -69,8 +80,8 @@ symptoms. It's refused while any player has an attempt at it.
 |---|---|
 | `player_sessions` | One **attempt** at a case: attempt number (1–3), status, moves left, points pool, when it ended, whether the answer was revealed |
 | `session_actions` | Append-only log of every action taken; it doubles as the audit trail |
-| `session_questions` | Append-only log of questions asked to ARIA |
-| `session_notes` | The player's own notes; editable and deletable |
+| `session_questions` | Append-only log of questions asked to ARIA. The API endpoint is a stub and the game has no ARIA screen yet |
+| `session_notes` | The player's own notes; editable (`updated_at` set on edit) and deletable |
 | `submissions` | The final answer: chosen category, confidence, whether it was right, score |
 | `player_stats` (view) | Total score, current streak, cases completed per player |
 
@@ -132,7 +143,10 @@ The database refuses bad data even if the API has a bug.
 | Hints are free, investigations cost 1–2 | `action_cost_by_kind` |
 | A published case has a correct answer | `published_has_answer` (S12) |
 | Staff belong to an organisation | `staff_have_org` |
-| Logs can't be edited or deleted | `app_api` only has `select, insert` on `session_actions`, `session_questions`, `submissions`, `case_status_changes` |
+| Only universities have join codes | `join_code_only_universities` |
+| A role change actually changes something | `check` on `role_changes` |
+| Logs can't be edited or deleted | `app_api` only has `select, insert` on `session_actions`, `session_questions`, `submissions`, `case_status_changes`, `role_changes` |
+| The API can't touch `id` or `accepted_terms_at`, and never deletes users or organisations | Column-level `grant update` on `users`; no `delete` grant on either table |
 
 ---
 
@@ -143,13 +157,37 @@ The database refuses bad data even if the API has a bug.
 | `anon`, `authenticated` (browser) | Nothing: no grants on our tables, views or functions, and RLS with no policies for them. New tables start locked down too, because Supabase's default grants are revoked |
 | `app_api` (group, `nologin`) | Only the privileges listed in [`…_security.sql`](migrations/20261018120200_security.sql) and [`…_game_rules.sql`](migrations/20261019120000_game_rules.sql). No access to the `auth` schema, where password hashes live |
 | `api_server` (login, member of `app_api`) | What the API connects as, via `DATABASE_URL` in `server/.env` |
+| `retention_job` (group, `nologin`) | The daily retention job. Reads a few `users` columns, sets `retention_warned_at`, and calls its own `app_private` functions. **Not** a member of `app_api` (S21) |
+| `retention` (login, member of `retention_job`) | What the retention job connects as |
 
-**Locally**, `seed.sql` creates `api_server` with the password
-`api-local-dev`. **In production**, someone creates it once by hand
-with a real password. No production credential ever goes in git (S17).
+**Locally**, `seed.sql` creates `api_server` (password `api-local-dev`)
+and `retention` (password `job-local-dev`). **In production**, someone
+creates both once by hand with real passwords. No production
+credential ever goes in git (S17).
 
 `player_stats` is `security_invoker`, so it runs with the caller's
 privileges and RLS rather than its owner's.
+
+### Deleting accounts (`app_private`)
+
+Anything that deletes an account lives in the `app_private` schema.
+Supabase's REST API never exposes that schema, and execute rights on its
+functions are granted one by one (PUBLIC's default is revoked). Each
+function is `security definer` with an empty `search_path`, so it can
+reach `auth.users` without either role being able to read it.
+
+| Function | Called by | Does |
+|---|---|---|
+| `delete_account` | API (`DELETE /me`) | Deletes the caller's own account; refuses the last internal admin |
+| `account_exists` | API | Tells "no profile yet" apart from "account deleted" without reading `auth` |
+| `lock_admins` | API (role and member changes) | Serialises anything that could remove the last internal admin |
+| `is_last_admin`, `remove_account` | Only the functions above | Internal helpers; no role can call them directly |
+| `delete_inactive_account` | Retention job | Deletes an account only if it's still inactive after 730 days and was warned at least 30 days ago. The periods are fixed in the function, so the job can't widen them |
+| `purge_orphan_auth_users` | Retention job | Removes sign-ups older than 30 days that never created a profile (at most 500 per run) |
+| `trim_auth_audit` | Retention job | Deletes Supabase Auth audit rows (emails, IPs) older than 90 days |
+
+The rules behind the job (when to warn, when to delete) are in
+[`server/app/domain/retention.py`](../server/app/domain/retention.py).
 
 ---
 
@@ -157,10 +195,16 @@ privileges and RLS rather than its owner's.
 
 [`seed.sql`](seed.sql) runs after the migrations on every
 `npx supabase db reset` and is **local development data only**. It
-creates the `api_server` login, two organisations, the four test
-accounts listed in the [root README](../README.md#database), and two
-sample cases. The seeded answers still need clinical sign-off before
-they're used anywhere real (marked `TODO` in the file).
+creates the `api_server` and `retention` logins, three organisations
+(us and two universities, so "org A can't see org B" can be tested),
+the six test accounts listed in the
+[root README](../README.md#database), and two sample cases. The seeded
+answers still need clinical sign-off before they're used anywhere real
+(marked `TODO` in the file).
+
+The disciplines list is not seed data: the
+[`…_disciplines.sql`](migrations/20261030120000_disciplines.sql)
+migration inserts it, so every database has it.
 
 ```bash
 npx supabase start       # start Postgres + Auth in Docker
