@@ -19,34 +19,42 @@ import { apiUrl, server } from "../test/server.js"
 const signedIn = { session: makeSession() }
 const user = userEvent.setup()
 
-// Header link names as shown now
-function headerLinks() {
-  const nav = screen.getByRole("navigation", { name: "Main" })
-  return within(nav)
+// Link names inside a header landmark or menu panel
+const linkNames = (region) =>
+  within(region)
     .getAllByRole("link")
     .map((link) => link.textContent)
-}
 
 describe("Header links by role", () => {
-  // Each role sees the staff pages it may open, in order
+  // Everyone signed in gets the same main nav
+  it("shows Cases, Leaderboard and History", async () => {
+    servePlayerApi()
+    renderRoute("/disciplines", signedIn)
+    const nav = await screen.findByRole("navigation", { name: "Main" })
+    expect(linkNames(nav)).toEqual(["Cases", "Leaderboard", "History"])
+  })
+
+  // Players get no Staff menu at all
+  it("hides the Staff menu from players", async () => {
+    servePlayerApi()
+    renderRoute("/disciplines", signedIn)
+    await screen.findByRole("button", { name: "Account menu" })
+    await screen.findByRole("heading", { name: /Pick your specialty/ })
+    expect(screen.queryByRole("button", { name: "Staff" })).toBeNull()
+  })
+
+  // Each staff role's menu lists the pages it may open, in order
   it.each([
-    ["player", []],
     ["author", ["Author"]],
     ["org_admin", ["Author", "Review", "Org"]],
     ["admin", ["Author", "Review", "Admin"]],
   ])("%s", async (role, staff) => {
     servePlayerApi({ profile: profileAs(role) })
     renderRoute("/disciplines", signedIn)
-    // Staff links appear once the profile has loaded
-    await waitFor(() =>
-      expect(headerLinks()).toEqual([
-        "Cases",
-        "History",
-        ...staff,
-        "Profile",
-        "About Us",
-      ]),
-    )
+    // The menu appears once the profile has loaded
+    await user.click(await screen.findByRole("button", { name: "Staff" }))
+    const panel = screen.getByRole("group", { name: "Staff pages" })
+    expect(linkNames(panel)).toEqual(staff)
   })
 })
 

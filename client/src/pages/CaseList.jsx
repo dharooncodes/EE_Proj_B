@@ -1,9 +1,12 @@
 // Author:      Wajid Ali Saleem Chaudhry
 // Description: One discipline's cases as rich rows — each with
-//              difficulty, where the player stands and what's next.
+//              difficulty, where the player stands and what's next —
+//              with a search box to filter them.
 
+import { useState } from "react"
 import { Link, useNavigate, useParams } from "react-router"
 import { Chip } from "../components/Chip.jsx"
+import { FIELD_CLASS } from "../components/fieldStyle.js"
 import { LoadError, Loading } from "../components/Loading.jsx"
 import { PageHeader } from "../components/PageHeader.jsx"
 import { actionLabel, caseStatus, progressByCase } from "../lib/caseStatus.js"
@@ -27,12 +30,14 @@ function Difficulty({ level }) {
           <span
             key={bar}
             className={`h-3 w-1.5 rounded-sm ${
-              bar <= filled ? "bg-accent" : "bg-line"
+              bar <= filled ? "bg-accent" : "bg-line-strong"
             }`}
           />
         ))}
       </span>
-      <span className="text-xs uppercase tracking-wider">{level}</span>
+      <span className="font-mono text-xs uppercase tracking-wider">
+        {level}
+      </span>
     </span>
   )
 }
@@ -54,22 +59,26 @@ function CaseRow({ item, progress, start }) {
 
   return (
     <li
-      className="grid gap-4 p-5 md:grid-cols-[minmax(0,1fr)_14rem_auto]
-        md:items-center"
+      className="grid gap-4 rounded-2xl border border-line bg-panel p-5
+        transition hover:border-line-strong
+        md:grid-cols-[minmax(0,1fr)_14rem_auto] md:items-center"
     >
       <div className="min-w-0">
-        <h2 className="font-serif text-xl">
+        <h2 className="font-serif text-2xl font-bold leading-tight">
           {item.title}
           {item.visibility === "org" && (
             <span className="ml-3 align-middle">
-              <Chip tone="accent-2">Org</Chip>
+              <Chip tone="strong">Org</Chip>
             </span>
           )}
         </h2>
-        <p className="mt-1 line-clamp-2 text-sm text-muted">{item.summary}</p>
+        <p className="mt-1.5 line-clamp-2 text-sm text-muted">{item.summary}</p>
       </div>
 
-      <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
+      <dl
+        className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 font-mono
+          text-sm"
+      >
         <dt className="sr-only">Difficulty</dt>
         <dd className="col-span-2">
           <Difficulty level={item.difficulty} />
@@ -103,10 +112,13 @@ function CaseRow({ item, progress, start }) {
           onClick={act}
           disabled={start.isPending}
           aria-label={`${actionLabel(status)}: ${item.title}`}
-          className="min-w-[9rem] rounded border border-accent px-4 py-2
-            text-sm font-semibold uppercase tracking-wider text-accent
-            transition hover:bg-accent hover:text-on-accent
-            disabled:opacity-50"
+          className={`min-w-[9rem] rounded-xl px-5 py-3 text-sm
+            font-extrabold uppercase tracking-widest transition
+            disabled:opacity-50 ${
+              status.action === "start"
+                ? "bg-accent text-on-accent hover:bg-accent-hover"
+                : "border border-line-strong text-ink hover:border-accent"
+            }`}
         >
           {starting ? "Opening…" : actionLabel(status)}
         </button>
@@ -120,8 +132,15 @@ function CaseRow({ item, progress, start }) {
   )
 }
 
+// True if the case's title or summary contains the search text
+const matches = (item, query) =>
+  `${item.title} ${item.summary}`
+    .toLowerCase()
+    .includes(query.trim().toLowerCase())
+
 // The discipline's cases as rows, or a reason there are none
 export function CaseList() {
+  const [query, setQuery] = useState("")
   const { slug } = useParams()
   const disciplines = useDisciplines()
   const cases = useCases(slug)
@@ -131,13 +150,17 @@ export function CaseList() {
   const discipline = disciplines.data?.find((d) => d.slug === slug)
   const progress = progressByCase(sessions.data)
   const loading = cases.isPending || sessions.isPending
+  // The box hides at one case or fewer; drop its text so it can't strand
+  // the player on "No cases match" with nothing to clear
+  const filter = (cases.data?.length ?? 0) > 1 ? query : ""
   const failed = cases.isError || sessions.isError
 
   return (
-    <section className="mx-auto w-full max-w-7xl p-6">
+    <section className="mx-auto w-full max-w-[75rem] px-6 py-10 sm:px-10">
       <Link
         to="/disciplines"
-        className="mb-4 inline-block text-sm text-muted hover:text-accent"
+        className="mb-5 inline-block font-mono text-sm text-muted
+          hover:text-accent"
       >
         &larr; All disciplines
       </Link>
@@ -158,21 +181,52 @@ export function CaseList() {
       {!loading && !failed && cases.data.length === 0 && (
         <p className="text-muted">No cases here yet.</p>
       )}
+      {!loading && !failed && cases.data.length > 1 && (
+        <div className="mb-5 max-w-md">
+          <label htmlFor="case-search" className="sr-only">
+            Search cases
+          </label>
+          <input
+            id="case-search"
+            type="search"
+            placeholder="Search cases"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            className={FIELD_CLASS}
+          />
+        </div>
+      )}
       {!loading && !failed && cases.data.length > 0 && (
-        <ul
-          className="panel-glow divide-y divide-line rounded-xl border
-            border-line bg-panel"
-        >
-          {cases.data.map((item) => (
-            <CaseRow
-              key={item.id}
-              item={item}
-              progress={progress.get(item.id)}
-              start={start}
-            />
-          ))}
-        </ul>
+        <CaseRows
+          cases={cases.data.filter((item) => matches(item, filter))}
+          query={filter}
+          progress={progress}
+          start={start}
+        />
       )}
     </section>
+  )
+}
+
+// The filtered rows, or a note that the search found nothing
+function CaseRows({ cases, query, progress, start }) {
+  if (cases.length === 0) {
+    return (
+      <p role="status" className="text-muted">
+        No cases match &ldquo;{query.trim()}&rdquo;.
+      </p>
+    )
+  }
+  return (
+    <ul className="space-y-3">
+      {cases.map((item) => (
+        <CaseRow
+          key={item.id}
+          item={item}
+          progress={progress.get(item.id)}
+          start={start}
+        />
+      ))}
+    </ul>
   )
 }

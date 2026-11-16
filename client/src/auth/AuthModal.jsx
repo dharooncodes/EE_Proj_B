@@ -21,8 +21,8 @@ const TITLES = {
 // --- Shared form pieces ---
 
 const BUTTON =
-  "w-full rounded bg-accent py-2 font-semibold uppercase " +
-  "tracking-wider text-on-accent transition hover:opacity-90 " +
+  "w-full rounded-lg bg-accent py-2.5 font-bold uppercase " +
+  "tracking-widest text-on-accent transition hover:bg-accent-hover " +
   "disabled:cursor-not-allowed disabled:opacity-50"
 
 // Labelled input
@@ -276,7 +276,7 @@ function Tab({ view, current, onSelect }) {
       onClick={() => onSelect(view)}
       className={`w-1/2 border-b-2 py-2 font-semibold transition-colors ${
         selected
-          ? "border-accent-2 text-accent-2"
+          ? "border-line-strong text-ink-2"
           : "border-transparent text-muted hover:text-ink"
       }`}
     >

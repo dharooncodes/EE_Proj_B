@@ -1,5 +1,5 @@
 // Author:      Wajid Ali Saleem Chaudhry
-// Description: About Us page from about_us.html — the team.
+// Description: About Us page — the team behind the game.
 
 import { PageHeader } from "../components/PageHeader.jsx"
 import { STUDIO, TEAM } from "../content/team.js"
@@ -19,8 +19,8 @@ export function About() {
         {TEAM.map((member) => (
           <li
             key={member.name}
-            className="panel-glow flex flex-col items-center gap-3
-              rounded-xl border border-line bg-panel p-6 text-center"
+            className="flex flex-col items-center gap-3 rounded-2xl border
+              border-line bg-panel p-6 text-center"
           >
             <span
               aria-hidden="true"
@@ -30,10 +30,8 @@ export function About() {
             >
               {initials(member.name)}
             </span>
-            <h2 className="font-bold uppercase tracking-wider">
-              {member.name}
-            </h2>
-            <p className="text-sm text-muted">{member.role}</p>
+            <h2 className="font-serif text-xl font-bold">{member.name}</h2>
+            <p className="font-mono text-sm text-muted">{member.role}</p>
           </li>
         ))}
       </ul>

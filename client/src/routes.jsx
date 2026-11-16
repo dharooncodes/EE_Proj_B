@@ -12,6 +12,7 @@ import { CrashPage } from "./pages/CrashPage.jsx"
 import { Disciplines } from "./pages/Disciplines.jsx"
 import { History } from "./pages/History.jsx"
 import { Landing } from "./pages/Landing.jsx"
+import { Leaderboard } from "./pages/Leaderboard.jsx"
 import { NotFound } from "./pages/NotFound.jsx"
 import { PlayRoute } from "./pages/Play.jsx"
 import { Profile } from "./pages/Profile.jsx"
@@ -54,6 +55,7 @@ export const routes = [
           { path: "/disciplines", element: <Disciplines /> },
           { path: "/disciplines/:slug", element: <CaseList /> },
           { path: "/history", element: <History /> },
+          { path: "/leaderboard", element: <Leaderboard /> },
           { path: "/play/:sessionId", element: <PlayRoute /> },
           { path: "/profile", element: <Profile /> },
           staffArea(AUTHOR_ROLES, [

@@ -8,6 +8,7 @@ import { HttpResponse, http } from "msw"
 import { describe, expect, it } from "vitest"
 import { makeSession } from "../test/fakeAuth.js"
 import { CASE, servePlayerApi, summary } from "../test/fixtures.js"
+import { BRIEFING } from "../test/playFixtures.js"
 import { a11yViolations, renderRoute } from "../test/render.jsx"
 import { apiUrl, server } from "../test/server.js"
 
@@ -59,6 +60,63 @@ describe("Disciplines", () => {
     const { container } = renderRoute("/disciplines", signedIn)
     await screen.findByRole("link", { name: /Internal Medicine/ })
     expect(await a11yViolations(container)).toEqual([])
+  })
+})
+
+describe("Continue card", () => {
+  // An unfinished attempt gets a Resume link straight back into play
+  it("resumes the newest unfinished case", async () => {
+    servePlayerApi({
+      sessions: [
+        summary({ id: "s9", status: "completed", isCorrect: true }),
+        summary({ id: "s2", movesRemaining: 7, pointsRemaining: 700 }),
+      ],
+    })
+    server.use(http.get(apiUrl("/cases/c1"), () => HttpResponse.json(BRIEFING)))
+    renderRoute("/disciplines", signedIn)
+    const resume = await screen.findByRole("link", { name: "Resume case" })
+    expect(resume).toHaveAttribute("href", "/play/s2")
+    screen.getByText("7 moves left · 700 pts")
+  })
+
+  // A case withdrawn since the attempt began (briefing 404s) gets none
+  it("skips a case that is no longer available", async () => {
+    servePlayerApi({ sessions: [summary({ id: "s2" })] })
+    server.use(
+      http.get(apiUrl("/cases/c1"), () =>
+        HttpResponse.json({ code: "NOT_FOUND" }, { status: 404 }),
+      ),
+    )
+    renderRoute("/disciplines", signedIn)
+    await screen.findByRole("link", { name: /Internal Medicine/ })
+    await waitFor(() =>
+      expect(screen.queryByRole("link", { name: "Resume case" })).toBeNull(),
+    )
+  })
+
+  // Nothing unfinished, no card
+  it("is absent with nothing in progress", async () => {
+    servePlayerApi()
+    renderRoute("/disciplines", signedIn)
+    await screen.findByRole("link", { name: /Internal Medicine/ })
+    expect(screen.queryByRole("link", { name: "Resume case" })).toBeNull()
+  })
+})
+
+describe("Landing", () => {
+  // Signed out, Start a case goes through sign-in, back to the cases
+  it("sends visitors to sign in first", async () => {
+    const { router } = renderRoute("/")
+    await userEvent.click(screen.getByRole("link", { name: "Start a case" }))
+    expect(router.state.location.search).toBe("?auth=login&next=%2Fdisciplines")
+  })
+
+  // Signed in, it goes straight to the cases
+  it("sends players to the cases", async () => {
+    servePlayerApi()
+    renderRoute("/", signedIn)
+    await userEvent.click(screen.getByRole("link", { name: "Start a case" }))
+    await screen.findByRole("heading", { name: /Pick your specialty/ })
   })
 })
 
@@ -127,6 +185,24 @@ describe("CaseList", () => {
     servePlayerApi({ cases: [] })
     renderRoute("/disciplines/nothing-here", signedIn)
     await screen.findByText("No cases here yet.")
+  })
+
+  // Search narrows the list by title or summary, and says when nothing
+  // matches
+  it("filters cases by search", async () => {
+    const second = { ...CASE, id: "c2", title: "A Fall at Home" }
+    servePlayerApi({ cases: [CASE, second] })
+    renderRoute("/disciplines/internal-medicine", signedIn)
+    const search = await screen.findByRole("searchbox", {
+      name: "Search cases",
+    })
+    await userEvent.type(search, "fall")
+    screen.getByText("A Fall at Home")
+    expect(screen.queryByText(CASE.title)).toBeNull()
+
+    await userEvent.clear(search)
+    await userEvent.type(search, "zebra")
+    screen.getByText("No cases match “zebra”.")
   })
 
   it("is accessible", async () => {

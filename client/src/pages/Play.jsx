@@ -1,6 +1,7 @@
 // Author:      Wajid Ali Saleem Chaudhry
-// Description: The play view from homepage.html — actions on the left,
-//              evidence and accusation centre, patient file on the right.
+// Description: The play view — case header with moves and points,
+//              then actions, evidence + verdict and the patient file as
+//              three columns (one section at a time on phones).
 
 import { useState } from "react"
 import { Link, useParams } from "react-router"
@@ -33,51 +34,82 @@ function Failure({ error, what, retry }) {
   return <LoadError message={`Could not load this ${what}.`} onRetry={retry} />
 }
 
-// Side panels scroll on their own on wide screens, as in the mockup
+// Wide screens: three columns, side panels sticky and self-scrolling
 const SIDE_PANEL =
-  "bg-field/40 p-4 lg:sticky lg:top-0 lg:max-h-dvh lg:overflow-y-auto"
+  "rounded-2xl border border-line bg-panel p-5 lg:sticky lg:top-4 " +
+  "lg:max-h-[calc(100dvh-2rem)] lg:overflow-y-auto"
 
-// Strip under the header: which case, moves and points left, exit
-function PlayBar({ brief, session, exitPath, playable }) {
+// Phone section tabs, in order
+const SECTIONS = [
+  { id: "brief", label: "Brief" },
+  { id: "evidence", label: "Evidence" },
+  { id: "actions", label: "Actions" },
+]
+
+// Big serif number over a small caps label
+function Counter({ value, label, accent = false }) {
+  return (
+    <p className="text-center">
+      <span
+        className={`block font-serif text-4xl font-black leading-none
+          sm:text-5xl ${accent ? "text-accent" : ""}`}
+      >
+        {value}
+      </span>{" "}
+      <span
+        className="text-[0.7rem] font-extrabold uppercase tracking-[0.12em]
+          text-muted"
+      >
+        {label}
+      </span>
+    </p>
+  )
+}
+
+// Moves and points left, plus the way out
+function Counters({ session, exitPath, playable }) {
+  return (
+    <div className="flex items-center gap-5 sm:gap-6">
+      <Counter
+        value={session.movesRemaining}
+        label={`of ${session.startingMoves} moves left`}
+      />
+      <span aria-hidden="true" className="h-12 w-px bg-line" />
+      <Counter value={session.pointsRemaining} label="points" accent />
+      <Link
+        to={exitPath}
+        className="ml-1 rounded-lg border border-line-strong px-4 py-3
+          text-xs font-extrabold uppercase tracking-widest text-ink
+          transition hover:border-accent"
+      >
+        {playable ? "Save & Exit" : "Back to cases"}
+      </Link>
+    </div>
+  )
+}
+
+// Phone-only switcher between the three sections
+function SectionTabs({ current, onChange, evidenceCount }) {
   return (
     <div
-      className="flex flex-wrap items-center justify-between gap-3
-        border-b border-line bg-panel/60 px-4 py-2.5 sm:px-6"
+      role="group"
+      aria-label="Case sections"
+      className="flex border-b border-line bg-header px-4 lg:hidden"
     >
-      <span
-        className="rounded border border-line bg-field px-2.5 py-1
-          font-mono text-xs uppercase tracking-[0.08em] text-muted"
-      >
-        {brief.discipline.name} · Attempt {session.attempt}
-      </span>
-      <div className="flex flex-wrap items-center gap-3">
-        <span
-          className="rounded border border-warn px-3 py-1 font-mono
-            text-xs text-warn"
+      {SECTIONS.map((section) => (
+        <button
+          key={section.id}
+          type="button"
+          aria-pressed={current === section.id}
+          onClick={() => onChange(section.id)}
+          className="flex-1 border-b-[3px] border-transparent py-3.5 text-xs
+            font-extrabold uppercase tracking-widest text-muted
+            aria-pressed:border-accent aria-pressed:text-ink"
         >
-          <span className="text-base font-semibold">
-            {session.movesRemaining}
-          </span>{" "}
-          / {session.startingMoves} moves left
-        </span>
-        <span
-          className="rounded border border-accent px-3 py-1 font-mono
-            text-xs text-accent"
-        >
-          <span className="text-base font-semibold">
-            {session.pointsRemaining}
-          </span>{" "}
-          pts available
-        </span>
-        <Link
-          to={exitPath}
-          className="rounded border border-accent-2 px-3 py-1 text-xs
-            font-semibold uppercase tracking-wider text-accent-2
-            hover:bg-accent-2 hover:text-on-accent"
-        >
-          {playable ? "Save & Exit" : "Back to cases"}
-        </Link>
-      </div>
+          {section.label}
+          {section.id === "evidence" && ` · ${evidenceCount}`}
+        </button>
+      ))}
     </div>
   )
 }
@@ -90,7 +122,9 @@ function HiddenCase({ session, categories }) {
   return (
     <div className="mx-auto w-full max-w-3xl space-y-6 p-6">
       <div>
-        <h1 className="font-serif text-3xl">Case no longer available</h1>
+        <h1 className="font-serif text-4xl font-black">
+          Case no longer available
+        </h1>
         <p className="mt-2 text-sm text-muted">
           This case has been withdrawn or is no longer shared with you, so its
           details can&apos;t be shown.
@@ -128,6 +162,7 @@ function Play({ sessionId }) {
   const reveal = useReveal(sessionId)
   const start = useStartSession()
   const [popup, setPopup] = useState(null) // consultant advice shown
+  const [section, setSection] = useState(null) // phone tab; null = auto
 
   if (session.isError) {
     return (
@@ -166,6 +201,17 @@ function Play({ sessionId }) {
   const playable = attempt.status === "in_progress"
   const caseListPath = `/disciplines/${brief.discipline.slug}`
   const failed = [takeAction, submit, reveal, start].find((m) => m.isError)
+  // Phones open on the brief until something has been found
+  const shown = section ?? (attempt.actions.length ? "evidence" : "brief")
+  // Classes that hide a column on phones unless its tab is chosen
+  const onPhone = (id) => (shown === id ? "" : "hidden lg:block")
+  // Phone shortcut: jump to the Evidence tab's verdict form
+  const showVerdict = () => {
+    setSection("evidence")
+    requestAnimationFrame(() =>
+      document.getElementById("accuse-heading")?.scrollIntoView?.(),
+    )
+  }
   const action = {
     // Spend an action; a consult also pops its advice up on screen
     take: (actionId) =>
@@ -182,29 +228,44 @@ function Play({ sessionId }) {
 
   return (
     <div className="flex flex-1 flex-col">
-      <PlayBar
+      <CaseBrief
         brief={brief}
-        session={attempt}
-        exitPath={caseListPath}
-        playable={playable}
+        back={{
+          to: caseListPath,
+          label: `${brief.discipline.name} · Attempt ${attempt.attempt}`,
+        }}
+        aside={
+          <Counters
+            session={attempt}
+            exitPath={caseListPath}
+            playable={playable}
+          />
+        }
       />
-      <CaseBrief brief={brief} />
+      <SectionTabs
+        current={shown}
+        onChange={setSection}
+        evidenceCount={attempt.actions.length}
+      />
 
       {failed && (
         <p
           role="alert"
-          className="mx-4 mt-4 rounded border border-danger p-3 text-sm
-            text-danger sm:mx-6"
+          className="mx-4 mt-4 rounded-xl border border-danger p-3 text-sm
+            text-danger sm:mx-10"
         >
           {gameErrorMessage(failed.error)}
         </p>
       )}
 
       <div
-        className="grid flex-1 gap-px bg-line
-          lg:grid-cols-[minmax(15rem,17rem)_minmax(0,1fr)_minmax(16rem,19rem)]"
+        className="grid flex-1 items-start gap-4 px-4 py-5 sm:px-10
+          lg:grid-cols-[minmax(14rem,17rem)_minmax(0,1fr)_minmax(16rem,18rem)]"
       >
-        <aside aria-label="Actions" className={SIDE_PANEL}>
+        <aside
+          aria-label="Actions"
+          className={`${SIDE_PANEL} ${onPhone("actions")}`}
+        >
           <ActionsPanel
             briefing={brief}
             session={attempt}
@@ -212,7 +273,7 @@ function Play({ sessionId }) {
             action={action}
           />
         </aside>
-        <div className="space-y-6 bg-page p-4 sm:p-6">
+        <div className={`min-w-0 space-y-4 ${onPhone("evidence")}`}>
           <EvidenceBoard briefing={brief} session={attempt} />
           {playable ? (
             <Accusation
@@ -233,10 +294,28 @@ function Play({ sessionId }) {
             />
           )}
         </div>
-        <aside aria-label="Patient file" className={SIDE_PANEL}>
+        <aside
+          aria-label="Patient file"
+          className={`${SIDE_PANEL} ${onPhone("brief")}`}
+        >
           <PatientFile briefing={brief} session={attempt} />
         </aside>
       </div>
+      {playable && shown !== "evidence" && (
+        <div
+          className="sticky bottom-0 border-t border-line
+            bg-header px-4 py-3.5 backdrop-blur-md lg:hidden"
+        >
+          <button
+            type="button"
+            onClick={showVerdict}
+            className="cta-glow w-full rounded-xl bg-accent py-4
+              font-extrabold uppercase tracking-widest text-on-accent"
+          >
+            Give your verdict
+          </button>
+        </div>
+      )}
       <ConsultPopup consult={popup} onDismiss={() => setPopup(null)} />
     </div>
   )

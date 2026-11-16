@@ -4,12 +4,23 @@
 
 import { useStats } from "../lib/queries.js"
 
-// One labelled figure
-function Stat({ label, value }) {
+// One labelled figure; the headline one (score) takes the accent
+function Stat({ label, value, accent = false }) {
   return (
     <div className="text-right">
-      <dt className="text-xs uppercase tracking-widest text-muted">{label}</dt>
-      <dd className="text-xl font-bold text-accent">{value}</dd>
+      <dt
+        className="text-xs font-extrabold uppercase tracking-[0.12em]
+          text-muted"
+      >
+        {label}
+      </dt>
+      <dd
+        className={`font-serif text-3xl font-black ${
+          accent ? "text-accent" : "text-ink"
+        }`}
+      >
+        {value}
+      </dd>
     </div>
   )
 }
@@ -20,8 +31,8 @@ export function StatsStrip() {
   if (!data) return null
 
   return (
-    <dl aria-label="Your progress" className="flex gap-6">
-      <Stat label="Score" value={data.totalScore} />
+    <dl aria-label="Your progress" className="flex gap-8">
+      <Stat label="Score" value={data.totalScore} accent />
       <Stat label="Streak" value={data.currentStreak} />
       <Stat label="Completed" value={data.casesCompleted} />
     </dl>

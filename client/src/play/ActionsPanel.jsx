@@ -1,52 +1,43 @@
 // Author:      Wajid Ali Saleem Chaudhry
-// Description: Left panel from the mockup — investigation actions to
-//              spend moves on, then assistance (consultant, ARIA).
+// Description: Left panel — investigation actions to spend moves on,
+//              then the senior consultant's free hints.
 
 import { useState } from "react"
 import { ConfirmDialog } from "../components/ConfirmDialog.jsx"
 import { PanelHeading } from "../components/PanelHeading.jsx"
 import { costLabel } from "./format.js"
-import { actionIcon } from "./icons.js"
 
 const CONFIRM_FROM = 2 // ask before actions costing this many moves
 
-// One investigation: icon, name, cost; "Used" once taken
+// One investigation: name and cost, or a tick once taken
 function ActionButton({ action, used, disabled, onTake }) {
   return (
     <button
       type="button"
       disabled={disabled || used}
       onClick={() => onTake(action)}
-      className="group relative w-full overflow-hidden rounded-lg border
-        border-line bg-panel px-4 py-3 text-left transition
-        enabled:hover:translate-x-0.5 enabled:hover:border-accent
-        disabled:cursor-not-allowed disabled:opacity-60"
+      className="flex w-full items-center justify-between gap-3 rounded-xl
+        border border-line-strong bg-field px-3.5 py-3.5 text-left
+        font-bold transition enabled:hover:border-accent
+        disabled:cursor-not-allowed disabled:border-line
+        disabled:bg-transparent disabled:font-normal disabled:text-muted"
     >
-      <span
-        aria-hidden="true"
-        className="absolute inset-y-0 left-0 w-1 bg-accent opacity-0
-          transition group-enabled:group-hover:opacity-100"
-      />
-      {used && (
-        <span
-          className="absolute right-3 top-2 font-mono text-[0.65rem]
-            tracking-widest text-muted"
-        >
-          USED
+      <span>{action.label}</span>
+      {used ? (
+        <span className="text-accent">
+          <span aria-hidden="true">✓</span>
+          <span className="sr-only">(used)</span>
+        </span>
+      ) : (
+        <span className="shrink-0 font-mono text-sm font-normal text-muted">
+          {costLabel(action.cost)}
         </span>
       )}
-      <span aria-hidden="true" className="mb-1 block text-lg">
-        {actionIcon(action.label)}
-      </span>
-      <span className="block text-sm font-semibold">{action.label}</span>
-      <span className="block font-mono text-xs text-muted">
-        Costs <span className="text-warn">{costLabel(action.cost)}</span>
-      </span>
     </button>
   )
 }
 
-// Investigations, consultant hints and the (disabled) ARIA assistant
+// Investigations, then the consultant's hints
 export function ActionsPanel({ briefing, session, playable, action }) {
   const [confirming, setConfirming] = useState(null)
   const taken = new Set(session.actions.map((a) => a.id))
@@ -63,9 +54,7 @@ export function ActionsPanel({ briefing, session, playable, action }) {
   return (
     <div className="space-y-6">
       <section aria-labelledby="actions-heading" className="space-y-2">
-        <PanelHeading id="actions-heading" ruled>
-          Investigation actions
-        </PanelHeading>
+        <PanelHeading id="actions-heading">Investigate</PanelHeading>
         {investigations.map((item) => (
           <ActionButton
             key={item.id}
@@ -82,9 +71,7 @@ export function ActionsPanel({ briefing, session, playable, action }) {
       </section>
 
       <section aria-labelledby="assist-heading" className="space-y-2">
-        <PanelHeading id="assist-heading" ruled>
-          Assistance
-        </PanelHeading>
+        <PanelHeading id="assist-heading">Ask for help</PanelHeading>
         {consults.map((consult) => (
           <button
             key={consult.id}
@@ -96,14 +83,14 @@ export function ActionsPanel({ briefing, session, playable, action }) {
               taken.has(consult.id)
             }
             onClick={() => action.take(consult.id)}
-            className="w-full rounded-lg border border-warn/40 bg-warn/5
-              px-4 py-3 text-left transition enabled:hover:bg-warn/10
-              disabled:cursor-not-allowed disabled:opacity-60"
+            className="w-full rounded-xl border-2 border-accent px-3.5 py-3.5
+              text-left transition enabled:hover:bg-accent/10
+              disabled:cursor-not-allowed disabled:border-line-strong"
           >
-            <span className="block text-sm font-semibold text-warn">
+            <span className="block font-extrabold text-accent">
               {consult.label.replace(/^Consult\s+/i, "")}
             </span>
-            <span className="block text-xs text-muted">
+            <span className="mt-0.5 block text-xs text-muted">
               {taken.has(consult.id)
                 ? "Consulted — advice is on the evidence board"
                 : `Senior consultant · ${hintsLeft} free hint` +
@@ -112,16 +99,6 @@ export function ActionsPanel({ briefing, session, playable, action }) {
             </span>
           </button>
         ))}
-        <div
-          aria-disabled="true"
-          className="rounded-lg border border-dashed border-accent/40
-            bg-accent/5 px-4 py-3"
-        >
-          <span className="block text-sm font-semibold text-accent">ARIA</span>
-          <span className="block text-xs text-muted">
-            AI assistant — coming soon. Yes/no questions will cost 2 moves.
-          </span>
-        </div>
       </section>
 
       <ConfirmDialog

@@ -1,15 +1,15 @@
 // Author:      Wajid Ali Saleem Chaudhry
 // Description: Page frame shared by every route — header with logo,
-//              About, sign-in/out and theme toggle; footer with the
-//              disclaimer; the sign-in modal.
+//              main nav, Staff and account menus (or sign-in and theme
+//              toggle when signed out); footer with the disclaimer and
+//              About; the sign-in modal.
 
 import { Link, NavLink, Outlet, useLocation } from "react-router"
 import { useAuth } from "../auth/auth.js"
 import { AuthModal } from "../auth/AuthModal.jsx"
-import { useProfile } from "../auth/profile.js"
+import { AccountMenu, StaffMenu } from "../components/AccountMenu.jsx"
 import { DisclaimerLink } from "../components/Disclaimer.jsx"
 import { ThemeToggle } from "../components/ThemeToggle.jsx"
-import { STAFF_LINKS, hasRole } from "../lib/roles.js"
 
 // Logo mark + wordmark, linking home
 function Logo() {
@@ -21,91 +21,48 @@ function Logo() {
     >
       <span
         aria-hidden="true"
-        className="flex h-8 w-8 items-center justify-center rounded-full
-          border-2 border-accent text-lg font-bold text-accent"
+        className="flex h-9 w-9 items-center justify-center rounded-full
+          border-2 border-accent text-xl font-bold text-accent"
       >
         +
       </span>
       {/* Wordmark hidden on narrow screens; the mark still links home */}
       <span
         aria-hidden="true"
-        className="hidden font-serif text-sm uppercase tracking-wide sm:inline"
+        className="hidden font-serif uppercase tracking-wider sm:inline"
       >
-        Diagnosis <span className="neon-text font-sans font-bold">Unknown</span>
+        Diagnosis{" "}
+        <span className="font-sans font-extrabold text-accent">Unknown</span>
       </span>
     </Link>
   )
 }
 
 const NAV_LINK =
-  "text-sm font-semibold uppercase tracking-wider text-muted " +
-  "transition hover:text-accent aria-[current=page]:text-accent"
+  "border-b-[3px] border-transparent py-2.5 text-sm font-bold uppercase " +
+  "tracking-widest text-muted transition hover:text-ink " +
+  "aria-[current=page]:border-accent aria-[current=page]:text-ink"
 
-// Links for a signed-in user: playing, their profile, and the staff
-// pages their role opens (none until the profile has loaded)
-function SignedInLinks() {
-  const profile = useProfile()
-  const role = profile.data?.role
+// Cases, Leaderboard and History; only shown when signed in
+function NavLinks() {
   return (
-    <>
+    <nav aria-label="Main" className="flex flex-wrap items-center gap-x-7">
       <NavLink to="/disciplines" className={NAV_LINK}>
         Cases
       </NavLink>
+      <NavLink to="/leaderboard" className={NAV_LINK}>
+        Leaderboard
+      </NavLink>
       <NavLink to="/history" className={NAV_LINK}>
         History
-      </NavLink>
-      {role &&
-        STAFF_LINKS.filter((link) => hasRole(role, link.roles)).map((link) => (
-          <NavLink key={link.to} to={link.to} className={NAV_LINK}>
-            {link.label}
-          </NavLink>
-        ))}
-      <NavLink to="/profile" className={NAV_LINK}>
-        Profile
-      </NavLink>
-    </>
-  )
-}
-
-// Cases, History, staff pages and Profile when signed in; About for
-// everyone
-function NavLinks() {
-  const { session } = useAuth()
-  return (
-    <nav
-      aria-label="Main"
-      className="flex flex-wrap items-center gap-x-6 gap-y-2"
-    >
-      {session && <SignedInLinks />}
-      <NavLink to="/about" className={NAV_LINK}>
-        About Us
       </NavLink>
     </nav>
   )
 }
 
-// Sign Out when signed in, else open the sign-in modal on this page
-// (and come back to it afterwards)
-function AccountButton() {
-  const { ready, session, signOut } = useAuth()
+// Sign-in link that returns to this page afterwards
+function SignInLink() {
   const location = useLocation()
-  const style =
-    "rounded border px-4 py-2 text-sm font-semibold uppercase " +
-    "tracking-wider transition"
-
-  if (!ready) return null
-  if (session) {
-    return (
-      <button
-        type="button"
-        onClick={signOut}
-        className={`${style} border-accent-2 text-accent-2
-          hover:bg-accent-2 hover:text-on-accent`}
-      >
-        Sign Out
-      </button>
-    )
-  }
   return (
     <Link
       to={{
@@ -114,16 +71,38 @@ function AccountButton() {
           location.pathname + location.search,
         )}`,
       }}
-      className={`${style} border-accent text-accent hover:bg-accent
-        hover:text-on-accent`}
+      className="rounded-lg border border-accent px-4 py-2.5 text-sm
+        font-bold uppercase tracking-widest text-accent transition
+        hover:bg-accent hover:text-on-accent"
     >
       Register / Sign In
     </Link>
   )
 }
 
+// Right side of the header: Staff + account menus when signed in,
+// else sign-in (once auth is known) and the theme toggle
+function HeaderActions() {
+  const { ready, session } = useAuth()
+  if (ready && session) {
+    return (
+      <>
+        <StaffMenu />
+        <AccountMenu />
+      </>
+    )
+  }
+  return (
+    <>
+      {ready && <SignInLink />}
+      <ThemeToggle />
+    </>
+  )
+}
+
 // Header, routed page, footer
 export function AppShell() {
+  const { session } = useAuth()
   return (
     <div className="grid-bg flex min-h-screen flex-col">
       <a
@@ -134,20 +113,19 @@ export function AppShell() {
         Skip to content
       </a>
       <header
-        className="flex flex-wrap items-center justify-between gap-4
-          border-b border-line bg-page/80 px-4 py-3 backdrop-blur-md
-          sm:px-6 sm:py-4"
+        className="relative z-30 flex flex-wrap items-center gap-x-9
+          gap-y-1 border-b border-line bg-header
+          px-4 py-3 backdrop-blur-md sm:px-10 sm:py-4"
       >
-        <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
-          <Logo />
-          <span aria-hidden="true" className="hidden text-muted md:inline">
-            |
-          </span>
-          <NavLinks />
-        </div>
-        <div className="flex items-center gap-4">
-          <AccountButton />
-          <ThemeToggle />
+        {/* Phones: logo + menus on one row, nav full width below it */}
+        <Logo />
+        {session && (
+          <div className="order-last w-full sm:order-none sm:mr-auto sm:w-auto">
+            <NavLinks />
+          </div>
+        )}
+        <div className="ml-auto flex items-center gap-3 sm:ml-0">
+          <HeaderActions />
         </div>
       </header>
 
@@ -156,11 +134,20 @@ export function AppShell() {
       </main>
 
       <footer
-        className="flex items-center justify-between gap-4 border-t
-          border-line bg-page/80 px-4 py-3 text-xs tracking-wider
-          text-muted backdrop-blur-md sm:px-6"
+        className="flex flex-wrap items-center justify-between gap-4
+          border-t border-line bg-header px-4 py-3 text-xs
+          tracking-wider text-muted backdrop-blur-md sm:px-10"
       >
-        <DisclaimerLink />
+        <div className="flex items-center gap-5">
+          <DisclaimerLink />
+          <NavLink
+            to="/about"
+            className="transition hover:text-accent
+              aria-[current=page]:text-accent"
+          >
+            About Us
+          </NavLink>
+        </div>
         <span>&copy; 2026 EmberEngine.gg</span>
       </footer>
       <AuthModal />

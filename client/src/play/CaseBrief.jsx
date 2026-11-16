@@ -1,53 +1,64 @@
 // Author:      Wajid Ali Saleem Chaudhry
-// Description: Case banner — title, summary and quick-fact tags — for
+// Description: Case header — back link, title, summary and quick facts,
+//              with an optional aside (the play view's counters) — for
 //              the play view and the authors' preview.
 
-// Banner: case title, summary and quick-fact tags
-export function CaseBrief({ brief }) {
-  const tags = [
-    { text: brief.difficulty, tone: "border-warn/40 text-warn" },
-    {
-      text: `${brief.patientAge} · ${brief.patientSex}`,
-      tone: "border-accent/40 text-accent",
-    },
-    {
-      text: `${brief.startingMoves} moves`,
-      tone: "border-accent/40 text-accent",
-    },
-    {
-      text: `${brief.hintLimit} free hint${brief.hintLimit === 1 ? "" : "s"}`,
-      tone: "border-danger/40 text-danger",
-    },
+import { Link } from "react-router"
+
+// Header: optional back link, case title, summary, facts and aside
+export function CaseBrief({ brief, back = null, aside = null }) {
+  const facts = [
+    brief.difficulty,
+    `${brief.patientAge} · ${brief.patientSex}`,
+    `${brief.startingMoves} moves`,
+    `${brief.hintLimit} free hint${brief.hintLimit === 1 ? "" : "s"}`,
   ]
   return (
-    <div
-      className="flex items-start gap-4 border-b border-line bg-panel/40
-        px-4 py-4 sm:px-6"
+    <header
+      className="flex flex-wrap items-center justify-between gap-x-7
+        gap-y-4 border-b border-line bg-header px-4 py-5
+        sm:px-10"
     >
-      <span
-        aria-hidden="true"
-        className="flex h-11 w-11 shrink-0 items-center justify-center
-          rounded-lg border border-warn/30 bg-warn/10 text-xl"
-      >
-        🏥
-      </span>
-      <div className="min-w-0">
-        <h1 className="font-serif text-xl">{brief.title}</h1>
-        <p className="mt-1 max-w-4xl whitespace-pre-wrap text-sm text-muted">
+      <div className="min-w-0 flex-[1_1_28rem]">
+        {back && (
+          <Link
+            to={back.to}
+            className="text-xs font-extrabold uppercase tracking-[0.12em]
+              text-muted transition hover:text-accent"
+          >
+            &larr; {back.label}
+          </Link>
+        )}
+        <h1
+          className="mt-2 font-serif text-2xl font-black leading-tight
+            sm:text-4xl"
+        >
+          {brief.title}
+        </h1>
+        <p
+          className="mt-2 max-w-3xl whitespace-pre-wrap leading-relaxed
+            text-ink-2"
+        >
           {brief.summary}
         </p>
-        <ul aria-label="Case facts" className="mt-2 flex flex-wrap gap-1.5">
-          {tags.map((tag) => (
-            <li
-              key={tag.text}
-              className={`rounded border px-2 py-0.5 font-mono text-[0.7rem]
-                uppercase tracking-wider ${tag.tone}`}
-            >
-              {tag.text}
+        <ul
+          aria-label="Case facts"
+          className="mt-2.5 flex flex-wrap gap-x-3 font-mono text-xs
+            uppercase tracking-wider text-muted"
+        >
+          {facts.map((fact, i) => (
+            <li key={fact}>
+              {i > 0 && (
+                <span aria-hidden="true" className="mr-3">
+                  ·
+                </span>
+              )}
+              {fact}
             </li>
           ))}
         </ul>
       </div>
-    </div>
+      {aside}
+    </header>
   )
 }
