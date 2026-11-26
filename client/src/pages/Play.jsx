@@ -132,7 +132,12 @@ function HiddenCase({ session, categories }) {
       </div>
       {ended && (
         <ResultView
-          session={{ ...session, canRetry: false, canReveal: false }}
+          session={{
+            ...session,
+            canRetry: false,
+            canReveal: false,
+            canPractice: false,
+          }}
           categories={categories}
           retry={{ start: () => {}, isPending: false }}
           reveal={{ mutate: () => {}, isPending: false }}
@@ -232,7 +237,11 @@ function Play({ sessionId }) {
         brief={brief}
         back={{
           to: caseListPath,
-          label: `${brief.discipline.name} · Attempt ${attempt.attempt}`,
+          label: `${brief.discipline.name} · ${
+            attempt.isPractice
+              ? `Practice ${attempt.attempt} (no points)`
+              : `Attempt ${attempt.attempt}`
+          }`,
         }}
         aside={
           <Counters
@@ -288,6 +297,8 @@ function Play({ sessionId }) {
               categories={categories.data}
               retry={{
                 start: () => start.mutate(attempt.caseId),
+                practice: () =>
+                  start.mutate({ caseId: attempt.caseId, practice: true }),
                 isPending: start.isPending,
               }}
               reveal={reveal}

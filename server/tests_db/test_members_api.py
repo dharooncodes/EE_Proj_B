@@ -140,6 +140,11 @@ class As:
     def delete(self, path):
         return self.call("DELETE", path)
 
+    # PUT raw bytes to path with this Content-Type
+    def put_bytes(self, path, data, content_type):
+        headers = self.headers | {"Content-Type": content_type}
+        return self.client.put(path, content=data, headers=headers)
+
 
 # as_(LONER).post("/me/org", {"code": ...})
 @pytest.fixture
@@ -182,6 +187,89 @@ def test_profile_and_display_name(as_):
     assert cleared.json()["displayName"] is None
     too_long = as_(MEMBER).patch("/me", {"displayName": "x" * 81})
     assert error_of(too_long) == (400, "INVALID_INPUT")
+
+
+# Settings start at the defaults; each can change on its own, and an
+# unknown font or a non-boolean switch is refused
+def test_display_settings(as_):
+    me = as_(MEMBER).get("/me").json()
+    assert (me["ecgEnabled"], me["font"]) == (True, "classic")
+
+    off = as_(MEMBER).patch("/me/settings", {"ecgEnabled": False})
+    assert (off.json()["ecgEnabled"], off.json()["font"]) == (False, "classic")
+    font = as_(MEMBER).patch("/me/settings", {"font": "lexend"})
+    assert (font.json()["ecgEnabled"], font.json()["font"]) == (False, "lexend")
+    assert as_(MEMBER).get("/me").json()["font"] == "lexend"
+
+    bad_font = as_(MEMBER).patch("/me/settings", {"font": "comic-sans"})
+    assert error_of(bad_font) == (400, "INVALID_INPUT")
+    bad_switch = as_(MEMBER).patch("/me/settings", {"ecgEnabled": "nope"})
+    assert error_of(bad_switch) == (400, "INVALID_INPUT")
+    # Settings are the caller's own: another player's stay untouched
+    assert as_(LONER).get("/me").json()["font"] == "classic"
+
+
+# Pronouns are optional free text: set, trimmed, cleared, capped
+def test_pronouns(as_):
+    assert as_(MEMBER).get("/me").json()["pronouns"] is None
+    set_ = as_(MEMBER).patch("/me/pronouns", {"pronouns": "  she/her "})
+    assert set_.json()["pronouns"] == "she/her"
+    blank = as_(MEMBER).patch("/me/pronouns", {"pronouns": " "})
+    assert blank.json()["pronouns"] is None
+    as_(MEMBER).patch("/me/pronouns", {"pronouns": "they/them"})
+    cleared = as_(MEMBER).patch("/me/pronouns", {"pronouns": None})
+    assert cleared.json()["pronouns"] is None
+    too_long = as_(MEMBER).patch("/me/pronouns", {"pronouns": "x" * 21})
+    assert error_of(too_long) == (400, "INVALID_INPUT")
+
+
+PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 64
+WEBP = b"RIFF\x10\x00\x00\x00WEBPVP8 " + b"\x00" * 64
+
+
+# A picture is stored, served back with its checked type, replaced,
+# private to its owner, and removed again
+def test_avatar_round_trip(as_):
+    me = as_(MEMBER)
+    assert me.get("/me").json()["avatarUpdatedAt"] is None
+    assert error_of(me.get("/me/avatar")) == (404, "NOT_FOUND")
+
+    saved = me.put_bytes("/me/avatar", PNG, "image/png")
+    assert saved.status_code == 200
+    assert saved.json()["avatarUpdatedAt"]
+    served = me.get("/me/avatar")
+    assert served.content == PNG
+    assert served.headers["content-type"] == "image/png"
+    assert served.headers["x-content-type-options"] == "nosniff"
+    assert served.headers["content-security-policy"].startswith(
+        "default-src 'none'"
+    )
+
+    # The stored type comes from the bytes, not the header
+    me.put_bytes("/me/avatar", WEBP, "image/png")
+    assert me.get("/me/avatar").headers["content-type"] == "image/webp"
+
+    # Another player never sees it
+    assert error_of(as_(LONER).get("/me/avatar")) == (404, "NOT_FOUND")
+
+    removed = me.delete("/me/avatar")
+    assert removed.json()["avatarUpdatedAt"] is None
+    assert me.get("/me/avatar").status_code == 404
+
+
+# Anything but a small PNG / JPEG / WebP is refused
+def test_avatar_rejects_bad_files(as_):
+    me = as_(MEMBER)
+    svg = b"<svg xmlns='http://www.w3.org/2000/svg'><script/></svg>"
+    disguised = me.put_bytes("/me/avatar", svg, "image/png")
+    assert error_of(disguised) == (400, "INVALID_IMAGE")
+    empty = me.put_bytes("/me/avatar", b"", "image/png")
+    assert error_of(empty) == (400, "INVALID_IMAGE")
+    big = me.put_bytes("/me/avatar", PNG + b"\x00" * 97 * 1024, "image/png")
+    assert error_of(big) == (413, "IMAGE_TOO_LARGE")
+    huge = me.put_bytes("/me/avatar", PNG + b"\x00" * 200 * 1024, "image/png")
+    assert huge.status_code == 413
+    assert me.get("/me").json()["avatarUpdatedAt"] is None
 
 
 # --- Joining and leaving ---

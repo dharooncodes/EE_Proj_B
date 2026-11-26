@@ -24,8 +24,12 @@ def find_profile(conn: Connection, user_id: UUID) -> dict | None:
     return conn.execute(
         f"""
         select u.id, u.role, u.organization_id, u.email, u.display_name,
-               u.accepted_terms_at, {ORG_REF} as organization
-          from users u left join organizations o on o.id = u.organization_id
+               u.pronouns, u.accepted_terms_at, u.ecg_enabled, u.font,
+               a.updated_at as avatar_updated_at,
+               {ORG_REF} as organization
+          from users u
+          left join organizations o on o.id = u.organization_id
+          left join user_avatars a on a.user_id = u.id
          where u.id = %s
         """,
         [user_id],
@@ -62,6 +66,64 @@ def find_users_by_email(conn: Connection, email: str) -> list[dict]:
 def set_display_name(conn: Connection, user_id: UUID, name: str | None) -> None:
     conn.execute(
         "update users set display_name = %s where id = %s", [name, user_id]
+    )
+
+
+# Set a user's pronouns (None clears them)
+def set_pronouns(conn: Connection, user_id: UUID, pronouns: str | None) -> None:
+    conn.execute(
+        "update users set pronouns = %s where id = %s", [pronouns, user_id]
+    )
+
+
+# Store (or replace) a user's profile picture
+def save_avatar(
+    conn: Connection, user_id: UUID, content_type: str, data: bytes
+) -> None:
+    conn.execute(
+        """
+        insert into user_avatars (user_id, content_type, data)
+        values (%(id)s, %(type)s, %(data)s)
+        on conflict (user_id) do update
+           set content_type = excluded.content_type,
+               data = excluded.data,
+               updated_at = now()
+        """,
+        {"id": user_id, "type": content_type, "data": data},
+    )
+
+
+# A user's profile picture {content_type, data, updated_at}, or None
+def find_avatar(conn: Connection, user_id: UUID) -> dict | None:
+    return conn.execute(
+        """
+        select content_type, data, updated_at
+          from user_avatars where user_id = %s
+        """,
+        [user_id],
+    ).fetchone()
+
+
+# Remove a user's profile picture (nothing happens if there is none)
+def delete_avatar(conn: Connection, user_id: UUID) -> None:
+    conn.execute("delete from user_avatars where user_id = %s", [user_id])
+
+
+# Change a user's display settings; a None leaves that one as it is
+def set_settings(
+    conn: Connection,
+    user_id: UUID,
+    ecg_enabled: bool | None,
+    font: str | None,
+) -> None:
+    conn.execute(
+        """
+        update users
+           set ecg_enabled = coalesce(%(ecg)s, ecg_enabled),
+               font = coalesce(%(font)s, font)
+         where id = %(id)s
+        """,
+        {"ecg": ecg_enabled, "font": font, "id": user_id},
     )
 
 

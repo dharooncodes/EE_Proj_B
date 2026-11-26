@@ -16,6 +16,7 @@ import { Leaderboard } from "./pages/Leaderboard.jsx"
 import { NotFound } from "./pages/NotFound.jsx"
 import { PlayRoute } from "./pages/Play.jsx"
 import { Profile } from "./pages/Profile.jsx"
+import { Settings } from "./pages/Settings.jsx"
 import { ResetPassword } from "./pages/ResetPassword.jsx"
 import {
   ADMIN_ROLES,
@@ -58,6 +59,7 @@ export const routes = [
           { path: "/leaderboard", element: <Leaderboard /> },
           { path: "/play/:sessionId", element: <PlayRoute /> },
           { path: "/profile", element: <Profile /> },
+          { path: "/settings", element: <Settings /> },
           staffArea(AUTHOR_ROLES, [
             lazyPage(
               "/author",

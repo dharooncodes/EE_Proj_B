@@ -1,6 +1,7 @@
 // Author:      Wajid Ali Saleem Chaudhry
 // Description: How the attempt ended, and what the player can do
-//              next: try again, reveal the answer, or move on.
+//              next: try again, reveal the answer, replay a finished
+//              case for practice, or move on.
 
 import { useState } from "react"
 import { ConfirmDialog } from "../components/ConfirmDialog.jsx"
@@ -14,7 +15,9 @@ function outcome(session, categories) {
     return {
       title: "Correct diagnosis",
       tone: "text-accent",
-      detail: `You scored ${session.submission.score} points.`,
+      detail: session.isPractice
+        ? "Practice run, so no points: your score is unchanged."
+        : `You scored ${session.submission.score} points.`,
     }
   }
   if (!session.submission) {
@@ -73,6 +76,24 @@ export function ResultView({ session, categories, retry, reveal }) {
             Try again
           </button>
         )}
+        {session.canPractice && (
+          <button
+            type="button"
+            disabled={retry.isPending}
+            onClick={retry.practice}
+            className="rounded-xl border border-line-strong px-6 py-3.5
+              text-sm font-extrabold uppercase tracking-widest text-ink
+              transition hover:border-accent disabled:opacity-50"
+          >
+            Replay{" "}
+            <span
+              className="font-mono font-medium normal-case
+              tracking-normal text-accent-2-ink"
+            >
+              +0 pts
+            </span>
+          </button>
+        )}
         {session.canReveal && (
           <button
             type="button"
@@ -89,6 +110,11 @@ export function ResultView({ session, categories, retry, reveal }) {
       {session.canRetry && (
         <p className="text-xs text-muted">
           A new attempt starts with fewer points and a full set of moves.
+        </p>
+      )}
+      {session.canPractice && (
+        <p className="text-xs text-muted">
+          Replays are practice: play as often as you like, for no points.
         </p>
       )}
       <ConfirmDialog

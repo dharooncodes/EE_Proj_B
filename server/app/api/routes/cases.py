@@ -22,14 +22,15 @@ from app.domain.models import Actor
 router = APIRouter()
 
 
-# The discipline grid, each with the caller's visible case count
+# The discipline grid, each with the caller's visible and solved
+# case counts
 @router.get("/disciplines", response_model=list[Discipline])
 def read_disciplines(
     user: Actor = Depends(current_user),
     pool: ConnectionPool = Depends(get_pool),
 ):
     with pool.connection() as conn:
-        return list_disciplines(conn, user.organization_id)
+        return list_disciplines(conn, user.organization_id, user.id)
 
 
 # Public library plus the player's own org's cases, optionally one

@@ -1,8 +1,13 @@
 # Author:      Wajid Ali Saleem Chaudhry
-# Description: Unit tests for retries (75% then 50% of the pool) and
-#              revealing the solution.
+# Description: Unit tests for retries (75% then 50% of the pool),
+#              revealing the solution and practice replays.
 
-from app.domain.attempts import next_attempt, reveal_solution
+from app.domain.attempts import (
+    case_finished,
+    next_attempt,
+    next_practice,
+    reveal_solution,
+)
 from app.domain.models import AttemptRecord, NewAttempt
 from tests.domain.helpers import raises_domain
 
@@ -136,3 +141,41 @@ def test_reveal_refused_once_solved():
 def test_reveal_refused_twice():
     with raises_domain("SOLUTION_REVEALED"):
         reveal_solution([attempt(1, revealed=True)])
+
+
+# --- Practice replays ---
+
+
+# Solved, revealed or out of attempts all finish the case
+def test_case_finished_cases():
+    assert case_finished([attempt(1, is_correct=True)], **CASE)
+    assert case_finished([attempt(1, revealed=True)], **CASE)
+    assert case_finished([attempt(1), attempt(2), attempt(3)], **CASE)
+    # A confident miss on attempt 2 skips 3, so 2 misses can be the end
+    sure_miss = attempt(2, confidence="certain")
+    assert case_finished([attempt(1), sure_miss], **CASE)
+
+
+# Unplayed, running, or with a retry left: not finished
+def test_case_not_finished():
+    assert not case_finished([], **CASE)
+    assert not case_finished([attempt(1)], **CASE)
+    assert not case_finished([attempt(1, status="in_progress")], **CASE)
+
+
+# A practice run gets the full pool and the next practice number
+def test_next_practice():
+    solved = [attempt(1, is_correct=True)]
+    assert next_practice(solved, 0, **CASE) == NewAttempt(
+        attempt=1,
+        moves_remaining=10,
+        starting_points=1000,
+        points_remaining=1000,
+    )
+    assert next_practice(solved, 2, **CASE).attempt == 3
+
+
+# No practice before the case is finished
+def test_no_practice_before_finished():
+    with raises_domain("CASE_NOT_FINISHED"):
+        next_practice([attempt(1)], 0, **CASE)

@@ -14,6 +14,7 @@ from app.api.errors import HttpError, not_found
 from app.db import members as db
 from app.db.pool import transaction
 from app.db.users import delete_account as delete_account_rows
+from app.domain.avatars import check_avatar
 from app.domain.errors import DomainError
 from app.domain.membership import (
     change_role,
@@ -94,6 +95,52 @@ def profile(pool: ConnectionPool, user_id: UUID) -> dict:
 def rename(pool: ConnectionPool, user: Actor, name: str | None) -> dict:
     with transaction(pool) as conn:
         db.set_display_name(conn, user.id, name)
+        return db.find_profile(conn, user.id)
+
+
+# Set or clear the caller's pronouns
+def set_pronouns(
+    pool: ConnectionPool, user: Actor, pronouns: str | None
+) -> dict:
+    with transaction(pool) as conn:
+        db.set_pronouns(conn, user.id, pronouns)
+        return db.find_profile(conn, user.id)
+
+
+# Store the caller's profile picture after checking it really is a
+# small PNG, JPEG or WebP; returns the updated profile
+def save_avatar(pool: ConnectionPool, user: Actor, data: bytes) -> dict:
+    content_type = check_avatar(data)
+    with transaction(pool) as conn:
+        db.save_avatar(conn, user.id, content_type, data)
+        return db.find_profile(conn, user.id)
+
+
+# The caller's profile picture, or a 404 when they have none
+def avatar(pool: ConnectionPool, user: Actor) -> dict:
+    with pool.connection() as conn:
+        found = db.find_avatar(conn, user.id)
+    if found is None:
+        raise not_found("Picture")
+    return found
+
+
+# Remove the caller's profile picture (back to initials)
+def remove_avatar(pool: ConnectionPool, user: Actor) -> dict:
+    with transaction(pool) as conn:
+        db.delete_avatar(conn, user.id)
+        return db.find_profile(conn, user.id)
+
+
+# Change the caller's display settings (None = leave as it is)
+def update_settings(
+    pool: ConnectionPool,
+    user: Actor,
+    ecg_enabled: bool | None,
+    font: str | None,
+) -> dict:
+    with transaction(pool) as conn:
+        db.set_settings(conn, user.id, ecg_enabled, font)
         return db.find_profile(conn, user.id)
 
 

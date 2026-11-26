@@ -233,6 +233,35 @@ def test_attempt_number_once(api):
     assert insert_session_error(api, **ended) == UNIQUE_VIOLATION
 
 
+# Practice runs are numbered apart from scored attempts and may go
+# past 3; scored attempts may not
+def test_practice_numbering(api):
+    ended = {"status": "failed", "completed_at": "2026-01-01"}
+    insert_session(api, **ended)
+    insert_session(api, is_practice=True, **ended)
+    insert_session(api, is_practice=True, attempt=4, **ended)
+    assert insert_session_error(api, attempt=4, **ended) == CHECK_VIOLATION
+    assert (
+        insert_session_error(api, is_practice=True, **ended) == UNIQUE_VIOLATION
+    )
+
+
+# A practice run can't score or be revealed
+def test_practice_scores_zero(admin):
+    answer = category_id(admin, "adverse-drug-reaction")
+    ended = {"completed_at": "2026-01-01", "is_practice": True}
+    end_attempt(admin, answer, (True, 0), **ended)
+    with (
+        pytest.raises(psycopg.errors.CheckViolation),
+        admin.transaction(),
+    ):
+        end_attempt(admin, answer, (True, 50), attempt=2, **ended)
+    revealed = ended | {"status": "failed", "revealed_at": "2026-01-02"}
+    assert insert_session_error(admin, attempt=3, **revealed) == (
+        CHECK_VIOLATION
+    )
+
+
 # Impossible session states are refused
 @pytest.mark.parametrize(
     "fields",

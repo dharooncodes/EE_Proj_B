@@ -46,19 +46,33 @@ def list_visible_cases(
 
 
 # Every discipline in grid order, with how many cases the player in
-# org_id can see in it (hidden cases are never counted, S7)
-def list_disciplines(conn: Connection, org_id: UUID | None) -> list[dict]:
+# org_id can see in it (hidden cases are never counted, S7) and how
+# many of those user_id has diagnosed correctly (practice runs aside)
+def list_disciplines(
+    conn: Connection, org_id: UUID | None, user_id: UUID
+) -> list[dict]:
     return conn.execute(
         f"""
         select d.id, d.slug, d.name,
-               count(c.id)::int as case_count
+               count(c.id)::int as case_count,
+               count(c.id) filter (
+                 where exists (
+                   select 1
+                     from player_sessions ps
+                     join submissions s on s.session_id = ps.id
+                    where ps.case_id = c.id
+                      and ps.user_id = %(user_id)s
+                      and not ps.is_practice
+                      and s.is_correct
+                 )
+               )::int as solved_count
           from disciplines d
           left join cases c
             on c.discipline_id = d.id and {VISIBLE_CASE}
          group by d.id
          order by d.position
         """,
-        {"org_id": org_id},
+        {"org_id": org_id, "user_id": user_id},
     ).fetchall()
 
 

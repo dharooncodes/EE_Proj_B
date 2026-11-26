@@ -12,7 +12,11 @@ export const PROFILE = {
   organization: null,
   email: "player@example.com",
   displayName: null,
+  pronouns: null,
+  avatarUpdatedAt: null,
   acceptedTermsAt: "2026-10-30T09:00:00Z",
+  ecgEnabled: true,
+  font: "classic",
 }
 
 export const NORTHFIELD = { id: "o1", name: "Northfield University" }
@@ -33,9 +37,22 @@ export const DISCIPLINES = [
     slug: "internal-medicine",
     name: "Internal Medicine",
     caseCount: 1,
+    solvedCount: 1,
   },
-  { id: "d2", slug: "family-medicine", name: "Family Medicine", caseCount: 0 },
-  { id: "d3", slug: "geriatrics", name: "Geriatrics", caseCount: 2 },
+  {
+    id: "d2",
+    slug: "family-medicine",
+    name: "Family Medicine",
+    caseCount: 0,
+    solvedCount: 0,
+  },
+  {
+    id: "d3",
+    slug: "geriatrics",
+    name: "Geriatrics",
+    caseCount: 2,
+    solvedCount: 0,
+  },
 ]
 
 export const CASE = {
@@ -55,6 +72,7 @@ export const summary = (fields = {}) => ({
   caseId: "c1",
   caseTitle: CASE.title,
   attempt: 1,
+  isPractice: false,
   status: "in_progress",
   movesRemaining: 10,
   pointsRemaining: 1000,
@@ -65,6 +83,7 @@ export const summary = (fields = {}) => ({
   completedAt: null,
   canRetry: false,
   canReveal: false,
+  canPractice: false,
   ...fields,
 })
 

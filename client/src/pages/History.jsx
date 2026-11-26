@@ -6,7 +6,7 @@ import { Link } from "react-router"
 import { LoadError, Loading } from "../components/Loading.jsx"
 import { PageHeader } from "../components/PageHeader.jsx"
 import { StatsStrip } from "../components/StatsStrip.jsx"
-import { attemptResult } from "../lib/caseStatus.js"
+import { attemptName, attemptResult } from "../lib/caseStatus.js"
 import { useSessions } from "../lib/queries.js"
 
 const DATE = new Intl.DateTimeFormat(undefined, {
@@ -19,7 +19,7 @@ export function History() {
   const sessions = useSessions()
 
   return (
-    <section className="mx-auto w-full max-w-[75rem] px-6 py-10 sm:px-10">
+    <section className="page-wrap px-6 py-10 sm:px-10">
       <PageHeader
         title="Case"
         accent="History"
@@ -81,7 +81,7 @@ export function History() {
                       {session.caseTitle}
                     </Link>
                   </td>
-                  <td className="font-mono">{session.attempt}</td>
+                  <td className="font-mono">{attemptName(session)}</td>
                   <td>{attemptResult(session)}</td>
                   <td className="text-right font-mono">
                     {session.score ?? "—"}

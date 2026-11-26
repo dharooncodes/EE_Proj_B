@@ -5,9 +5,12 @@
 import { describe, expect, it } from "vitest"
 import {
   actionLabel,
+  attemptName,
   attemptResult,
   caseStatus,
   latestByCase,
+  passesFilter,
+  progressByCase,
 } from "./caseStatus.js"
 
 // An attempt summary as GET /sessions returns it
@@ -77,5 +80,53 @@ describe("attemptResult", () => {
     [{}, "Incorrect"],
   ])("%o -> %s", (fields, expected) => {
     expect(attemptResult(attempt(fields))).toBe(expected)
+  })
+})
+
+describe("practice runs", () => {
+  const solved = attempt({ id: "s1", isCorrect: true, score: 800 })
+  const run = attempt({
+    id: "p1",
+    attempt: 5,
+    isPractice: true,
+    isCorrect: true,
+    score: 0,
+  })
+
+  // A practice run is never the latest scored attempt or best score
+  it("leaves the case's status alone", () => {
+    expect(latestByCase([run, solved]).get("c1").id).toBe("s1")
+    const progress = progressByCase([run, solved]).get("c1")
+    expect(progress.attempts).toBe(1)
+    expect(progress.bestScore).toBe(800)
+    expect(progress.openPractice).toBeNull()
+  })
+
+  // A running practice run takes over the status and button
+  it("shows a running practice run", () => {
+    const open = { ...run, status: "in_progress", isCorrect: null }
+    const progress = progressByCase([open, solved]).get("c1")
+    const status = caseStatus(progress.latest, progress.openPractice)
+    expect(status.label).toBe("Practising")
+    expect(actionLabel(status)).toBe("Resume practice")
+  })
+
+  // History names practice runs apart from scored attempts
+  it("names attempts", () => {
+    expect(attemptName(solved)).toBe("1")
+    expect(attemptName(run)).toBe("Practice 5")
+  })
+})
+
+describe("case filters", () => {
+  // Each filter keeps its statuses; All keeps everything
+  it("matches statuses", () => {
+    const status = (label) => ({ label })
+    expect(passesFilter("all", status("Revealed"))).toBe(true)
+    expect(passesFilter("new", status("New"))).toBe(true)
+    expect(passesFilter("open", status("Retry available"))).toBe(true)
+    expect(passesFilter("open", status("Practising"))).toBe(true)
+    expect(passesFilter("solved", status("Solved"))).toBe(true)
+    expect(passesFilter("solved", status("Revealed"))).toBe(false)
   })
 })

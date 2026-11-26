@@ -44,6 +44,8 @@ class CreateProfile(ApiModel):
 
 class StartSession(ApiModel):
     case_id: UUID
+    # Replay a finished case for zero points
+    practice: bool = False
 
 
 class TakeAction(ApiModel):
@@ -79,7 +81,13 @@ class Profile(ApiModel):
     organization: OrgRef | None
     email: str
     display_name: str | None
+    pronouns: str | None
+    # When the profile picture last changed; null = none (initials)
+    avatar_updated_at: datetime | None
     accepted_terms_at: datetime
+    # Display settings (moving ECG line, font set)
+    ecg_enabled: bool
+    font: str
 
 
 class Stats(ApiModel):
@@ -106,6 +114,8 @@ class Discipline(DisciplineRef):
     id: UUID
     # Published cases the caller can see; hidden ones never count (S7)
     case_count: int
+    # Of those, how many the caller has diagnosed correctly
+    solved_count: int
 
 
 class CaseSummary(ApiModel):
@@ -201,6 +211,8 @@ class SessionSummary(ApiModel):
     case_id: UUID
     case_title: str
     attempt: int
+    # A zero-point replay of a finished case
+    is_practice: bool
     status: str
     moves_remaining: int
     points_remaining: int
@@ -212,12 +224,16 @@ class SessionSummary(ApiModel):
     completed_at: datetime | None
     can_retry: bool
     can_reveal: bool
+    # Finished case: may be replayed for zero points
+    can_practice: bool
 
 
 class SessionView(ApiModel):
     id: UUID
     case_id: UUID
     attempt: int
+    # A zero-point replay of a finished case
+    is_practice: bool
     status: str
     moves_remaining: int
     starting_points: int
@@ -236,6 +252,8 @@ class SessionView(ApiModel):
     submission: SubmissionOut | None
     can_retry: bool
     can_reveal: bool
+    # Finished case: may be replayed for zero points
+    can_practice: bool
     # Only once the case is solved or revealed (S8)
     correct_category: Category | None
 

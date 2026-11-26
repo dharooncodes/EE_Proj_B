@@ -1,5 +1,6 @@
 // Author:      Wajid Ali Saleem Chaudhry
-// Description: Round sun/moon button that flips light and dark mode.
+// Description: Round sun/moon button in the header that flips light
+//              and dark mode.
 
 import { useTheme } from "../theme/theme.js"
 
@@ -21,8 +22,9 @@ export function ThemeToggle() {
       type="button"
       onClick={toggleTheme}
       aria-label={`Switch to ${next} mode`}
-      className="rounded-full border border-line p-2 text-muted
-        transition hover:text-accent"
+      className="flex h-11 w-11 shrink-0 items-center justify-center
+        rounded-full border border-line-strong bg-panel text-ink-2
+        transition hover:border-accent hover:text-accent"
     >
       <svg
         aria-hidden="true"

@@ -58,13 +58,17 @@ export const useSessions = () =>
 
 // --- Writes ---
 
-// Start (or resume) an attempt at a case, then open it
+// Start (or resume) an attempt at a case, then open it. Pass a case
+// id, or { caseId, practice: true } to replay a finished case.
 export function useStartSession() {
   const queryClient = useQueryClient()
   const navigate = useNavigate()
   return useMutation({
-    mutationFn: (caseId) =>
-      api("/sessions", { method: "POST", body: { caseId } }),
+    mutationFn: (target) =>
+      api("/sessions", {
+        method: "POST",
+        body: typeof target === "string" ? { caseId: target } : target,
+      }),
     onSuccess: (session) => {
       queryClient.setQueryData(keys.session(session.id), session)
       queryClient.invalidateQueries({ queryKey: keys.sessions })

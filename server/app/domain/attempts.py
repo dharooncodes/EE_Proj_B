@@ -1,6 +1,7 @@
 # Author:      Wajid Ali Saleem Chaudhry
 # Description: Attempts at a case — when a retry is allowed, what it
-#              starts with, and when the solution may be revealed.
+#              starts with, when the solution may be revealed, and
+#              when a finished case may be replayed for practice.
 
 from collections.abc import Sequence
 
@@ -58,3 +59,46 @@ def reveal_solution(attempts: Sequence[AttemptRecord]) -> int:
         raise DomainError("NOT_ATTEMPTED", "Play the case first")
     _assert_case_open(attempts)
     return last.attempt
+
+
+# True once the case is over for this player: solved, revealed, or
+# out of scored attempts (and none still running)
+def case_finished(
+    attempts: Sequence[AttemptRecord], *, difficulty: str, starting_moves: int
+) -> bool:
+    if not attempts or any(a.status == "in_progress" for a in attempts):
+        return False
+    if any(a.is_correct is True or a.revealed for a in attempts):
+        return True
+    try:
+        next_attempt(
+            attempts, difficulty=difficulty, starting_moves=starting_moves
+        )
+    except DomainError:
+        return True  # no attempts left
+    return False
+
+
+# Number, moves and pool for a practice run at a finished case. The
+# pool is the full first-attempt one so play feels the same; the
+# submission always scores 0. practice_runs = runs started so far.
+def next_practice(
+    attempts: Sequence[AttemptRecord],
+    practice_runs: int,
+    *,
+    difficulty: str,
+    starting_moves: int,
+) -> NewAttempt:
+    if not case_finished(
+        attempts, difficulty=difficulty, starting_moves=starting_moves
+    ):
+        raise DomainError(
+            "CASE_NOT_FINISHED", "Finish the case before replaying it"
+        )
+    points = starting_points(difficulty, 1)
+    return NewAttempt(
+        attempt=practice_runs + 1,
+        moves_remaining=starting_moves,
+        starting_points=points,
+        points_remaining=points,
+    )

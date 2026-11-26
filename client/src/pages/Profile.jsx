@@ -1,7 +1,7 @@
 // Author:      Wajid Ali Saleem Chaudhry
-// Description: The caller's profile — display name, role, joining or
-//              leaving a university with its join code, and deleting
-//              the account.
+// Description: The caller's profile — picture, display name, pronouns,
+//              password, role, joining or leaving a university with its
+//              join code, and deleting the account.
 
 import { useId, useState } from "react"
 import {
@@ -10,7 +10,10 @@ import {
   useProfile,
   useUpdateProfile,
 } from "../auth/profile.js"
+import { ChangePassword } from "../auth/ChangePassword.jsx"
 import { DeleteAccount } from "../auth/DeleteAccount.jsx"
+import { ProfilePicture } from "../auth/ProfilePicture.jsx"
+import { PronounsForm } from "../auth/PronounsForm.jsx"
 import { ConfirmDialog } from "../components/ConfirmDialog.jsx"
 import { FIELD_CLASS } from "../components/fieldStyle.js"
 import { PageHeader } from "../components/PageHeader.jsx"
@@ -172,7 +175,8 @@ function Membership({ profile }) {
   )
 }
 
-// Profile page: who you are and which university you belong to
+// Profile page: who you are, how you sign in, and which university
+// you belong to
 export function Profile() {
   const { data: profile } = useProfile()
 
@@ -183,7 +187,10 @@ export function Profile() {
         accent="Profile"
         subtitle={`${profile.email} · ${ROLE_LABELS[profile.role]}`}
       />
+      <ProfilePicture profile={profile} />
       <DisplayNameForm profile={profile} />
+      <PronounsForm profile={profile} />
+      <ChangePassword profile={profile} />
       <section className={PANEL} aria-labelledby="org-heading">
         <h2 id="org-heading" className="font-serif text-2xl font-bold">
           University

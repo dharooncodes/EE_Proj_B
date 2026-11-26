@@ -395,6 +395,23 @@ def test_discipline_counts(as_):
     }
 
 
+# Solved counts are per player and only count correct diagnoses
+def test_discipline_solved_counts(as_, start, submit):
+    # Solved count per discipline for a player (only non-zero ones)
+    def solved(user_id):
+        body = as_(user_id).get("/disciplines").json()
+        return {d["slug"]: d["solvedCount"] for d in body if d["solvedCount"]}
+
+    assert solved(ALICE) == {}
+    miss = start(ALICE)
+    submit(ALICE, miss["id"], "infection", "unsure")
+    assert solved(ALICE) == {}
+    retry = start(ALICE)
+    submit(ALICE, retry["id"], "adverse-drug-reaction", "unsure")
+    assert solved(ALICE) == {"internal-medicine": 1}
+    assert solved(BOB) == {}
+
+
 # One discipline's cases; another org's case stays hidden
 def test_cases_by_discipline(as_):
     path = "/cases?discipline=geriatrics"
@@ -772,6 +789,93 @@ def test_reveal_only_latest(as_, start, submit):
     submit(ALICE, second["id"], "infection", "unsure")
     res = as_(ALICE).post(f"/sessions/{first['id']}/reveal")
     assert error_of(res) == (409, "NOT_LATEST_ATTEMPT")
+
+
+# --- Practice runs (replay for zero points) ---
+
+
+# Start a practice run of the public case and check it worked
+def practise(as_, user_id):
+    res = as_(user_id).post(
+        "/sessions", {"caseId": PUBLIC_CASE_ID, "practice": True}
+    )
+    assert res.status_code == 201, res.text
+    return res.json()
+
+
+# An unfinished case can't be practised: not before playing it, and
+# not while a retry is still left
+def test_no_practice_before_finished(as_, start, submit):
+    replay = {"caseId": PUBLIC_CASE_ID, "practice": True}
+    assert error_of(as_(ALICE).post("/sessions", replay)) == (
+        409,
+        "CASE_NOT_FINISHED",
+    )
+    first = start(ALICE)
+    submit(ALICE, first["id"], "infection", "unsure")
+    listed = as_(ALICE).get("/sessions").json()
+    assert [row["canPractice"] for row in listed] == [False]
+    assert error_of(as_(ALICE).post("/sessions", replay))[1] == (
+        "CASE_NOT_FINISHED"
+    )
+
+
+# A solved case replays for 0 points, as often as liked, and never
+# changes the score, streak, completed count or solved count
+def test_practice_after_solving(as_, start, submit):
+    first = start(ALICE)
+    submit(ALICE, first["id"], "adverse-drug-reaction", "unsure")
+    stats = as_(ALICE).get("/me/stats").json()
+
+    run = practise(as_, ALICE)
+    assert (run["isPractice"], run["attempt"]) == (True, 1)
+    assert (run["startingPoints"], run["movesRemaining"]) == (1000, 10)
+    assert (run["canRetry"], run["canReveal"]) == (False, False)
+    hit = submit(ALICE, run["id"], "adverse-drug-reaction", "certain")
+    assert (hit.json()["isCorrect"], hit.json()["score"]) == (True, 0)
+
+    again = practise(as_, ALICE)
+    assert again["attempt"] == 2
+    submit(ALICE, again["id"], "infection", "certain")
+
+    assert as_(ALICE).get("/me/stats").json() == stats
+    body = as_(ALICE).get("/disciplines").json()
+    solved = {d["slug"]: d["solvedCount"] for d in body if d["solvedCount"]}
+    assert solved == {"internal-medicine": 1}
+
+    listed = as_(ALICE).get("/sessions").json()
+    assert [r["isPractice"] for r in listed] == [True, True, False]
+    assert all(r["canPractice"] for r in listed)
+    # A practice run can't reveal or retry anything
+    reveal = as_(ALICE).post(f"/sessions/{again['id']}/reveal")
+    assert error_of(reveal) == (409, "PRACTICE_RUN")
+
+
+# Running out of attempts also opens practice, and solving a practice
+# run doesn't count as solving the case
+def test_practice_after_running_out(as_, start, submit):
+    first = start(ALICE)
+    submit(ALICE, first["id"], "infection", "certain")
+    last = start(ALICE)
+    submit(ALICE, last["id"], "infection", "unsure")
+
+    run = practise(as_, ALICE)
+    submit(ALICE, run["id"], "adverse-drug-reaction", "unsure")
+    stats = as_(ALICE).get("/me/stats").json()
+    assert (stats["totalScore"], stats["casesCompleted"]) == (0, 0)
+    body = as_(ALICE).get("/disciplines").json()
+    assert all(d["solvedCount"] == 0 for d in body)
+
+
+# An open practice run is resumed rather than doubled
+def test_practice_resumes(as_, start, submit):
+    first = start(ALICE)
+    submit(ALICE, first["id"], "adverse-drug-reaction", "unsure")
+    run = practise(as_, ALICE)
+    res = as_(ALICE).post(
+        "/sessions", {"caseId": PUBLIC_CASE_ID, "practice": True}
+    )
+    assert (res.status_code, res.json()["id"]) == (200, run["id"])
 
 
 # An unknown category id is refused

@@ -293,6 +293,33 @@ describe("diagnosis", () => {
     await waitFor(() => expect(router.state.location.pathname).toBe("/play/s2"))
   })
 
+  // A practice run says it scored nothing and offers another replay
+  it("shows a practice result and replays", async () => {
+    const { router } = await openPlay(
+      sessionView({
+        isPractice: true,
+        attempt: 2,
+        status: "submitted",
+        submission: {
+          hypothesisCategoryId: "h1",
+          confidence: "unsure",
+          isCorrect: true,
+          score: 0,
+          submittedAt: "2026-10-30T10:20:00Z",
+        },
+        canPractice: true,
+      }),
+    )
+    screen.getByText(/Practice 2 \(no points\)/)
+    screen.getByText("Practice run, so no points: your score is unchanged.")
+    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull()
+    const posts = capturePost("/sessions", () => ({ id: "p3" }))
+    server.use(http.get(apiUrl("/sessions"), () => HttpResponse.json([])))
+    await user.click(screen.getByRole("button", { name: /Replay/ }))
+    expect(posts).toEqual([{ caseId: "c1", practice: true }])
+    await waitFor(() => expect(router.state.location.pathname).toBe("/play/p3"))
+  })
+
   // Revealing asks first, then shows the answer
   it("reveals the answer", async () => {
     await openPlay(

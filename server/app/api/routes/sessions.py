@@ -45,7 +45,8 @@ SessionId = Depends(session_id_param)
 NoteId = Depends(note_id_param)
 
 
-# Start or resume an attempt at a case (201 new, 200 resumed)
+# Start or resume an attempt at a case, or a practice run of a
+# finished one (201 new, 200 resumed)
 @router.post("", response_model=SessionView, status_code=201)
 def start_session(
     body: StartSession,
@@ -53,7 +54,9 @@ def start_session(
     user: Actor = Player,
     pool: ConnectionPool = Pool,
 ):
-    session_id, created = play.start_or_resume(pool, user, body.case_id)
+    session_id, created = play.start_or_resume(
+        pool, user, body.case_id, body.practice
+    )
     if not created:
         response.status_code = 200
     return play.describe_session(pool, session_id, user.id)
