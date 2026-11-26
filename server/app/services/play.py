@@ -14,7 +14,12 @@ from app.api.errors import HttpError, not_found
 from app.db import cases as case_db
 from app.db import sessions as session_db
 from app.db.pool import transaction
-from app.domain.attempts import next_attempt, reveal_solution
+from app.domain.attempts import (
+    case_finished,
+    next_attempt,
+    next_practice,
+    reveal_solution,
+)
 from app.domain.errors import DomainError
 from app.domain.models import Action, Actor, AttemptRecord, Session
 from app.domain.moves import ask_question, spend_move
@@ -61,7 +66,8 @@ def _lock_or_not_found(conn: Connection, session_id: UUID, user: Actor) -> dict:
 
 
 # What the player may do next with an attempt: retry the case, or
-# reveal the answer. Only the latest attempt at a case can do either.
+# reveal the answer (only from the latest scored attempt), or replay
+# the case for practice (once it is finished, from any attempt)
 def _next_steps(
     attempts: list[AttemptRecord], case_rules: dict, is_latest: bool
 ) -> dict:
@@ -69,6 +75,7 @@ def _next_steps(
         "can_retry": is_latest
         and _permits(lambda: next_attempt(attempts, **case_rules)),
         "can_reveal": is_latest and _permits(lambda: reveal_solution(attempts)),
+        "can_practice": case_finished(attempts, **case_rules),
     }
 
 
@@ -124,34 +131,44 @@ def list_sessions(pool: ConnectionPool, user_id: UUID) -> list[dict]:
     with pool.connection() as conn:
         rows = session_db.list_own_sessions(conn, user_id)
 
-    # Each case's attempts, oldest first, as the domain rules want them
+    # Each case's scored attempts, oldest first, as the rules want them
     by_case: dict[UUID, list[dict]] = {}
-    for row in sorted(rows, key=lambda r: r["attempt"]):
+    scored = (row for row in rows if not row["is_practice"])
+    for row in sorted(scored, key=lambda r: r["attempt"]):
         by_case.setdefault(row["case_id"], []).append(row)
 
-    # Only a case's latest attempt can be retried or revealed, so the
-    # rules run once per case; every other attempt gets "no"
-    no_steps = {"can_retry": False, "can_reveal": False}
-    steps = {}
-    for case_rows in by_case.values():
+    # Only a case's latest scored attempt can be retried or revealed, so
+    # the rules run once per case; whether it can be practised holds
+    # for every row of the case (practice runs included)
+    latest_steps = {}
+    can_practice = {}
+    for case_id, case_rows in by_case.items():
         latest = case_rows[-1]
         case_rules = {
             "difficulty": latest["difficulty"],
             "starting_moves": latest["starting_moves"],
         }
-        attempts = _attempt_records(case_rows)
-        steps[latest["id"]] = _next_steps(attempts, case_rules, True)
+        steps = _next_steps(_attempt_records(case_rows), case_rules, True)
+        latest_steps[latest["id"]] = steps
+        can_practice[case_id] = steps["can_practice"]
 
-    return [row | steps.get(row["id"], no_steps) for row in rows]
+    no_steps = {"can_retry": False, "can_reveal": False}
+    return [
+        row
+        | latest_steps.get(row["id"], no_steps)
+        | {"can_practice": can_practice.get(row["case_id"], False)}
+        for row in rows
+    ]
 
 
 # --- Writes ---
 
 
-# Resume the open attempt at a case, or start the next one. Returns
-# (session id, whether it was created).
+# Resume the open attempt at a case, or start the next one (a
+# practice run when practice is set). Returns (session id, whether it
+# was created).
 def start_or_resume(
-    pool: ConnectionPool, user: Actor, case_id: UUID
+    pool: ConnectionPool, user: Actor, case_id: UUID, practice: bool = False
 ) -> tuple[UUID, bool]:
     with transaction(pool) as conn:
         # Hidden and missing cases look the same (S7)
@@ -160,19 +177,31 @@ def start_or_resume(
             raise not_found("Case")
 
         session_db.lock_user(conn, user.id)
-        rows = session_db.list_attempts(conn, user.id, case_id)
+        rows = session_db.list_attempts(
+            conn, user.id, case_id, with_practice=True
+        )
         open_attempt = next(
             (row for row in rows if row["status"] == "in_progress"), None
         )
         if open_attempt:
             return open_attempt["id"], False
 
-        new = next_attempt(
-            _attempt_records(rows),
-            difficulty=case["difficulty"],
-            starting_moves=case["starting_moves"],
+        scored = _attempt_records([r for r in rows if not r["is_practice"]])
+        case_rules = {
+            "difficulty": case["difficulty"],
+            "starting_moves": case["starting_moves"],
+        }
+        if practice:
+            runs = max(
+                (r["attempt"] for r in rows if r["is_practice"]), default=0
+            )
+            new = next_practice(scored, runs, **case_rules)
+        else:
+            new = next_attempt(scored, **case_rules)
+        session_id = session_db.insert_session(
+            conn, user.id, case_id, new, practice=practice
         )
-        return session_db.insert_session(conn, user.id, case_id, new), True
+        return session_id, True
 
 
 # Spend an investigation or a free hint and unlock its result
@@ -227,8 +256,13 @@ def submit_diagnosis(
 
         session = _as_session(row)
         is_correct = category_id == row["correct_category_id"]
-        score = score_submission(
-            session, is_correct=is_correct, confidence=confidence
+        # Practice runs never score
+        score = (
+            0
+            if row["is_practice"]
+            else score_submission(
+                session, is_correct=is_correct, confidence=confidence
+            )
         )
         session_db.record_submission(
             conn,
@@ -251,6 +285,10 @@ def reveal(pool: ConnectionPool, user: Actor, session_id: UUID) -> None:
         # Same lock order as start_or_resume (user first): no deadlocks
         session_db.lock_user(conn, user.id)
         row = _lock_or_not_found(conn, session_id, user)
+        if row["is_practice"]:
+            raise DomainError(
+                "PRACTICE_RUN", "A practice run can't reveal the answer"
+            )
         rows = session_db.list_attempts(conn, user.id, row["case_id"])
         if reveal_solution(_attempt_records(rows)) != row["attempt"]:
             raise DomainError("NOT_LATEST_ATTEMPT", "Reveal the latest try")

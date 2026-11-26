@@ -11,7 +11,8 @@ from app.db.cases import VISIBLE_CASE
 
 # Session columns plus the case rules needed to play it
 SESSION_COLUMNS = """
-    ps.id, ps.case_id, ps.attempt, ps.status, ps.moves_remaining,
+    ps.id, ps.case_id, ps.attempt, ps.is_practice, ps.status,
+    ps.moves_remaining,
     ps.starting_points, ps.points_remaining, ps.revealed_at,
     ps.started_at, ps.completed_at,
     c.difficulty, c.starting_moves, c.hint_limit
@@ -58,7 +59,8 @@ def list_own_sessions(conn: Connection, user_id: UUID) -> list[dict]:
     return conn.execute(
         """
         select ps.id, ps.case_id, c.title as case_title,
-               c.difficulty, c.starting_moves, ps.attempt, ps.status,
+               c.difficulty, c.starting_moves, ps.attempt,
+               ps.is_practice, ps.status,
                ps.moves_remaining, ps.points_remaining, ps.revealed_at,
                ps.revealed_at is not null as revealed,
                s.is_correct, s.score_delta as score,
@@ -74,31 +76,49 @@ def list_own_sessions(conn: Connection, user_id: UUID) -> list[dict]:
     ).fetchall()
 
 
-# Every attempt the player has made at a case, oldest first
-def list_attempts(conn: Connection, user_id: UUID, case_id: UUID) -> list[dict]:
+# Every scored attempt the player has made at a case, oldest first;
+# with_practice adds the practice runs (after the scored attempts)
+def list_attempts(
+    conn: Connection,
+    user_id: UUID,
+    case_id: UUID,
+    with_practice: bool = False,
+) -> list[dict]:
     return conn.execute(
         """
-        select ps.id, ps.attempt, ps.status,
+        select ps.id, ps.attempt, ps.is_practice, ps.status,
                ps.revealed_at is not null as revealed,
                s.is_correct, s.confidence_level::text as confidence
           from player_sessions ps
           left join submissions s on s.session_id = ps.id
          where ps.user_id = %(user_id)s and ps.case_id = %(case_id)s
-         order by ps.attempt
+           and (%(with_practice)s or not ps.is_practice)
+         order by ps.is_practice, ps.attempt
         """,
-        {"user_id": user_id, "case_id": case_id},
+        {
+            "user_id": user_id,
+            "case_id": case_id,
+            "with_practice": with_practice,
+        },
     ).fetchall()
 
 
-# Insert a new attempt computed by next_attempt; returns its id
-def insert_session(conn: Connection, user_id: UUID, case_id: UUID, new) -> UUID:
+# Insert a new attempt computed by next_attempt (or a practice run
+# from next_practice); returns its id
+def insert_session(
+    conn: Connection,
+    user_id: UUID,
+    case_id: UUID,
+    new,
+    practice: bool = False,
+) -> UUID:
     row = conn.execute(
         """
         insert into player_sessions (
-          user_id, case_id, attempt, moves_remaining, starting_points,
-          points_remaining
+          user_id, case_id, attempt, is_practice, moves_remaining,
+          starting_points, points_remaining
         ) values (
-          %(user_id)s, %(case_id)s, %(attempt)s, %(moves)s,
+          %(user_id)s, %(case_id)s, %(attempt)s, %(practice)s, %(moves)s,
           %(points)s, %(points)s
         )
         returning id
@@ -107,6 +127,7 @@ def insert_session(conn: Connection, user_id: UUID, case_id: UUID, new) -> UUID:
             "user_id": user_id,
             "case_id": case_id,
             "attempt": new.attempt,
+            "practice": practice,
             "moves": new.moves_remaining,
             "points": new.starting_points,
         },

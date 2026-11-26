@@ -6,6 +6,7 @@ const TONES = {
   accent: "border-accent text-accent",
   strong: "border-line-strong text-ink-2",
   danger: "border-danger text-danger",
+  accent2: "border-accent-2 text-accent-2-ink",
 }
 
 // <Chip tone="accent">Solved</Chip>

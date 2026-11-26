@@ -209,12 +209,118 @@ describe("CaseList", () => {
       ],
     })
     const { router } = renderRoute("/disciplines/internal-medicine", signedIn)
-    const row = (await screen.findByText("Solved")).closest("li")
+    const row = (
+      await screen.findByText("Solved", { selector: "span" })
+    ).closest("li")
     // Rich row: attempts so far and best score
     expect(row).toHaveTextContent("Attempts2")
     expect(row).toHaveTextContent("Best750 pts")
     await userEvent.click(screen.getByRole("button", { name: /Review/ }))
     expect(router.state.location.pathname).toBe("/play/s3")
+  })
+
+  // A finished case offers a zero-point replay that starts a
+  // practice run; practice runs don't change the case's status
+  it("replays a solved case for no points", async () => {
+    let posted
+    servePlayerApi({
+      sessions: [
+        summary({
+          id: "p1",
+          isPractice: true,
+          status: "submitted",
+          isCorrect: false,
+          score: 0,
+          canPractice: true,
+        }),
+        summary({
+          id: "s1",
+          status: "submitted",
+          isCorrect: true,
+          score: 900,
+          canPractice: true,
+        }),
+      ],
+    })
+    server.use(
+      http.post(apiUrl("/sessions"), async ({ request }) => {
+        posted = await request.json()
+        return HttpResponse.json({ id: "p2", caseId: "c1" }, { status: 201 })
+      }),
+    )
+    const { router } = renderRoute("/disciplines/internal-medicine", signedIn)
+    const row = (
+      await screen.findByText("Solved", { selector: "span" })
+    ).closest("li")
+    expect(row).toHaveTextContent("Best900 pts")
+    await userEvent.click(
+      screen.getByRole("button", {
+        name: `Replay for no points: ${CASE.title}`,
+      }),
+    )
+    await waitFor(() => expect(router.state.location.pathname).toBe("/play/p2"))
+    expect(posted).toEqual({ caseId: "c1", practice: true })
+  })
+
+  // A running practice run shows as Practising and resumes, with no
+  // second Replay button
+  it("resumes a practice run", async () => {
+    servePlayerApi({
+      sessions: [
+        summary({ id: "p1", isPractice: true, canPractice: true }),
+        summary({
+          id: "s1",
+          status: "submitted",
+          isCorrect: true,
+          score: 900,
+          canPractice: true,
+        }),
+      ],
+    })
+    renderRoute("/disciplines/internal-medicine", signedIn)
+    await screen.findByText("Practising")
+    screen.getByRole("button", { name: `Resume practice: ${CASE.title}` })
+    expect(screen.queryByRole("button", { name: /Replay/ })).toBeNull()
+  })
+
+  // Search shows even for one case; filters narrow by status
+  it("searches and filters cases", async () => {
+    const solved = { ...CASE, id: "c2", title: "The Silent Fever" }
+    servePlayerApi({
+      cases: [CASE, solved],
+      sessions: [
+        summary({
+          caseId: "c2",
+          status: "submitted",
+          isCorrect: true,
+          score: 500,
+        }),
+      ],
+    })
+    renderRoute("/disciplines/internal-medicine", signedIn)
+    await screen.findByRole("searchbox", { name: "Search cases" })
+    const group = screen.getByRole("group", { name: "Filter cases" })
+
+    await userEvent.click(within(group).getByRole("button", { name: "Solved" }))
+    expect(screen.getAllByRole("listitem")).toHaveLength(1)
+    screen.getByRole("heading", { name: "The Silent Fever" })
+
+    await userEvent.click(within(group).getByRole("button", { name: "New" }))
+    screen.getByRole("heading", { name: CASE.title })
+    expect(
+      screen.queryByRole("heading", { name: "The Silent Fever" }),
+    ).toBeNull()
+
+    await userEvent.click(within(group).getByRole("button", { name: "All" }))
+    await userEvent.type(screen.getByRole("searchbox"), "zebra")
+    screen.getByText("No cases match \u201czebra\u201d.")
+  })
+
+  // A single case still gets the search box
+  it("shows search for a single case", async () => {
+    servePlayerApi()
+    renderRoute("/disciplines/internal-medicine", signedIn)
+    await screen.findByRole("searchbox", { name: "Search cases" })
   })
 
   // Org-only cases are marked

@@ -70,6 +70,7 @@ export const summary = (fields = {}) => ({
   caseId: "c1",
   caseTitle: CASE.title,
   attempt: 1,
+  isPractice: false,
   status: "in_progress",
   movesRemaining: 10,
   pointsRemaining: 1000,
@@ -80,6 +81,7 @@ export const summary = (fields = {}) => ({
   completedAt: null,
   canRetry: false,
   canReveal: false,
+  canPractice: false,
   ...fields,
 })
 

@@ -1,7 +1,8 @@
 // Author:      Wajid Ali Saleem Chaudhry
 // Description: One discipline's cases as rich rows — each with
-//              difficulty, where the player stands and what's next —
-//              with a search box to filter them.
+//              difficulty, where the player stands and what's next,
+//              including a zero-point replay of finished cases — with
+//              a search box and status filters.
 
 import { useState } from "react"
 import { Link, useNavigate, useParams } from "react-router"
@@ -9,7 +10,13 @@ import { Chip } from "../components/Chip.jsx"
 import { FIELD_CLASS } from "../components/fieldStyle.js"
 import { LoadError, Loading } from "../components/Loading.jsx"
 import { PageHeader } from "../components/PageHeader.jsx"
-import { actionLabel, caseStatus, progressByCase } from "../lib/caseStatus.js"
+import {
+  CASE_FILTERS,
+  actionLabel,
+  caseStatus,
+  passesFilter,
+  progressByCase,
+} from "../lib/caseStatus.js"
 import {
   useCases,
   useDisciplines,
@@ -42,14 +49,24 @@ function Difficulty({ level }) {
   )
 }
 
+const SECONDARY_BUTTON =
+  "min-w-[9rem] rounded-xl border border-line-strong px-5 py-3 text-sm " +
+  "font-extrabold uppercase tracking-widest text-ink transition " +
+  "hover:border-accent disabled:opacity-50"
+
+// The case id a start request was for (a plain id, or a replay)
+const targetCase = (variables) => variables?.caseId ?? variables
+
 // One case as a full-width row: what it is, how the player stands on
-// it, and the one thing they can do next
+// it, and what they can do next (plus Replay once it is finished)
 function CaseRow({ item, progress, start }) {
   const navigate = useNavigate()
   const latest = progress?.latest
-  const status = caseStatus(latest)
-  const starting = start.isPending && start.variables === item.id
-  const failed = start.isError && start.variables === item.id
+  const status = caseStatus(latest, progress?.openPractice)
+  const mine = targetCase(start.variables) === item.id
+  const starting = start.isPending && mine
+  const failed = start.isError && mine
+  const canReplay = progress?.canPractice && !progress.openPractice && !starting
 
   // Start/resume/retry through the API, or open the finished attempt
   const act = () =>
@@ -112,16 +129,33 @@ function CaseRow({ item, progress, start }) {
           onClick={act}
           disabled={start.isPending}
           aria-label={`${actionLabel(status)}: ${item.title}`}
-          className={`min-w-[9rem] rounded-xl px-5 py-3 text-sm
-            font-extrabold uppercase tracking-widest transition
-            disabled:opacity-50 ${
-              status.action === "start"
-                ? "bg-accent text-on-accent hover:bg-accent-hover"
-                : "border border-line-strong text-ink hover:border-accent"
-            }`}
+          className={
+            status.action === "start"
+              ? "min-w-[9rem] rounded-xl bg-accent px-5 py-3 text-sm " +
+                "font-extrabold uppercase tracking-widest text-on-accent " +
+                "transition hover:bg-accent-hover disabled:opacity-50"
+              : SECONDARY_BUTTON
+          }
         >
           {starting ? "Opening…" : actionLabel(status)}
         </button>
+        {canReplay && (
+          <button
+            type="button"
+            onClick={() => start.mutate({ caseId: item.id, practice: true })}
+            disabled={start.isPending}
+            aria-label={`Replay for no points: ${item.title}`}
+            className={SECONDARY_BUTTON}
+          >
+            Replay{" "}
+            <span
+              className="font-mono font-medium normal-case tracking-normal
+                text-accent-2-ink"
+            >
+              +0 pts
+            </span>
+          </button>
+        )}
         {failed && (
           <p role="alert" className="text-sm text-danger">
             Could not open this case. Please try again.
@@ -138,9 +172,38 @@ const matches = (item, query) =>
     .toLowerCase()
     .includes(query.trim().toLowerCase())
 
+// All / New / In progress / Solved toggle buttons
+function FilterButtons({ value, onChange }) {
+  return (
+    <div
+      role="group"
+      aria-label="Filter cases"
+      className="flex flex-wrap gap-1.5"
+    >
+      {CASE_FILTERS.map((filter) => (
+        <button
+          key={filter.id}
+          type="button"
+          aria-pressed={value === filter.id}
+          onClick={() => onChange(filter.id)}
+          className={`min-h-10 rounded-full border px-4 text-sm font-bold
+            transition ${
+              value === filter.id
+                ? "border-accent bg-field text-ink"
+                : "border-line-strong text-ink-2 hover:border-accent"
+            }`}
+        >
+          {filter.label}
+        </button>
+      ))}
+    </div>
+  )
+}
+
 // The discipline's cases as rows, or a reason there are none
 export function CaseList() {
   const [query, setQuery] = useState("")
+  const [filter, setFilter] = useState("all")
   const { slug } = useParams()
   const disciplines = useDisciplines()
   const cases = useCases(slug)
@@ -150,10 +213,21 @@ export function CaseList() {
   const discipline = disciplines.data?.find((d) => d.slug === slug)
   const progress = progressByCase(sessions.data)
   const loading = cases.isPending || sessions.isPending
-  // The box hides at one case or fewer; drop its text so it can't strand
-  // the player on "No cases match" with nothing to clear
-  const filter = (cases.data?.length ?? 0) > 1 ? query : ""
   const failed = cases.isError || sessions.isError
+  const ready = !loading && !failed
+  const shown = ready
+    ? cases.data.filter(
+        (item) =>
+          matches(item, query) &&
+          passesFilter(
+            filter,
+            caseStatus(
+              progress.get(item.id)?.latest,
+              progress.get(item.id)?.openPractice,
+            ),
+          ),
+      )
+    : []
 
   return (
     <section className="page-wrap px-6 py-10 sm:px-10">
@@ -178,42 +252,47 @@ export function CaseList() {
           }}
         />
       )}
-      {!loading && !failed && cases.data.length === 0 && (
+      {ready && cases.data.length === 0 && (
         <p className="text-muted">No cases here yet.</p>
       )}
-      {!loading && !failed && cases.data.length > 1 && (
-        <div className="mb-5 max-w-md">
-          <label htmlFor="case-search" className="sr-only">
-            Search cases
-          </label>
-          <input
-            id="case-search"
-            type="search"
-            placeholder="Search cases"
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            className={FIELD_CLASS}
+      {ready && cases.data.length > 0 && (
+        <>
+          <div className="mb-5 flex flex-wrap items-center gap-3">
+            <div className="w-full max-w-md">
+              <label htmlFor="case-search" className="sr-only">
+                Search cases
+              </label>
+              <input
+                id="case-search"
+                type="search"
+                placeholder="Search by title or symptom"
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                className={FIELD_CLASS}
+              />
+            </div>
+            <FilterButtons value={filter} onChange={setFilter} />
+          </div>
+          <CaseRows
+            cases={shown}
+            query={query}
+            progress={progress}
+            start={start}
           />
-        </div>
-      )}
-      {!loading && !failed && cases.data.length > 0 && (
-        <CaseRows
-          cases={cases.data.filter((item) => matches(item, filter))}
-          query={filter}
-          progress={progress}
-          start={start}
-        />
+        </>
       )}
     </section>
   )
 }
 
-// The filtered rows, or a note that the search found nothing
+// The filtered rows, or a note that nothing matched
 function CaseRows({ cases, query, progress, start }) {
   if (cases.length === 0) {
     return (
       <p role="status" className="text-muted">
-        No cases match &ldquo;{query.trim()}&rdquo;.
+        {query.trim()
+          ? `No cases match \u201c${query.trim()}\u201d.`
+          : "No cases match this filter."}
       </p>
     )
   }
