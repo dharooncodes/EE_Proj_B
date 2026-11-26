@@ -33,9 +33,22 @@ export const DISCIPLINES = [
     slug: "internal-medicine",
     name: "Internal Medicine",
     caseCount: 1,
+    solvedCount: 1,
   },
-  { id: "d2", slug: "family-medicine", name: "Family Medicine", caseCount: 0 },
-  { id: "d3", slug: "geriatrics", name: "Geriatrics", caseCount: 2 },
+  {
+    id: "d2",
+    slug: "family-medicine",
+    name: "Family Medicine",
+    caseCount: 0,
+    solvedCount: 0,
+  },
+  {
+    id: "d3",
+    slug: "geriatrics",
+    name: "Geriatrics",
+    caseCount: 2,
+    solvedCount: 0,
+  },
 ]
 
 export const CASE = {

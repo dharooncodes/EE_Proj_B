@@ -82,17 +82,22 @@ describe("Account menu", () => {
     expect(screen.queryByRole("link", { name: "Profile" })).toBeNull()
   })
 
-  // Opening shows Profile, the theme switch and Sign Out
-  it("opens with profile, theme and sign out", async () => {
-    servePlayerApi()
+  // Opening shows the name, score, Profile and Sign Out; never the
+  // email, and the theme switch lives in the header instead
+  it("opens with name, score, profile and sign out", async () => {
+    servePlayerApi({ profile: { ...PROFILE, displayName: "Ali Chaudhry" } })
     renderRoute("/disciplines", signedIn)
     const [button, panel] = await openMenu()
     expect(button).toHaveAttribute("aria-expanded", "true")
+    within(panel).getByText("Ali Chaudhry")
+    await within(panel).findByText("1080 pts")
+    expect(panel).not.toHaveTextContent(PROFILE.email)
     within(panel).getByRole("link", { name: "Profile" })
     within(panel).getByRole("button", { name: "Sign Out" })
+    expect(within(panel).queryByRole("button", { name: /mode$/ })).toBeNull()
 
     await userEvent.click(
-      within(panel).getByRole("button", { name: "Switch to light mode" }),
+      screen.getByRole("button", { name: "Switch to light mode" }),
     )
     expect(document.documentElement).toHaveClass("light")
   })

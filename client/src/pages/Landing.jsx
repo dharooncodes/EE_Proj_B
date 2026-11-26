@@ -32,7 +32,7 @@ export function Landing() {
 
   return (
     <section
-      className="mx-auto w-full max-w-[75rem] px-6 pb-14 pt-16 sm:px-10
+      className="page-wrap px-6 pb-14 pt-16 sm:px-10
         sm:pt-20"
     >
       {ended && !session && (
@@ -76,7 +76,7 @@ export function Landing() {
           About the game
         </Link>
       </div>
-      <ol className="mt-20 grid gap-4 sm:grid-cols-3">
+      <ol className="mt-20 grid gap-4 md:grid-cols-3">
         {STEPS.map((step, i) => (
           <li
             key={step.title}
@@ -85,7 +85,7 @@ export function Landing() {
             <span
               aria-hidden="true"
               className="font-serif text-5xl font-black leading-none
-                text-accent"
+                text-accent-2-ink"
             >
               {String(i + 1).padStart(2, "0")}
             </span>

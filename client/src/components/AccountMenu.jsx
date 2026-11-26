@@ -1,13 +1,13 @@
 // Author:      Wajid Ali Saleem Chaudhry
 // Description: Header menus for a signed-in user — the account menu
-//              (profile, theme, sign out) and the Staff menu, which
+//              (profile, sign out) and the Staff menu, which
 //              only appears for staff roles.
 
 import { NavLink } from "react-router"
 import { useAuth } from "../auth/auth.js"
 import { useProfile } from "../auth/profile.js"
+import { useStats } from "../lib/queries.js"
 import { STAFF_LINKS, hasRole } from "../lib/roles.js"
-import { useTheme } from "../theme/theme.js"
 import { Dropdown, MENU_ITEM } from "./Dropdown.jsx"
 
 // Up to two initials from the display name, else the email's first
@@ -22,12 +22,12 @@ function initials(profile) {
   return profile?.email?.[0]?.toUpperCase() ?? "?"
 }
 
-// Round avatar button opening Profile, the theme switch and Sign Out
+// Round avatar button opening Profile and Sign Out. The header shows
+// the name and score, never the email (it may be on a shared screen).
 export function AccountMenu() {
   const { signOut } = useAuth()
-  const { theme, toggleTheme } = useTheme()
   const profile = useProfile().data
-  const next = theme === "light" ? "dark" : "light"
+  const score = useStats().data?.totalScore
 
   return (
     <Dropdown
@@ -39,27 +39,23 @@ export function AccountMenu() {
       }
       panelLabel="Account"
       buttonClassName="flex h-10 w-10 items-center justify-center
-        rounded-full border-2 border-accent bg-panel text-sm font-extrabold
+        rounded-full border-2 border-line-strong bg-panel text-sm
+        font-extrabold
         text-ink transition hover:bg-field"
     >
       {profile && (
         <div className="border-b border-line px-3 pb-3 pt-2">
           <p className="truncate font-bold">
-            {profile.displayName || profile.email}
+            {profile.displayName || "Your account"}
           </p>
-          {profile.displayName && (
-            <p className="truncate font-mono text-xs text-muted">
-              {profile.email}
-            </p>
+          {score !== undefined && (
+            <p className="font-mono text-xs text-muted">{score} pts</p>
           )}
         </div>
       )}
       <NavLink to="/profile" className={`${MENU_ITEM} mt-1.5`}>
         Profile
       </NavLink>
-      <button type="button" onClick={toggleTheme} className={MENU_ITEM}>
-        Switch to {next} mode
-      </button>
       <button
         type="button"
         onClick={signOut}

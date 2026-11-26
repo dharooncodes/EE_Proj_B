@@ -156,7 +156,7 @@ export function CaseList() {
   const failed = cases.isError || sessions.isError
 
   return (
-    <section className="mx-auto w-full max-w-[75rem] px-6 py-10 sm:px-10">
+    <section className="page-wrap px-6 py-10 sm:px-10">
       <Link
         to="/disciplines"
         className="mb-5 inline-block font-mono text-sm text-muted

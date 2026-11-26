@@ -1,7 +1,8 @@
 // Author:      Wajid Ali Saleem Chaudhry
 // Description: Discipline grid — first page after sign-in. A Continue
 //              card resumes an unfinished case; disciplines with cases
-//              are cards leading to them, the rest a short list below.
+//              are cards (icon, count, solved progress) leading to
+//              them, the rest a short list below.
 //              A search box filters both once the list gets long.
 
 import { useState } from "react"
@@ -9,34 +10,10 @@ import { Link } from "react-router"
 import { FIELD_CLASS } from "../components/fieldStyle.js"
 import { LoadError, Loading } from "../components/Loading.jsx"
 import { PageHeader } from "../components/PageHeader.jsx"
+import { SpecialtyIcon } from "../components/SpecialtyIcon.jsx"
 import { StatsStrip } from "../components/StatsStrip.jsx"
 import { useDisciplines, useSessions } from "../lib/queries.js"
 import { useCaseDetail } from "../play/playApi.js"
-
-// One heartbeat-style trace per card (decorative)
-const ECG_POINTS =
-  "0,20 70,20 80,20 86,4 92,36 98,20 170,20 180,20 186,8 192,32 " +
-  "198,20 240,20"
-
-// The ECG trace drawn across each playable discipline's card
-function Trace() {
-  return (
-    <svg
-      aria-hidden="true"
-      viewBox="0 0 240 40"
-      preserveAspectRatio="none"
-      className="mt-3.5 block h-10 w-full"
-    >
-      <polyline
-        fill="none"
-        stroke="var(--accent)"
-        strokeWidth="2"
-        vectorEffect="non-scaling-stroke"
-        points={ECG_POINTS}
-      />
-    </svg>
-  )
-}
 
 const SEARCH_FROM = 9 // show search when there are more disciplines
 const COMPACT_FROM = 9 // smaller cards from this many with cases
@@ -44,10 +21,34 @@ const COMPACT_FROM = 9 // smaller cards from this many with cases
 // "3 cases" / "1 case"
 const caseCount = (n) => `${n} case${n === 1 ? "" : "s"}`
 
-// A discipline with cases, linking to them: name, ECG trace and count,
-// or just name and count on one line when compact
+// "Not started" / "1 of 4 solved" / "All solved"
+function progressText({ caseCount: total, solvedCount: solved = 0 }) {
+  if (solved === 0) return "Not started"
+  return solved >= total ? "All solved" : `${solved} of ${total} solved`
+}
+
+// Thin bar showing the share of a discipline's cases solved
+function ProgressBar({ discipline }) {
+  const { caseCount: total, solvedCount: solved = 0 } = discipline
+  const percent = total ? Math.min(100, (solved / total) * 100) : 0
+  return (
+    <span
+      aria-hidden="true"
+      className="mt-3.5 block h-1.5 overflow-hidden rounded-full bg-field"
+    >
+      <span
+        className="block h-full rounded-full bg-accent-2"
+        style={{ width: `${percent}%` }}
+      />
+    </span>
+  )
+}
+
+// A discipline with cases, linking to them: icon, count, name and
+// progress; or icon, name and count on one line when compact
 function DisciplineCard({ discipline, compact }) {
   const count = caseCount(discipline.caseCount)
+  const progress = progressText(discipline)
   const link =
     "block h-full rounded-2xl border border-line bg-panel transition " +
     "hover:-translate-y-0.5 hover:border-accent"
@@ -55,10 +56,13 @@ function DisciplineCard({ discipline, compact }) {
     return (
       <Link
         to={`/disciplines/${discipline.slug}`}
-        className={`${link} flex items-baseline justify-between gap-3
-          px-4 py-3`}
+        className={`${link} flex items-center gap-3 px-4 py-3`}
       >
-        <span className="font-serif text-lg font-bold leading-tight">
+        <SpecialtyIcon
+          slug={discipline.slug}
+          className="h-6 w-6 shrink-0 text-accent"
+        />
+        <span className="min-w-0 flex-1 font-serif text-lg font-bold">
           {discipline.name}
         </span>{" "}
         <span className="shrink-0 font-mono text-sm text-muted">{count}</span>
@@ -67,11 +71,28 @@ function DisciplineCard({ discipline, compact }) {
   }
   return (
     <Link to={`/disciplines/${discipline.slug}`} className={`${link} p-5`}>
-      <span className="block font-serif text-2xl font-bold leading-tight">
+      <span className="flex items-start justify-between gap-3">
+        <span
+          className="flex h-13 w-13 items-center justify-center rounded-xl
+            bg-field text-accent"
+        >
+          <SpecialtyIcon slug={discipline.slug} />
+        </span>
+        <span className="font-mono text-sm text-muted">{count}</span>
+      </span>{" "}
+      <span className="mt-4 block font-serif text-2xl font-bold leading-tight">
         {discipline.name}
       </span>{" "}
-      <Trace />
-      <span className="mt-2.5 block font-mono text-sm text-muted">{count}</span>
+      <ProgressBar discipline={discipline} />
+      <span
+        className={`mt-2 block text-sm ${
+          progress === "All solved"
+            ? "font-bold text-accent-2-ink"
+            : "text-muted"
+        }`}
+      >
+        {progress}
+      </span>
     </Link>
   )
 }
@@ -80,7 +101,8 @@ function DisciplineCard({ discipline, compact }) {
 const matches = (discipline, query) =>
   discipline.name.toLowerCase().includes(query.trim().toLowerCase())
 
-// Disciplines without cases yet, as one short wrapped list of names
+// Disciplines without cases yet, as one short wrapped list of names,
+// each with its icon
 function ComingSoon({ disciplines }) {
   if (disciplines.length === 0) return null
   return (
@@ -96,9 +118,11 @@ function ComingSoon({ disciplines }) {
         {disciplines.map((discipline) => (
           <li
             key={discipline.id}
-            className="rounded-full border border-dashed border-line px-3
-              py-1 text-sm text-muted"
+            className="flex items-center gap-2 rounded-full border
+              border-dashed border-line-strong py-1 pl-2.5 pr-3 text-sm
+              text-muted"
           >
+            <SpecialtyIcon slug={discipline.slug} className="h-4 w-4" />
             {discipline.name}
           </li>
         ))}
@@ -160,7 +184,7 @@ export function Disciplines() {
   const nothingFound = filter.trim() !== "" && !playable.length
 
   return (
-    <section className="mx-auto w-full max-w-[75rem] px-6 py-10 sm:px-10">
+    <section className="page-wrap px-6 py-10 sm:px-10">
       <PageHeader
         title="Pick your"
         accent="specialty."

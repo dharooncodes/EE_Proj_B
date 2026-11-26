@@ -1,15 +1,18 @@
 /* Author:      Wajid Ali Saleem Chaudhry
    Description: Global stylesheet — Tailwind plus the theme colour
-                tokens (dark default, .light on <html>), the chart-
-                paper grid and the call-to-action glow. */
+                tokens (dark default, .light on <html>), breakpoints
+                from phone to 4K, the chart-paper grid, the moving
+                ECG line and the call-to-action glow. */
 
 @import "tailwindcss";
 
 /* --- Theme tokens --- */
 
-/* One accent per theme (emerald dark, clinical red light); everything
-   else is grey. Every text/background pair used together meets WCAG
-   AA (4.5:1); theme.test.jsx checks them. */
+/* One accent per theme (emerald dark, clinical red light) plus a
+   quieter second one for progress and "solved" (purple dark, green
+   light); everything else is grey. accent-2 fills bars and badges,
+   accent-2-ink is its readable text shade. Every text/background pair
+   used together meets WCAG AA (4.5:1); theme.test.jsx checks them. */
 :root {
   --page: #0a101d;
   --panel: #151f30;
@@ -23,6 +26,9 @@
   --accent-hover: #34d399;
   --on-accent: #0a101d;
   --ring: #10b981;
+  --accent-2: #a27bba;
+  --accent-2-ink: #c4a5d6;
+  --accent-2-soft: rgb(162 123 186 / 0.14);
   --danger: #f08a8a;
   --grid-line: rgb(16 185 129 / 0.05);
   --glow: rgb(16 185 129 / 0.45);
@@ -43,6 +49,9 @@
   --accent-hover: #991b1b;
   --on-accent: #ffffff;
   --ring: #dc2626;
+  --accent-2: #50b58e;
+  --accent-2-ink: #2b7659;
+  --accent-2-soft: rgb(80 181 142 / 0.16);
   --danger: #9f1239; /* deeper than the accent so errors read apart */
   --grid-line: rgb(185 28 28 / 0.045);
   --glow: rgb(185 28 28 / 0.3);
@@ -65,11 +74,22 @@
   --color-accent-hover: var(--accent-hover);
   --color-on-accent: var(--on-accent);
   --color-ring: var(--ring);
+  --color-accent-2: var(--accent-2);
+  --color-accent-2-ink: var(--accent-2-ink);
+  --color-accent-2-soft: var(--accent-2-soft);
   --color-header: var(--header);
   --color-danger: var(--danger);
   --font-serif: "Playfair Display Variable", Georgia, serif;
   --font-sans: "DM Sans Variable", "Segoe UI", sans-serif;
   --font-mono: "DM Mono", ui-monospace, Consolas, monospace;
+  /* Bootstrap 5's widths, plus 1440p-at-100% / ultrawide and 4K */
+  --breakpoint-sm: 36rem; /* 576px */
+  --breakpoint-md: 48rem; /* 768px */
+  --breakpoint-lg: 62rem; /* 992px */
+  --breakpoint-xl: 75rem; /* 1200px */
+  --breakpoint-2xl: 87.5rem; /* 1400px */
+  --breakpoint-3xl: 120rem; /* 1920px */
+  --breakpoint-uhd: 200rem; /* 3200px */
 }
 
 /* --- Base --- */
@@ -78,6 +98,13 @@
    big monitors aren't blown up and a reader's setting is respected */
 html {
   font-size: 100%;
+}
+
+/* True 4K at 100-125% scaling: 16px text would be tiny */
+@media (min-width: 200rem) {
+  html {
+    font-size: 125%;
+  }
 }
 
 body {
@@ -103,6 +130,55 @@ body {
     linear-gradient(to right, var(--grid-line) 1px, transparent 1px),
     linear-gradient(to bottom, var(--grid-line) 1px, transparent 1px);
   background-size: 20px 20px;
+}
+
+/* Page content width: Bootstrap-style container steps, wider on big
+   screens (uhd's 94rem is 1880px at the 125% root size) */
+@layer components {
+  .page-wrap {
+    width: 100%;
+    max-width: 75rem;
+    margin-inline: auto;
+  }
+  @media (min-width: 87.5rem) {
+    .page-wrap {
+      max-width: 82.5rem;
+    }
+  }
+  @media (min-width: 120rem) {
+    .page-wrap {
+      max-width: 100rem;
+    }
+  }
+  @media (min-width: 200rem) {
+    .page-wrap {
+      max-width: 94rem;
+    }
+  }
+}
+
+/* Heartbeat line drifting behind every page. The SVG is twice the
+   screen wide and repeats, so sliding it half its width loops
+   seamlessly. Stopped by the reduce-motion rule below. */
+.ecg-layer {
+  position: fixed;
+  inset-inline: 0;
+  top: 32vh;
+  height: 9rem;
+  overflow: hidden;
+  opacity: 0.2;
+  pointer-events: none;
+}
+.ecg-layer svg {
+  display: block;
+  width: 200%;
+  height: 100%;
+  animation: ecg-run 16s linear infinite;
+}
+@keyframes ecg-run {
+  to {
+    transform: translateX(-50%);
+  }
 }
 
 /* Glow is reserved for the one main call to action on a screen */

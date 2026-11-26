@@ -395,6 +395,23 @@ def test_discipline_counts(as_):
     }
 
 
+# Solved counts are per player and only count correct diagnoses
+def test_discipline_solved_counts(as_, start, submit):
+    # Solved count per discipline for a player (only non-zero ones)
+    def solved(user_id):
+        body = as_(user_id).get("/disciplines").json()
+        return {d["slug"]: d["solvedCount"] for d in body if d["solvedCount"]}
+
+    assert solved(ALICE) == {}
+    miss = start(ALICE)
+    submit(ALICE, miss["id"], "infection", "unsure")
+    assert solved(ALICE) == {}
+    retry = start(ALICE)
+    submit(ALICE, retry["id"], "adverse-drug-reaction", "unsure")
+    assert solved(ALICE) == {"internal-medicine": 1}
+    assert solved(BOB) == {}
+
+
 # One discipline's cases; another org's case stays hidden
 def test_cases_by_discipline(as_):
     path = "/cases?discipline=geriatrics"

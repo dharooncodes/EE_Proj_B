@@ -7,7 +7,7 @@ import userEvent from "@testing-library/user-event"
 import { HttpResponse, http } from "msw"
 import { describe, expect, it } from "vitest"
 import { makeSession } from "../test/fakeAuth.js"
-import { CASE, servePlayerApi, summary } from "../test/fixtures.js"
+import { CASE, DISCIPLINES, servePlayerApi, summary } from "../test/fixtures.js"
 import { BRIEFING } from "../test/playFixtures.js"
 import { a11yViolations, renderRoute } from "../test/render.jsx"
 import { apiUrl, server } from "../test/server.js"
@@ -15,15 +15,16 @@ import { apiUrl, server } from "../test/server.js"
 const signedIn = { session: makeSession() }
 
 describe("Disciplines", () => {
-  // Cards with cases link on; empty ones are a plain list below
+  // Cards with cases link on with their solved progress; empty ones
+  // are a plain list below
   it("shows the grid with counts", async () => {
     servePlayerApi()
     renderRoute("/disciplines", signedIn)
     const link = await screen.findByRole("link", {
-      name: /Internal Medicine 1 case$/,
+      name: "1 case Internal Medicine All solved",
     })
     expect(link).toHaveAttribute("href", "/disciplines/internal-medicine")
-    screen.getByRole("link", { name: /Geriatrics 2 cases/ })
+    screen.getByRole("link", { name: "2 cases Geriatrics Not started" })
     // Empty ones are listed under Coming soon, not as links
     const soon = screen.getByRole("region", { name: "Coming soon" })
     expect(within(soon).getByText("Family Medicine").closest("a")).toBeNull()
@@ -38,12 +39,13 @@ describe("Disciplines", () => {
       slug: `spec-${i}`,
       name: i === 3 ? "Cardiology" : `Specialty ${i}`,
       caseCount: i < 9 ? 2 : 0,
+      solvedCount: i === 3 ? 1 : 0,
     }))
     servePlayerApi({ disciplines: many })
     renderRoute("/disciplines", signedIn)
     const card = await screen.findByRole("link", { name: /Cardiology/ })
-    // Compact: name and count only, no ECG trace
-    expect(card.querySelector("svg")).toBeNull()
+    // Compact: icon, name and count only, no progress
+    expect(card).toHaveAccessibleName("Cardiology 2 cases")
 
     await userEvent.type(
       screen.getByRole("searchbox", { name: "Search specialties" }),
@@ -57,12 +59,15 @@ describe("Disciplines", () => {
     screen.getByText("No specialties with cases match “zebra”.")
   })
 
-  // A short list has full cards (with the trace) and no search box
+  // A short list has full cards (with progress) and no search box
   it("keeps full cards for a short list", async () => {
-    servePlayerApi()
+    servePlayerApi({
+      disciplines: [{ ...DISCIPLINES[2], caseCount: 4, solvedCount: 1 }],
+    })
     renderRoute("/disciplines", signedIn)
-    const card = await screen.findByRole("link", { name: /Internal Medicine/ })
-    expect(card.querySelector("svg")).not.toBeNull()
+    await screen.findByRole("link", {
+      name: "4 cases Geriatrics 1 of 4 solved",
+    })
     expect(screen.queryByRole("searchbox")).toBeNull()
   })
 

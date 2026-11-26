@@ -106,6 +106,8 @@ class Discipline(DisciplineRef):
     id: UUID
     # Published cases the caller can see; hidden ones never count (S7)
     case_count: int
+    # Of those, how many the caller has diagnosed correctly
+    solved_count: int
 
 
 class CaseSummary(ApiModel):

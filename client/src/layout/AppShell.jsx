@@ -1,8 +1,9 @@
 // Author:      Wajid Ali Saleem Chaudhry
 // Description: Page frame shared by every route — header with logo,
-//              main nav, Staff and account menus (or sign-in and theme
-//              toggle when signed out); footer with the disclaimer and
-//              About; the sign-in modal.
+//              main nav, theme toggle and Staff/account menus (or
+//              sign-in when signed out); the moving ECG line behind
+//              the page; footer with the disclaimer and About; the
+//              sign-in modal.
 
 import { Link, NavLink, Outlet, useLocation } from "react-router"
 import { useAuth } from "../auth/auth.js"
@@ -19,13 +20,27 @@ function Logo() {
       aria-label="Diagnosis Unknown — home"
       className="flex items-center gap-2"
     >
-      <span
+      {/* Drawn rather than a "+" glyph, which sits off-centre */}
+      <svg
         aria-hidden="true"
-        className="flex h-9 w-9 items-center justify-center rounded-full
-          border-2 border-accent text-xl font-bold text-accent"
+        viewBox="0 0 34 34"
+        className="h-9 w-9 shrink-0 text-accent"
       >
-        +
-      </span>
+        <circle
+          cx="17"
+          cy="17"
+          r="15.5"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2"
+        />
+        <path
+          d="M17 10.5V23.5M10.5 17H23.5"
+          stroke="currentColor"
+          strokeWidth="2.4"
+          strokeLinecap="round"
+        />
+      </svg>
       {/* Wordmark hidden on narrow screens; the mark still links home */}
       <span
         aria-hidden="true"
@@ -80,23 +95,51 @@ function SignInLink() {
   )
 }
 
-// Right side of the header: Staff + account menus when signed in,
-// else sign-in (once auth is known) and the theme toggle
+// Right side of the header: the theme toggle always, then Staff +
+// account menus when signed in, else sign-in once auth is known
 function HeaderActions() {
   const { ready, session } = useAuth()
-  if (ready && session) {
-    return (
-      <>
-        <StaffMenu />
-        <AccountMenu />
-      </>
-    )
-  }
   return (
     <>
-      {ready && <SignInLink />}
       <ThemeToggle />
+      {ready && session && (
+        <>
+          <StaffMenu />
+          <AccountMenu />
+        </>
+      )}
+      {ready && !session && <SignInLink />}
     </>
+  )
+}
+
+// Seamless heartbeat trace: one beat every 300 units, eight beats
+const ECG_PATH = Array.from({ length: 8 }, (_, i) => {
+  const x = (n) => i * 300 + n
+  return (
+    `L${x(40)} 50 C${x(45)} 50 ${x(45)} 42 ${x(50)} 42 ` +
+    `C${x(55)} 42 ${x(55)} 50 ${x(60)} 50 L${x(78)} 50 L${x(82)} 55 ` +
+    `L${x(88)} 10 L${x(94)} 65 L${x(98)} 50 L${x(115)} 50 ` +
+    `C${x(125)} 50 ${x(130)} 35 ${x(140)} 35 ` +
+    `C${x(147)} 35 ${x(150)} 50 ${x(155)} 50 L${x(300)} 50`
+  )
+}).join(" ")
+
+// Decorative ECG line drifting behind the page
+function EcgLine() {
+  return (
+    <div aria-hidden="true" className="ecg-layer">
+      <svg viewBox="0 0 2400 100" preserveAspectRatio="none">
+        <path
+          d={`M0 50 ${ECG_PATH}`}
+          fill="none"
+          stroke="var(--accent)"
+          strokeWidth="2"
+          strokeLinejoin="round"
+          vectorEffect="non-scaling-stroke"
+        />
+      </svg>
+    </div>
   )
 }
 
@@ -112,6 +155,7 @@ export function AppShell() {
       >
         Skip to content
       </a>
+      <EcgLine />
       <header
         className="relative z-30 flex flex-wrap items-center gap-x-9
           gap-y-1 border-b border-line bg-header
@@ -124,17 +168,17 @@ export function AppShell() {
             <NavLinks />
           </div>
         )}
-        <div className="ml-auto flex items-center gap-3 sm:ml-0">
+        <div className="ml-auto flex items-center gap-3">
           <HeaderActions />
         </div>
       </header>
 
-      <main id="main" className="flex flex-1 flex-col">
+      <main id="main" className="relative flex flex-1 flex-col">
         <Outlet />
       </main>
 
       <footer
-        className="flex flex-wrap items-center justify-between gap-4
+        className="relative flex flex-wrap items-center justify-between gap-4
           border-t border-line bg-header px-4 py-3 text-xs
           tracking-wider text-muted backdrop-blur-md sm:px-10"
       >
