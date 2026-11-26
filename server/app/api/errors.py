@@ -58,6 +58,9 @@ DOMAIN_STATUS = {
     "NOTE_REQUIRED": 400,
     "INVALID_ROLE": 400,
     "CASE_NOT_READY": 422,
+    # Profile pictures
+    "INVALID_IMAGE": 400,
+    "IMAGE_TOO_LARGE": 413,
 }
 
 # Codes for framework errors (unknown route, wrong method, ...)

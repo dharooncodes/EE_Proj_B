@@ -2,9 +2,10 @@
 # Description: /me — the caller's profile and stats. POST /me is the
 #              only route usable before a profile exists.
 
-from fastapi import APIRouter, Depends, Response
+from fastapi import APIRouter, Depends, Request, Response
 from psycopg import errors as pg_errors
 from psycopg_pool import ConnectionPool
+from starlette.concurrency import run_in_threadpool
 
 from app.api.deps import (
     current_identity,
@@ -14,8 +15,13 @@ from app.api.deps import (
     recent_password,
 )
 from app.api.errors import HttpError
-from app.api.member_schemas import JoinOrg, UpdateProfile, UpdateSettings
-from app.api.ratelimit import ACCOUNT_DELETES, JOIN_CODES
+from app.api.member_schemas import (
+    JoinOrg,
+    UpdateProfile,
+    UpdatePronouns,
+    UpdateSettings,
+)
+from app.api.ratelimit import ACCOUNT_DELETES, AVATAR_UPLOADS, JOIN_CODES
 from app.api.schemas import CreateProfile, Profile, Stats
 from app.auth.tokens import Identity
 from app.db.users import create_player, find_stats
@@ -72,6 +78,59 @@ def update_profile(
     pool: ConnectionPool = Depends(get_pool),
 ):
     return members.rename(pool, user, body.display_name or None)
+
+
+# Set or clear the caller's pronouns (blank or null clears them)
+@router.patch("/pronouns", response_model=Profile)
+def update_pronouns(
+    body: UpdatePronouns,
+    user: Actor = Depends(current_user),
+    pool: ConnectionPool = Depends(get_pool),
+):
+    return members.set_pronouns(pool, user, body.pronouns or None)
+
+
+# Upload the caller's profile picture as the raw image body. The real
+# type comes from the bytes, not the Content-Type header; anything but
+# a PNG, JPEG or WebP up to 96 KB is refused (400 / 413).
+@router.put(
+    "/avatar",
+    response_model=Profile,
+    dependencies=[Depends(limited(AVATAR_UPLOADS))],
+)
+async def upload_avatar(
+    request: Request,
+    user: Actor = Depends(current_user),
+    pool: ConnectionPool = Depends(get_pool),
+):
+    data = await request.body()
+    # The database work is blocking; keep it off the event loop
+    return await run_in_threadpool(members.save_avatar, pool, user, data)
+
+
+# The caller's profile picture, served with its checked type. The
+# global API headers (SecurityHeaders) add nosniff, a no-load CSP and
+# no-store, so a browser can only ever treat it as that image.
+@router.get("/avatar", responses={200: {"content": {"image/png": {}}}})
+def read_avatar(
+    user: Actor = Depends(current_user),
+    pool: ConnectionPool = Depends(get_pool),
+):
+    found = members.avatar(pool, user)
+    return Response(
+        content=bytes(found["data"]),
+        media_type=found["content_type"],
+        headers={"Content-Disposition": "inline"},
+    )
+
+
+# Remove the caller's profile picture
+@router.delete("/avatar", response_model=Profile)
+def delete_avatar(
+    user: Actor = Depends(current_user),
+    pool: ConnectionPool = Depends(get_pool),
+):
+    return members.remove_avatar(pool, user)
 
 
 # Change the caller's display settings; fields left out stay as they

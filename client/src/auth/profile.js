@@ -1,8 +1,9 @@
 // Author:      Wajid Ali Saleem Chaudhry
 // Description: The caller's profile (GET /me), creating it on first
 //              login (POST /me, S22 terms acceptance), their display
-//              name and display settings, joining or leaving a
-//              university, and deleting the account (DELETE /me, S21).
+//              name, pronouns, picture and display settings, joining or
+//              leaving a university, and deleting the account
+//              (DELETE /me, S21).
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { api } from "../lib/api.js"
@@ -33,6 +34,56 @@ export function useUpdateProfile() {
       api("/me", { method: "PATCH", body: { displayName } }),
     onSuccess: (profile) => queryClient.setQueryData(PROFILE_KEY, profile),
   })
+}
+
+// Set or clear (blank) the pronouns shown next to the name
+export function useUpdatePronouns() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (pronouns) =>
+      api("/me/pronouns", { method: "PATCH", body: { pronouns } }),
+    onSuccess: (profile) => queryClient.setQueryData(PROFILE_KEY, profile),
+  })
+}
+
+// Upload a profile picture (an image Blob, already shrunk)
+export function useUploadAvatar() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (image) => api("/me/avatar", { method: "PUT", raw: image }),
+    onSuccess: (profile) => queryClient.setQueryData(PROFILE_KEY, profile),
+  })
+}
+
+// Remove the profile picture (back to initials)
+export function useRemoveAvatar() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: () => api("/me/avatar", { method: "DELETE" }),
+    onSuccess: (profile) => queryClient.setQueryData(PROFILE_KEY, profile),
+  })
+}
+
+// Read a Blob as a data: URL (allowed by the page's img-src)
+const toDataUrl = (blob) =>
+  new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => resolve(reader.result)
+    reader.onerror = () => reject(reader.error)
+    reader.readAsDataURL(blob)
+  })
+
+// The profile picture as a data: URL, or undefined when there is none.
+// Fetched with the token (an <img> can't send one) and keyed by when
+// it last changed, so a new upload is fetched once.
+export function useAvatarImage(profile) {
+  const version = profile?.avatarUpdatedAt
+  return useQuery({
+    queryKey: ["avatar", version],
+    queryFn: async () => toDataUrl(await api("/me/avatar", { as: "blob" })),
+    enabled: Boolean(version),
+    staleTime: Infinity,
+  }).data
 }
 
 // Change display settings ({ ecgEnabled } and/or { font }); the

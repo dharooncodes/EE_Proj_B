@@ -1,6 +1,7 @@
 // Author:      Wajid Ali Saleem Chaudhry
 // Description: Fetch wrapper for our API — adds the caller's token,
-//              sends/parses JSON and turns error bodies into ApiError.
+//              sends/parses JSON (or raw bytes, e.g. a picture) and
+//              turns error bodies into ApiError.
 
 const BASE_URL = import.meta.env.VITE_API_URL ?? "/api"
 
@@ -48,23 +49,32 @@ async function toApiError(res) {
 }
 
 // Call the API: api("/cases") or api("/sessions", { method, body }).
-// Resolves to the parsed JSON (null for 204); throws ApiError.
-export async function api(path, { method = "GET", body } = {}) {
-  const headers = { Accept: "application/json" }
+// raw sends a Blob as-is (its own type as Content-Type) instead of a
+// JSON body; as: "blob" resolves to the response bytes. Otherwise
+// resolves to the parsed JSON (null for 204); throws ApiError.
+export async function api(
+  path,
+  { method = "GET", body, raw, as = "json" } = {},
+) {
+  const headers = { Accept: as === "blob" ? "*/*" : "application/json" }
   const token = await getToken()
   if (token) headers.Authorization = `Bearer ${token}`
-  if (body !== undefined) headers["Content-Type"] = "application/json"
+  let payload
+  if (raw !== undefined) {
+    headers["Content-Type"] = raw.type || "application/octet-stream"
+    payload = raw
+  } else if (body !== undefined) {
+    headers["Content-Type"] = "application/json"
+    payload = JSON.stringify(body)
+  }
 
-  const res = await fetch(BASE_URL + path, {
-    method,
-    headers,
-    body: body === undefined ? undefined : JSON.stringify(body),
-  })
+  const res = await fetch(BASE_URL + path, { method, headers, body: payload })
 
   if (!res.ok) {
     const error = await toApiError(res)
     if (res.status === 401) onUnauthorized(error)
     throw error
   }
-  return res.status === 204 ? null : res.json()
+  if (res.status === 204) return null
+  return as === "blob" ? res.blob() : res.json()
 }

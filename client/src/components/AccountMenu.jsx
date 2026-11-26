@@ -8,19 +8,8 @@ import { useAuth } from "../auth/auth.js"
 import { useProfile } from "../auth/profile.js"
 import { useStats } from "../lib/queries.js"
 import { STAFF_LINKS, hasRole } from "../lib/roles.js"
+import { Avatar } from "./Avatar.jsx"
 import { Dropdown, MENU_ITEM } from "./Dropdown.jsx"
-
-// Up to two initials from the display name, else the email's first
-// letter; "?" while the profile loads
-function initials(profile) {
-  const name = profile?.displayName?.trim()
-  if (name) {
-    const words = name.split(/\s+/)
-    const letters = words.length > 1 ? words[0][0] + words.at(-1)[0] : name[0]
-    return letters.toUpperCase()
-  }
-  return profile?.email?.[0]?.toUpperCase() ?? "?"
-}
 
 // Round avatar button opening Profile, Settings and Sign Out. It shows
 // the name and score, never the email (it may be on a shared screen).
@@ -34,23 +23,33 @@ export function AccountMenu() {
       label={
         <>
           <span className="sr-only">Account menu</span>
-          <span aria-hidden="true">{initials(profile)}</span>
+          <Avatar profile={profile} className="h-full w-full text-sm" />
         </>
       }
       panelLabel="Account"
-      buttonClassName="flex h-10 w-10 items-center justify-center
-        rounded-full border-2 border-line-strong bg-panel text-sm
-        font-extrabold
-        text-ink transition hover:bg-field"
+      buttonClassName="flex h-11 w-11 items-center justify-center
+        overflow-hidden rounded-full border-2 border-line-strong bg-panel
+        transition hover:border-accent"
     >
       {profile && (
-        <div className="border-b border-line px-3 pb-3 pt-2">
-          <p className="truncate font-bold">
-            {profile.displayName || "Your account"}
-          </p>
-          {score !== undefined && (
-            <p className="font-mono text-xs text-muted">{score} pts</p>
-          )}
+        <div
+          className="flex items-center gap-3 border-b border-line px-3 pb-3
+            pt-2"
+        >
+          <Avatar profile={profile} className="h-11 w-11 text-sm" />
+          <div className="min-w-0">
+            <p className="truncate font-bold">
+              {profile.displayName || "Your account"}
+              {profile.pronouns && (
+                <span className="ml-1.5 text-sm font-normal text-muted">
+                  {profile.pronouns}
+                </span>
+              )}
+            </p>
+            {score !== undefined && (
+              <p className="font-mono text-xs text-muted">{score} pts</p>
+            )}
+          </div>
         </div>
       )}
       <NavLink to="/profile" className={`${MENU_ITEM} mt-1.5`}>

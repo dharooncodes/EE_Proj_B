@@ -398,6 +398,17 @@ ROWS = [
     Row("read profile", "GET", "/me", EVERYONE),
     Row("rename", "PATCH", "/me", EVERYONE, body({"displayName": "Matrix"})),
     Row(
+        "pronouns",
+        "PATCH",
+        "/me/pronouns",
+        EVERYONE,
+        body({"pronouns": "they/them"}),
+    ),
+    # A JSON body isn't an image, so a signed-in caller gets 400
+    Row("upload picture", "PUT", "/me/avatar", expect(REACH)),
+    Row("read picture", "GET", "/me/avatar", expect(404)),
+    Row("remove picture", "DELETE", "/me/avatar", EVERYONE),
+    Row(
         "settings",
         "PATCH",
         "/me/settings",

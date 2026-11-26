@@ -81,6 +81,9 @@ class Profile(ApiModel):
     organization: OrgRef | None
     email: str
     display_name: str | None
+    pronouns: str | None
+    # When the profile picture last changed; null = none (initials)
+    avatar_updated_at: datetime | None
     accepted_terms_at: datetime
     # Display settings (moving ECG line, font set)
     ecg_enabled: bool

@@ -17,6 +17,10 @@ OrgName = Annotated[
     str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)
 ]
 JoinCodeText = Annotated[str, StringConstraints(max_length=20)]
+# Blank clears them (the database allows 1-20 characters)
+PronounsText = Annotated[
+    str, StringConstraints(strip_whitespace=True, max_length=20)
+]
 # Only used to find an existing account, so a shape check is enough
 EmailText = Annotated[
     str,
@@ -32,6 +36,11 @@ Role = Literal["admin", "org_admin", "author", "player"]
 # Blank clears the name, so lists fall back to the email
 class UpdateProfile(ApiModel):
     display_name: DisplayName | None
+
+
+# Set or clear (null or blank) the caller's pronouns
+class UpdatePronouns(ApiModel):
+    pronouns: PronounsText | None
 
 
 # Font sets the client knows how to show (matches the users.font check)
