@@ -34,6 +34,16 @@ class UpdateProfile(ApiModel):
     display_name: DisplayName | None
 
 
+# Font sets the client knows how to show (matches the users.font check)
+FontId = Literal["classic", "modern", "readable", "lexend"]
+
+
+# Only the settings sent are changed
+class UpdateSettings(ApiModel):
+    ecg_enabled: bool | None = None
+    font: FontId | None = None
+
+
 class JoinOrg(ApiModel):
     code: JoinCodeText
 

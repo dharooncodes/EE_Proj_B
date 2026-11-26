@@ -80,6 +80,9 @@ class Profile(ApiModel):
     email: str
     display_name: str | None
     accepted_terms_at: datetime
+    # Display settings (moving ECG line, font set)
+    ecg_enabled: bool
+    font: str
 
 
 class Stats(ApiModel):

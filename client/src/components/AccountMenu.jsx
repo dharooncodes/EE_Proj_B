@@ -1,6 +1,6 @@
 // Author:      Wajid Ali Saleem Chaudhry
 // Description: Header menus for a signed-in user — the account menu
-//              (profile, sign out) and the Staff menu, which
+//              (profile, settings, sign out) and the Staff menu, which
 //              only appears for staff roles.
 
 import { NavLink } from "react-router"
@@ -22,7 +22,7 @@ function initials(profile) {
   return profile?.email?.[0]?.toUpperCase() ?? "?"
 }
 
-// Round avatar button opening Profile and Sign Out. The header shows
+// Round avatar button opening Profile, Settings and Sign Out. It shows
 // the name and score, never the email (it may be on a shared screen).
 export function AccountMenu() {
   const { signOut } = useAuth()
@@ -55,6 +55,9 @@ export function AccountMenu() {
       )}
       <NavLink to="/profile" className={`${MENU_ITEM} mt-1.5`}>
         Profile
+      </NavLink>
+      <NavLink to="/settings" className={MENU_ITEM}>
+        Settings
       </NavLink>
       <button
         type="button"

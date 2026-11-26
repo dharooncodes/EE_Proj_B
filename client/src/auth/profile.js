@@ -1,8 +1,8 @@
 // Author:      Wajid Ali Saleem Chaudhry
 // Description: The caller's profile (GET /me), creating it on first
 //              login (POST /me, S22 terms acceptance), their display
-//              name, joining or leaving a university, and deleting the
-//              account (DELETE /me, S21).
+//              name and display settings, joining or leaving a
+//              university, and deleting the account (DELETE /me, S21).
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { api } from "../lib/api.js"
@@ -31,6 +31,31 @@ export function useUpdateProfile() {
   return useMutation({
     mutationFn: (displayName) =>
       api("/me", { method: "PATCH", body: { displayName } }),
+    onSuccess: (profile) => queryClient.setQueryData(PROFILE_KEY, profile),
+  })
+}
+
+// Change display settings ({ ecgEnabled } and/or { font }); the
+// profile is updated straight away so the page reacts before the
+// server answers, and put back if the save fails
+export function useUpdateSettings() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (changes) =>
+      api("/me/settings", { method: "PATCH", body: changes }),
+    onMutate: async (changes) => {
+      await queryClient.cancelQueries({ queryKey: PROFILE_KEY })
+      const before = queryClient.getQueryData(PROFILE_KEY)
+      if (before) {
+        queryClient.setQueryData(PROFILE_KEY, { ...before, ...changes })
+      }
+      return { before }
+    },
+    onError: (_error, _changes, context) => {
+      if (context?.before) {
+        queryClient.setQueryData(PROFILE_KEY, context.before)
+      }
+    },
     onSuccess: (profile) => queryClient.setQueryData(PROFILE_KEY, profile),
   })
 }

@@ -13,6 +13,8 @@ export const PROFILE = {
   email: "player@example.com",
   displayName: null,
   acceptedTermsAt: "2026-10-30T09:00:00Z",
+  ecgEnabled: true,
+  font: "classic",
 }
 
 export const NORTHFIELD = { id: "o1", name: "Northfield University" }

@@ -24,7 +24,8 @@ def find_profile(conn: Connection, user_id: UUID) -> dict | None:
     return conn.execute(
         f"""
         select u.id, u.role, u.organization_id, u.email, u.display_name,
-               u.accepted_terms_at, {ORG_REF} as organization
+               u.accepted_terms_at, u.ecg_enabled, u.font,
+               {ORG_REF} as organization
           from users u left join organizations o on o.id = u.organization_id
          where u.id = %s
         """,
@@ -62,6 +63,24 @@ def find_users_by_email(conn: Connection, email: str) -> list[dict]:
 def set_display_name(conn: Connection, user_id: UUID, name: str | None) -> None:
     conn.execute(
         "update users set display_name = %s where id = %s", [name, user_id]
+    )
+
+
+# Change a user's display settings; a None leaves that one as it is
+def set_settings(
+    conn: Connection,
+    user_id: UUID,
+    ecg_enabled: bool | None,
+    font: str | None,
+) -> None:
+    conn.execute(
+        """
+        update users
+           set ecg_enabled = coalesce(%(ecg)s, ecg_enabled),
+               font = coalesce(%(font)s, font)
+         where id = %(id)s
+        """,
+        {"ecg": ecg_enabled, "font": font, "id": user_id},
     )
 
 

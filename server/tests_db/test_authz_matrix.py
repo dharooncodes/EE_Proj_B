@@ -397,6 +397,13 @@ ROWS = [
     ),
     Row("read profile", "GET", "/me", EVERYONE),
     Row("rename", "PATCH", "/me", EVERYONE, body({"displayName": "Matrix"})),
+    Row(
+        "settings",
+        "PATCH",
+        "/me/settings",
+        EVERYONE,
+        body({"font": "modern"}),
+    ),
     Row("delete account", "DELETE", "/me", EVERYONE),
     Row("own stats", "GET", "/me/stats", EVERYONE),
     Row(

@@ -14,7 +14,7 @@ from app.api.deps import (
     recent_password,
 )
 from app.api.errors import HttpError
-from app.api.member_schemas import JoinOrg, UpdateProfile
+from app.api.member_schemas import JoinOrg, UpdateProfile, UpdateSettings
 from app.api.ratelimit import ACCOUNT_DELETES, JOIN_CODES
 from app.api.schemas import CreateProfile, Profile, Stats
 from app.auth.tokens import Identity
@@ -72,6 +72,17 @@ def update_profile(
     pool: ConnectionPool = Depends(get_pool),
 ):
     return members.rename(pool, user, body.display_name or None)
+
+
+# Change the caller's display settings; fields left out stay as they
+# are. An unknown font is a 422 from the schema.
+@router.patch("/settings", response_model=Profile)
+def update_settings(
+    body: UpdateSettings,
+    user: Actor = Depends(current_user),
+    pool: ConnectionPool = Depends(get_pool),
+):
+    return members.update_settings(pool, user, body.ecg_enabled, body.font)
 
 
 # Delete the caller's account for good (S21). Needs the password typed

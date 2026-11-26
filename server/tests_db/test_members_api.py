@@ -184,6 +184,26 @@ def test_profile_and_display_name(as_):
     assert error_of(too_long) == (400, "INVALID_INPUT")
 
 
+# Settings start at the defaults; each can change on its own, and an
+# unknown font or a non-boolean switch is refused
+def test_display_settings(as_):
+    me = as_(MEMBER).get("/me").json()
+    assert (me["ecgEnabled"], me["font"]) == (True, "classic")
+
+    off = as_(MEMBER).patch("/me/settings", {"ecgEnabled": False})
+    assert (off.json()["ecgEnabled"], off.json()["font"]) == (False, "classic")
+    font = as_(MEMBER).patch("/me/settings", {"font": "lexend"})
+    assert (font.json()["ecgEnabled"], font.json()["font"]) == (False, "lexend")
+    assert as_(MEMBER).get("/me").json()["font"] == "lexend"
+
+    bad_font = as_(MEMBER).patch("/me/settings", {"font": "comic-sans"})
+    assert error_of(bad_font) == (400, "INVALID_INPUT")
+    bad_switch = as_(MEMBER).patch("/me/settings", {"ecgEnabled": "nope"})
+    assert error_of(bad_switch) == (400, "INVALID_INPUT")
+    # Settings are the caller's own: another player's stay untouched
+    assert as_(LONER).get("/me").json()["font"] == "classic"
+
+
 # --- Joining and leaving ---
 
 

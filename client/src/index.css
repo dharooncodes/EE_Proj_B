@@ -33,6 +33,9 @@
   --grid-line: rgb(16 185 129 / 0.05);
   --glow: rgb(16 185 129 / 0.45);
   --header: rgb(10 16 29 / 0.82);
+  /* Font set (Settings swaps these with a font-* class on <html>) */
+  --heading-font: "Playfair Display Variable", Georgia, serif;
+  --body-font: "DM Sans Variable", "Segoe UI", sans-serif;
   color-scheme: dark;
 }
 
@@ -59,6 +62,23 @@
   color-scheme: light;
 }
 
+/* --- Font sets (Settings) --- */
+
+:root.font-modern {
+  --heading-font: "Space Grotesk Variable", "Segoe UI", sans-serif;
+  --body-font: "Inter Variable", "Segoe UI", sans-serif;
+}
+
+:root.font-readable {
+  --heading-font: "Atkinson Hyperlegible", "Segoe UI", sans-serif;
+  --body-font: "Atkinson Hyperlegible", "Segoe UI", sans-serif;
+}
+
+:root.font-lexend {
+  --heading-font: "Lexend Variable", "Segoe UI", sans-serif;
+  --body-font: "Lexend Variable", "Segoe UI", sans-serif;
+}
+
 /* Expose the tokens as Tailwind colours: bg-page, text-muted, ...
    Fonts are self-hosted (CSP font-src 'self'), imported in main.jsx. */
 @theme inline {
@@ -79,8 +99,8 @@
   --color-accent-2-soft: var(--accent-2-soft);
   --color-header: var(--header);
   --color-danger: var(--danger);
-  --font-serif: "Playfair Display Variable", Georgia, serif;
-  --font-sans: "DM Sans Variable", "Segoe UI", sans-serif;
+  --font-serif: var(--heading-font);
+  --font-sans: var(--body-font);
   --font-mono: "DM Mono", ui-monospace, Consolas, monospace;
   /* Bootstrap 5's widths, plus 1440p-at-100% / ultrawide and 4K */
   --breakpoint-sm: 36rem; /* 576px */
@@ -110,7 +130,7 @@ html {
 body {
   background-color: var(--page);
   color: var(--ink);
-  font-family: var(--font-sans);
+  font-family: var(--body-font);
   transition:
     background-color 0.3s,
     color 0.3s;
@@ -179,6 +199,11 @@ body {
   to {
     transform: translateX(-50%);
   }
+}
+
+/* Turned off in Settings */
+.no-ecg .ecg-layer {
+  display: none;
 }
 
 /* Glow is reserved for the one main call to action on a screen */

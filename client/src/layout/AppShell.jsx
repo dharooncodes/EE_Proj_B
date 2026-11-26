@@ -5,12 +5,15 @@
 //              the page; footer with the disclaimer and About; the
 //              sign-in modal.
 
+import { useEffect } from "react"
 import { Link, NavLink, Outlet, useLocation } from "react-router"
 import { useAuth } from "../auth/auth.js"
+import { useProfile } from "../auth/profile.js"
 import { AuthModal } from "../auth/AuthModal.jsx"
 import { AccountMenu, StaffMenu } from "../components/AccountMenu.jsx"
 import { DisclaimerLink } from "../components/Disclaimer.jsx"
 import { ThemeToggle } from "../components/ThemeToggle.jsx"
+import { applySettings } from "../theme/uiSettings.js"
 
 // Logo mark + wordmark, linking home
 function Logo() {
@@ -143,6 +146,16 @@ function EcgLine() {
   )
 }
 
+// Puts the account's display settings on the page whenever they load
+// or change (signed in only; signed out keeps this device's copy)
+function SettingsSync() {
+  const profile = useProfile().data
+  useEffect(() => {
+    if (profile) applySettings(profile)
+  }, [profile])
+  return null
+}
+
 // Header, routed page, footer
 export function AppShell() {
   const { session } = useAuth()
@@ -155,6 +168,7 @@ export function AppShell() {
       >
         Skip to content
       </a>
+      {session && <SettingsSync />}
       <EcgLine />
       <header
         className="relative z-30 flex flex-wrap items-center gap-x-9

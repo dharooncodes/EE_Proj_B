@@ -97,6 +97,18 @@ def rename(pool: ConnectionPool, user: Actor, name: str | None) -> dict:
         return db.find_profile(conn, user.id)
 
 
+# Change the caller's display settings (None = leave as it is)
+def update_settings(
+    pool: ConnectionPool,
+    user: Actor,
+    ecg_enabled: bool | None,
+    font: str | None,
+) -> dict:
+    with transaction(pool) as conn:
+        db.set_settings(conn, user.id, ecg_enabled, font)
+        return db.find_profile(conn, user.id)
+
+
 # Join the university whose code was typed. A code that can't exist
 # and one nobody uses get the same reply, so codes can't be probed.
 def join_org(pool: ConnectionPool, user: Actor, typed: str) -> dict:
