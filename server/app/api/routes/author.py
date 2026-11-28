@@ -15,6 +15,7 @@ from app.api.author_schemas import (
     CasePreview,
     CaseStatus,
     ChangeStatus,
+    GivePublicConsent,
     SaveCase,
     StatusChangeOut,
 )
@@ -97,6 +98,18 @@ def change_status(
     authoring.change_status(
         pool, case_id, user, body.to, body.note, body.attest_no_patient_data
     )
+    return authoring.describe_case(pool, case_id, user)
+
+
+# The university admin approves a case for the public library (H4)
+@router.post("/{case_id}/public-consent", response_model=AuthorCase)
+def give_public_consent(
+    body: GivePublicConsent,
+    user: Actor = Staff,
+    case_id: UUID = CaseId,
+    pool: ConnectionPool = Pool,
+):
+    authoring.give_public_consent(pool, case_id, user, body.agree_licence)
     return authoring.describe_case(pool, case_id, user)
 
 

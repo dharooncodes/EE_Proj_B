@@ -184,6 +184,11 @@ describe("describe", () => {
       "Moved a case from In review to Draft",
       "",
     ],
+    [
+      { action: "case.public_consent", summary: { version: 3 } },
+      "Approved a case for the public library",
+      "Version 3",
+    ],
     [{ action: "org.create", summary: { name: "Uni" } }, "Provisioned Uni", ""],
     [{ action: "org.rotate_code", summary: {} }, "Rotated the join code", ""],
     [

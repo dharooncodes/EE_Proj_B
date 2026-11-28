@@ -62,6 +62,8 @@ U1_CASE = expect(OK, author2=404, **PLAYERS_DENIED)
 # Playing a u1 org-only published case
 U1_PLAY = expect(OK, noorg=404, author2=404, admin=404)
 ORG_ADMIN_ONLY = expect(403, orgadmin=OK)
+# Approving a u1 public case for the library: its org admin only (H4)
+U1_CONSENT = expect(403, orgadmin=OK, author2=404)
 ADMIN_ONLY = expect(403, admin=OK)
 
 # --- World ---
@@ -386,6 +388,17 @@ def fresh_u1_draft(make_body=None) -> Setup:
     return setup
 
 
+# A fresh u1 public case in review, with the consent body
+def fresh_u1_public_review(**ctx):
+    case_ids, _ = fresh_u1_draft()(**ctx)
+    ctx["db"].execute(
+        "update cases set status = 'in_review', visibility = 'public'"
+        " where id = %s",
+        [case_ids["case_id"]],
+    )
+    return case_ids, {"agreeLicence": True}
+
+
 # A fresh player in org `key` as the target user
 def fresh_member(key: str, value=None) -> Setup:
     return lambda **ctx: (
@@ -637,6 +650,13 @@ ROWS = [
         fresh_u1_draft(
             lambda _w: {"to": "in_review", "attestNoPatientData": True}
         ),
+    ),
+    Row(
+        "approve for public library",
+        "POST",
+        "/author/cases/{case_id}/public-consent",
+        U1_CONSENT,
+        fresh_u1_public_review,
     ),
     Row(
         "status history",

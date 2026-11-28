@@ -27,6 +27,8 @@ const row = (fields) => ({
   authorName: "Dr. Hannah Abbott",
   hasAttempts: false,
   updatedAt: "2026-11-03T10:00:00Z",
+  needsPublicConsent: false,
+  publicConsentAt: null,
   ...fields,
 })
 
@@ -39,6 +41,8 @@ const PREVIEW = {
   discipline: { slug: "internal-medicine", name: "Internal Medicine" },
   difficulty: "medium",
   visibility: "org",
+  needsPublicConsent: false,
+  publicConsentAt: null,
   startingMoves: 10,
   hintLimit: 1,
   patientName: "Ada Patient",
@@ -81,6 +85,13 @@ function serveReview({ role = "org_admin", rows = {} } = {}) {
   const lists = { in_review: [row()], published: [], ...rows }
   const moves = []
   server.use(
+    http.post(
+      apiUrl("/author/cases/:id/public-consent"),
+      async ({ request }) => {
+        moves.push({ consent: await request.json() })
+        return HttpResponse.json({ id: "case-1", status: "in_review" })
+      },
+    ),
     http.get(apiUrl("/disciplines"), () => HttpResponse.json(DISCIPLINES)),
     http.get(apiUrl("/author/cases"), ({ request }) => {
       const status = new URL(request.url).searchParams.get("status")
@@ -159,14 +170,70 @@ describe("Review queue", () => {
     )
   })
 
-  // Org admins can't publish to the public library
-  it("leaves public cases to internal admins", async () => {
-    serveReview({ rows: { in_review: [row({ visibility: "public" })] } })
+  // A university's public case, waiting for (or with) its approval
+  const PUBLIC = { visibility: "public", needsPublicConsent: true }
+  const CONSENTED = { ...PUBLIC, publicConsentAt: "2026-11-28T10:00:00Z" }
+
+  // The org admin approves sharing after ticking the licence (H4);
+  // they never publish to the public library themselves
+  it("lets the org admin approve a public case for sharing", async () => {
+    const moves = serveReview({ rows: { in_review: [row(PUBLIC)] } })
+    renderRoute("/review", signedIn)
+    const share = await screen.findByRole("button", {
+      name: "Approve for public library",
+    })
+    expect(screen.queryByRole("button", { name: "Approve" })).toBeNull()
+    await user.click(share)
+    const dialog = screen.getByRole("dialog", {
+      name: "Share “Sudden breathlessness” publicly?",
+    })
+    const confirm = within(dialog).getByRole("button", { name: "Approve" })
+    expect(confirm).toBeDisabled()
+    await user.click(within(dialog).getByLabelText(/content licence/))
+    await user.click(confirm)
+    await waitFor(() =>
+      expect(moves).toEqual([{ consent: { agreeLicence: true } }]),
+    )
+  })
+
+  // Once approved, the org admin is told an internal admin publishes
+  it("leaves approved public cases to internal admins", async () => {
+    serveReview({ rows: { in_review: [row(CONSENTED)] } })
     renderRoute("/review", signedIn)
     expect(
-      await screen.findByText("Public case: an internal admin publishes it"),
+      await screen.findByText(
+        "Approved for public: an internal admin publishes it",
+      ),
     ).toBeInTheDocument()
-    expect(screen.queryByRole("button", { name: "Approve" })).toBeNull()
+    expect(screen.queryByRole("button", { name: /^Approve/ })).toBeNull()
+  })
+
+  // An internal admin waits for the university, then publishes
+  it.each([
+    [PUBLIC, false],
+    [CONSENTED, true],
+  ])("lets an internal admin publish once approved", async (fields, can) => {
+    serveReview({ role: "admin", rows: { in_review: [row(fields)] } })
+    renderRoute("/review", signedIn)
+    await screen.findByRole("button", { name: "Send back" })
+    const approveButton = screen.queryByRole("button", { name: "Approve" })
+    expect(approveButton !== null).toBe(can)
+    expect(
+      screen.queryByText("Waiting for the university to approve sharing") !==
+        null,
+    ).toBe(!can)
+  })
+
+  // Our own team's public cases need no university approval
+  it("lets an internal admin publish an internal public case", async () => {
+    serveReview({
+      role: "admin",
+      rows: { in_review: [row({ visibility: "public" })] },
+    })
+    renderRoute("/review", signedIn)
+    expect(
+      await screen.findByRole("button", { name: "Approve" }),
+    ).toBeInTheDocument()
   })
 
   // Published cases can be unpublished after confirming

@@ -444,15 +444,56 @@ def test_review_lifecycle(as_, refs):
     assert history[1]["changedByName"] == "Prof. Ruth Okafor"
 
 
-# Only an internal admin can publish to the public library
-def test_public_needs_internal_admin(as_, refs):
+# A university's public case needs its org admin's approval (H4),
+# then an internal admin publishes it; unpublishing clears approval
+def test_public_needs_consent_then_internal_admin(as_, refs):
     case = create(as_, AUTHOR, ready_doc(refs, visibility="public"))
     path = f"/author/cases/{case['id']}"
+    publish = {"to": "published", "attestNoPatientData": True}
+    agree = {"agreeLicence": True}
     move(as_, AUTHOR, case["id"], "in_review")
-    res = as_(ORG_ADMIN).post(f"{path}/status", {"to": "published"})
+
+    waiting = as_(ADMIN).get(path).json()
+    assert waiting["publicConsentAt"] is None
+    assert "published" not in waiting["nextStatuses"]
+    assert waiting["canGivePublicConsent"] is False
+    assert as_(ORG_ADMIN).get(path).json()["canGivePublicConsent"] is True
+    res = as_(ADMIN).post(f"{path}/status", publish)
+    assert error_of(res) == (409, "PUBLIC_CONSENT_REQUIRED")
+
+    for who in (AUTHOR, ADMIN):
+        res = as_(who).post(f"{path}/public-consent", agree)
+        assert error_of(res) == (403, "FORBIDDEN")
+    res = as_(ORG_ADMIN).post(f"{path}/public-consent", {})
+    assert error_of(res) == (400, "LICENCE_REQUIRED")
+    res = as_(ORG_ADMIN).post(f"{path}/public-consent", agree)
+    assert res.status_code == 200, res.text
+    assert res.json()["publicConsentAt"] is not None
+    assert res.json()["canGivePublicConsent"] is False
+    res = as_(ORG_ADMIN).post(f"{path}/public-consent", agree)
+    assert error_of(res) == (409, "CONSENT_EXISTS")
+
+    res = as_(ORG_ADMIN).post(f"{path}/status", publish)
     assert error_of(res) == (403, "PUBLIC_NEEDS_ADMIN")
     move(as_, ADMIN, case["id"], "published")
     assert as_(OUTSIDER).get(f"/cases/{case['id']}").status_code == 200
+    assert move(as_, ORG_ADMIN, case["id"], "draft")["publicConsentAt"] is None
+
+
+# An org-only case needs no public approval
+def test_org_case_needs_no_consent(as_, refs):
+    case = create(as_, AUTHOR, ready_doc(refs))
+    path = f"/author/cases/{case['id']}"
+    move(as_, AUTHOR, case["id"], "in_review")
+    res = as_(ORG_ADMIN).post(f"{path}/public-consent", {"agreeLicence": True})
+    assert error_of(res) == (409, "CONSENT_NOT_NEEDED")
+
+
+# Our own team's public cases go live without university approval
+def test_internal_public_case_needs_no_consent(as_, refs):
+    case = create(as_, ADMIN, ready_doc(refs, visibility="public"))
+    move(as_, ADMIN, case["id"], "in_review")
+    assert move(as_, ADMIN, case["id"], "published")["status"] == "published"
 
 
 # The preview shows every result and the answer

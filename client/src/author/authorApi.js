@@ -74,6 +74,16 @@ export const useChangeStatus = (id) =>
     }),
   )
 
+// The university admin approves an in-review case for the public
+// library (H4); agree = accepted the content licence in the dialog
+export const useGivePublicConsent = (id) =>
+  useCaseWrite(({ agree }) =>
+    api(`/author/cases/${id}/public-consent`, {
+      method: "POST",
+      body: { agreeLicence: agree },
+    }),
+  )
+
 // Delete a draft nobody has played. Its cached document is left to
 // expire: removing it while the editor still shows it would refetch
 // the deleted case before the page moves on.

@@ -136,6 +136,12 @@ class ChangeStatus(ApiModel):
     attest_no_patient_data: bool = False
 
 
+# agreeLicence: required true; the university agrees to share the
+# case under the content licence in the terms (H4)
+class GivePublicConsent(ApiModel):
+    agree_licence: bool = False
+
+
 # --- Responses ---
 
 
@@ -187,6 +193,10 @@ class AuthorCase(ApiModel):
     updated_at: datetime
     # Status changes this caller may make right now
     next_statuses: list[CaseStatus]
+    # When the university approved public sharing (H4), and whether
+    # this caller may approve it now
+    public_consent_at: datetime | None
+    can_give_public_consent: bool
     title: str
     summary: str
     discipline_id: UUID
@@ -218,6 +228,9 @@ class AuthorCaseSummary(ApiModel):
     author_name: str | None
     has_attempts: bool
     updated_at: datetime
+    # Public-share approval (H4): needed? and when it was given
+    needs_public_consent: bool
+    public_consent_at: datetime | None
 
 
 class StatusChangeOut(ApiModel):
@@ -245,6 +258,9 @@ class PreviewSymptom(ApiModel):
 # What players will see, with everything unlocked and the answer
 class CasePreview(CaseDetail):
     status: CaseStatus
+    # Public-share approval (H4): needed? and when it was given
+    needs_public_consent: bool
+    public_consent_at: datetime | None
     actions: list[PreviewAction]
     symptoms: list[PreviewSymptom]
     correct_category: Category | None

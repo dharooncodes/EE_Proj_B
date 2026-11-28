@@ -65,6 +65,8 @@ class CaseForReview:
     status: str  # draft / in_review / published
     visibility: str  # public / org
     correct_category_id: Id | None
+    internal_org: bool = False  # owned by our own team, not a university
+    public_consent: bool = False  # university approved public sharing
 
 
 # Who is asking: their role and org come from our users table (S3)

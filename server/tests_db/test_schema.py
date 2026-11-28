@@ -627,3 +627,90 @@ def test_stats_fail_and_reveal(api):
 def test_stats_ignore_in_progress(api):
     insert_session(api)
     assert stats_for(api) is None
+
+
+# --- Public-share consent (H4) ---
+
+
+# Put the Northfield case in review as a public case
+def public_in_review(api):
+    api.execute(
+        "update cases set status = 'in_review', visibility = 'public'"
+        " where id = %s",
+        [ORG_CASE_ID],
+    )
+
+
+# Record the org admin's consent on the Northfield case
+def consent(api):
+    api.execute(
+        "update cases set public_consent_by = %s, public_consent_at = now()"
+        " where id = %s",
+        [AUTHOR_ID, ORG_CASE_ID],
+    )
+
+
+# The consent columns of the Northfield case
+def consent_of(api):
+    return api.execute(
+        "select public_consent_by, public_consent_at, updated_at"
+        " from cases where id = %s",
+        [ORG_CASE_ID],
+    ).fetchone()
+
+
+# A university's public case can't go live without its consent
+def test_public_publish_needs_consent(api):
+    public_in_review(api)
+    statement = "update cases set status = 'published' where id = %s"
+    assert error_code(api, statement, [ORG_CASE_ID]) == CHECK_VIOLATION
+    consent(api)
+    api.execute(statement, [ORG_CASE_ID])
+
+
+# Our own team's public cases need no consent
+def test_internal_public_publish_needs_none(api):
+    api.execute(
+        "update cases set status = 'in_review' where id = %s",
+        [PUBLIC_CASE_ID],
+    )
+    api.execute(
+        "update cases set status = 'published' where id = %s",
+        [PUBLIC_CASE_ID],
+    )
+
+
+# Consent is given only while the case is in review
+def test_consent_only_in_review(api):
+    api.execute(
+        "update cases set status = 'draft', visibility = 'public'"
+        " where id = %s",
+        [ORG_CASE_ID],
+    )
+    statement = (
+        "update cases set public_consent_by = %s,"
+        " public_consent_at = now() where id = %s"
+    )
+    params = [AUTHOR_ID, ORG_CASE_ID]
+    assert error_code(api, statement, params) == CHECK_VIOLATION
+
+
+# A consenting user needs a time on record
+def test_consent_needs_time(api):
+    public_in_review(api)
+    statement = "update cases set public_consent_by = %s where id = %s"
+    params = [AUTHOR_ID, ORG_CASE_ID]
+    assert error_code(api, statement, params) == CHECK_VIOLATION
+
+
+# Going back to draft or changing visibility clears the consent
+@pytest.mark.parametrize("change", ["status = 'draft'", "visibility = 'org'"])
+def test_consent_cleared(api, change):
+    public_in_review(api)
+    consent(api)
+    api.execute(f"update cases set {change} where id = %s", [ORG_CASE_ID])
+    row = consent_of(api)
+    assert (row["public_consent_by"], row["public_consent_at"]) == (
+        None,
+        None,
+    )
