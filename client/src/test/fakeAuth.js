@@ -3,6 +3,7 @@
 //              tests control the session and inspect auth calls.
 
 import { vi } from "vitest"
+import { TERMS_VERSION } from "../content/legal.js"
 
 const listeners = new Set()
 const ok = { data: {}, error: null }
@@ -16,7 +17,11 @@ export function makeSession({ accepted = true } = {}) {
       id: "aaaaaaaa-aaaa-4aaa-8aaa-000000000001",
       email: "player@example.com",
       user_metadata: accepted
-        ? { accepted_terms: true, age_confirmed: 16 }
+        ? {
+            accepted_terms: true,
+            terms_version: TERMS_VERSION,
+            age_confirmed: 16,
+          }
         : {},
     },
   }

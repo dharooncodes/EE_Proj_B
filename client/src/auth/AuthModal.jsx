@@ -7,6 +7,7 @@ import { useNavigate, useSearchParams } from "react-router"
 import { AgeCheckbox, MIN_AGE } from "../components/AgeCheckbox.jsx"
 import { DisclaimerText } from "../components/Disclaimer.jsx"
 import { FIELD_CLASS } from "../components/fieldStyle.js"
+import { TERMS_VERSION } from "../content/legal.js"
 import { Modal } from "../components/Modal.jsx"
 import { TermsCheckbox } from "../components/TermsCheckbox.jsx"
 import { Turnstile } from "../components/Turnstile.jsx"
@@ -171,7 +172,11 @@ function RegisterForm() {
             captchaToken,
             emailRedirectTo: `${location.origin}/auth/callback`,
             // Lets the first login create the profile (POST /me)
-            data: { accepted_terms: true, age_confirmed: MIN_AGE },
+            data: {
+              accepted_terms: true,
+              terms_version: TERMS_VERSION,
+              age_confirmed: MIN_AGE,
+            },
           },
         }),
       // Same message whether or not the email was already registered

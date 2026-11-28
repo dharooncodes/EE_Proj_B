@@ -10,6 +10,7 @@ import { authFailure, fakeAuth } from "../test/fakeAuth.js"
 import { a11yViolations, renderRoute } from "../test/render.jsx"
 import { apiUrl, server } from "../test/server.js"
 import { safeNext } from "./auth.js"
+import { TERMS_VERSION } from "../content/legal.js"
 
 const user = userEvent.setup()
 
@@ -81,7 +82,11 @@ describe("register", () => {
       options: {
         captchaToken: "captcha-ok",
         emailRedirectTo: `${location.origin}/auth/callback`,
-        data: { accepted_terms: true, age_confirmed: 16 },
+        data: {
+          accepted_terms: true,
+          terms_version: TERMS_VERSION,
+          age_confirmed: 16,
+        },
       },
     })
     await within(dialog).findByText(/Check your email/)

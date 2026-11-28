@@ -19,10 +19,13 @@ from psycopg.rows import dict_row
 from app.auth.tokens import TokenVerifier
 from app.config import load_settings
 from app.db.pool import create_pool
+from app.domain.terms import TERMS_VERSION
 from app.main import create_app
 from app.services.play import ARIA_STUB_ANSWER
 from tests.helpers import TestIssuer
 from tests_db.helpers import ADMIN_URL, API_URL
+
+TERMS = TERMS_VERSION  # current terms, sent by sign-up
 
 SUPABASE_URL = os.environ.get("SUPABASE_URL", "http://127.0.0.1:54321")
 
@@ -228,6 +231,7 @@ def test_create_profile_is_always_player(as_, sign_up, admin):
         NEWCOMER,
         {
             "acceptedTerms": True,
+            "termsVersion": TERMS,
             "confirmedMinAge": 16,
             "role": "admin",
             "organizationId": NORTHFIELD_ORG_ID,
@@ -242,7 +246,10 @@ def test_create_profile_is_always_player(as_, sign_up, admin):
     )
     assert body["acceptedTermsAt"]
 
-    again = sign_up(NEWCOMER, {"acceptedTerms": True, "confirmedMinAge": 16})
+    again = sign_up(
+        NEWCOMER,
+        {"acceptedTerms": True, "termsVersion": TERMS, "confirmedMinAge": 16},
+    )
     assert again.status_code == 200
     assert as_(NEWCOMER).get("/me").json()["role"] == "player"
 
@@ -251,7 +258,10 @@ def test_create_profile_is_always_player(as_, sign_up, admin):
 
 # The terms must be accepted
 def test_profile_needs_terms(sign_up):
-    res = sign_up(NEWCOMER, {"acceptedTerms": False, "confirmedMinAge": 16})
+    res = sign_up(
+        NEWCOMER,
+        {"acceptedTerms": False, "termsVersion": TERMS, "confirmedMinAge": 16},
+    )
     assert error_of(res) == (400, "INVALID_INPUT")
 
 
@@ -262,11 +272,19 @@ def test_profile_needs_terms(sign_up):
     [
         ({"acceptedTerms": True}, (400, "INVALID_INPUT")),
         (
-            {"acceptedTerms": True, "confirmedMinAge": 12},
+            {
+                "acceptedTerms": True,
+                "termsVersion": TERMS,
+                "confirmedMinAge": 12,
+            },
             (400, "INVALID_INPUT"),
         ),
         (
-            {"acceptedTerms": True, "confirmedMinAge": 13},
+            {
+                "acceptedTerms": True,
+                "termsVersion": TERMS,
+                "confirmedMinAge": 13,
+            },
             (403, "AGE_REQUIREMENT"),
         ),
     ],
@@ -279,7 +297,10 @@ def test_profile_needs_age(sign_up, admin, body, expected):
 
 # The confirmation and the minimum shown are stored, never a birth date
 def test_profile_stores_age_confirmation(sign_up, admin):
-    res = sign_up(NEWCOMER, {"acceptedTerms": True, "confirmedMinAge": 18})
+    res = sign_up(
+        NEWCOMER,
+        {"acceptedTerms": True, "termsVersion": TERMS, "confirmedMinAge": 18},
+    )
     assert res.status_code == 201
     row = admin.execute(
         "select confirmed_min_age, age_confirmed_at is not null as at"
@@ -290,10 +311,29 @@ def test_profile_stores_age_confirmation(sign_up, admin):
     admin.execute("delete from users where id = %s", [NEWCOMER])
 
 
+# Sign-up must name the current terms version (C1); it is stored and
+# shown on the profile
+def test_profile_records_terms_version(sign_up, admin):
+    stale = {
+        "acceptedTerms": True,
+        "termsVersion": "2026-01-01",
+        "confirmedMinAge": 16,
+    }
+    assert error_of(sign_up(NEWCOMER, stale)) == (409, "TERMS_CHANGED")
+    current = stale | {"termsVersion": TERMS}
+    res = sign_up(NEWCOMER, current)
+    assert res.status_code == 201
+    assert res.json()["termsVersion"] == TERMS
+    admin.execute("delete from users where id = %s", [NEWCOMER])
+
+
 # A token for a deleted account cannot create a profile (S21)
 def test_profile_for_missing_account(sign_up):
     ghost = "aaaaaaaa-aaaa-4aaa-8aaa-0000000000ff"
-    res = sign_up(ghost, {"acceptedTerms": True, "confirmedMinAge": 16})
+    res = sign_up(
+        ghost,
+        {"acceptedTerms": True, "termsVersion": TERMS, "confirmedMinAge": 16},
+    )
     assert res.status_code == 401
     assert res.json()["error"] == {
         "code": "ACCOUNT_DELETED",
@@ -307,7 +347,11 @@ def test_profile_email_from_token(client, issuer, admin):
     def post(email):
         return client.post(
             "/me",
-            json={"acceptedTerms": True, "confirmedMinAge": 16},
+            json={
+                "acceptedTerms": True,
+                "termsVersion": TERMS,
+                "confirmedMinAge": 16,
+            },
             headers=issuer.auth(NEWCOMER, claims={"email": email}),
         )
 
@@ -338,7 +382,11 @@ def test_email_refreshed_on_request(client, issuer, admin):
 def test_profile_needs_token_email(client, issuer):
     res = client.post(
         "/me",
-        json={"acceptedTerms": True, "confirmedMinAge": 16},
+        json={
+            "acceptedTerms": True,
+            "termsVersion": TERMS,
+            "confirmedMinAge": 16,
+        },
         headers=issuer.auth(NEWCOMER, claims={"email": None}),
     )
     assert error_of(res) == (401, "UNAUTHENTICATED")

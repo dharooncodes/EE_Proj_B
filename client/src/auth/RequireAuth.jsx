@@ -6,6 +6,7 @@ import { useEffect, useState } from "react"
 import { Navigate, Outlet, useLocation } from "react-router"
 import { AgeCheckbox, MIN_AGE } from "../components/AgeCheckbox.jsx"
 import { DisclaimerText } from "../components/Disclaimer.jsx"
+import { TERMS_VERSION } from "../content/legal.js"
 import { TermsCheckbox } from "../components/TermsCheckbox.jsx"
 import { LoadError, Loading } from "../components/Loading.jsx"
 import { useAuth } from "./auth.js"
@@ -28,7 +29,7 @@ function AcceptTerms({ onAccept, busy, error }) {
       <AgeCheckbox checked={oldEnough} onChange={setOldEnough} />
       {error && (
         <p role="alert" className="text-sm text-danger">
-          {error.code === "AGE_REQUIREMENT"
+          {["AGE_REQUIREMENT", "TERMS_CHANGED"].includes(error.code)
             ? error.message
             : "Could not save that. Please try again."}
         </p>
@@ -51,14 +52,17 @@ function ProfileGate({ session }) {
   const profile = useProfile()
   const create = useCreateProfile()
   const missing = profile.error?.code === "PROFILE_REQUIRED"
-  // Ticked both boxes at sign-up: no need to ask again. An age refusal
-  // falls back to the screen, which says why.
+  // Ticked both boxes at sign-up, on the current terms: no need to ask
+  // again. A refusal falls back to the screen, which says why.
   const signUp = session.user.user_metadata ?? {}
-  const ageRefused = create.error?.code === "AGE_REQUIREMENT"
+  const refused = ["AGE_REQUIREMENT", "TERMS_CHANGED"].includes(
+    create.error?.code,
+  )
   const autoCreate =
     missing &&
-    !ageRefused &&
+    !refused &&
     signUp.accepted_terms === true &&
+    signUp.terms_version === TERMS_VERSION &&
     signUp.age_confirmed >= MIN_AGE
 
   const { mutate, isIdle } = create

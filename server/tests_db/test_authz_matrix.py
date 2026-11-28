@@ -17,9 +17,12 @@ from fastapi.testclient import TestClient
 from psycopg.rows import dict_row
 
 from app.db.pool import create_pool
+from app.domain.terms import TERMS_VERSION
 from app.main import create_app
 from tests.helpers import TestIssuer
 from tests_db.helpers import ADMIN_URL, API_URL, email_for, make_account
+
+TERMS = TERMS_VERSION  # current terms, sent by sign-up
 
 PUBLIC_CASE = "22222222-2222-4222-8222-000000000001"  # seed, public
 PUBLIC_ACTION = "33333333-3333-4333-8333-000000000003"  # its ECG
@@ -397,7 +400,13 @@ ROWS = [
         "POST",
         "/me",
         EVERYONE,
-        body({"acceptedTerms": True, "confirmedMinAge": 16}),
+        body(
+            {
+                "acceptedTerms": True,
+                "termsVersion": TERMS,
+                "confirmedMinAge": 16,
+            }
+        ),
     ),
     Row("read profile", "GET", "/me", EVERYONE),
     Row("rename", "PATCH", "/me", EVERYONE, body({"displayName": "Matrix"})),

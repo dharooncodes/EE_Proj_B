@@ -27,6 +27,7 @@ from app.auth.tokens import Identity
 from app.db.users import create_player, find_stats
 from app.domain.age import check_age_confirmed
 from app.domain.models import Actor
+from app.domain.terms import check_terms_version
 from app.services import members
 
 router = APIRouter(prefix="/me")
@@ -47,12 +48,17 @@ def create_profile(
     if identity.email is None:
         # Email sign-up is the only kind we offer; anything else is odd
         raise HttpError(401, "UNAUTHENTICATED", "Account has no email")
+    check_terms_version(body.terms_version)
     check_age_confirmed(body.confirmed_min_age, request.app.state.min_age)
     user_id = identity.id
     with pool.connection() as conn:
         try:
             created = create_player(
-                conn, user_id, identity.email, body.confirmed_min_age
+                conn,
+                user_id,
+                identity.email,
+                body.confirmed_min_age,
+                body.terms_version,
             )
         except pg_errors.ForeignKeyViolation as error:
             # The token outlived its account: it was deleted (S21)

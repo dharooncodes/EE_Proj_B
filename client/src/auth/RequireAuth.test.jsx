@@ -9,6 +9,14 @@ import { describe, expect, it } from "vitest"
 import { fakeAuth, makeSession } from "../test/fakeAuth.js"
 import { renderRoute } from "../test/render.jsx"
 import { apiUrl, server } from "../test/server.js"
+import { TERMS_VERSION } from "../content/legal.js"
+
+// The body POST /me sends once both boxes are ticked
+const CREATED = {
+  acceptedTerms: true,
+  termsVersion: TERMS_VERSION,
+  confirmedMinAge: 16,
+}
 
 const PROFILE = { id: "u1", role: "player", organizationId: null }
 const NO_PROFILE = {
@@ -61,7 +69,7 @@ describe("RequireAuth", () => {
     const created = profileApi()
     renderRoute("/disciplines", { session: makeSession() })
     await screen.findByRole("heading", { name: /Pick your specialty/ })
-    expect(created).toEqual([{ acceptedTerms: true, confirmedMinAge: 16 }])
+    expect(created).toEqual([CREATED])
   })
 
   // Never accepted: must tick the box first (S22)
@@ -83,7 +91,17 @@ describe("RequireAuth", () => {
     )
     await userEvent.click(proceed)
     await screen.findByRole("heading", { name: /Pick your specialty/ })
-    expect(created).toEqual([{ acceptedTerms: true, confirmedMinAge: 16 }])
+    expect(created).toEqual([CREATED])
+  })
+
+  // Signed up on older terms: asked again before the profile exists
+  it("asks again when the terms changed since sign-up", async () => {
+    const created = profileApi()
+    const session = makeSession()
+    session.user.user_metadata.terms_version = "2026-01-01"
+    renderRoute("/disciplines", { session })
+    await screen.findByRole("button", { name: "Continue" })
+    expect(created).toEqual([])
   })
 
   // The server's minimum is higher than the one shown: say so, no profile

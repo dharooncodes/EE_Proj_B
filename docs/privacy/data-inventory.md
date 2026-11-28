@@ -34,7 +34,7 @@ users the basis is the university's instructions (Article 28).
 | `auth.users` without a profile | email | Sign-ups that never finished | Contract | 30 days |
 | `users` | id, email, role, organization_id | Account and access control | Contract | Account life |
 | `users` | display_name, pronouns (optional) | How we address the user | Contract (user-supplied, optional) | Account life |
-| `users` | accepted_terms_at | Proof of acceptance | Legal obligation / legitimate interest | Account life |
+| `users` | accepted_terms_at, terms_version (C1) | Proof of acceptance, and of which version | Legal obligation / legitimate interest | Account life |
 | `users` | age_confirmed_at, confirmed_min_age (C2) | Proof the user confirmed the minimum age; no date of birth | Legal obligation (Art. 8) | Account life |
 | `users` | last_active_at, retention_warned_at | Retention job | Legal obligation (storage limitation) | Account life |
 | `users` | ecg_enabled, font | Display preferences | Contract | Account life |

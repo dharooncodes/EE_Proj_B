@@ -7,6 +7,7 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { MIN_AGE } from "../components/AgeCheckbox.jsx"
+import { TERMS_VERSION } from "../content/legal.js"
 import { api } from "../lib/api.js"
 import { keys } from "../lib/queries.js"
 
@@ -25,7 +26,11 @@ export function useCreateProfile() {
     mutationFn: () =>
       api("/me", {
         method: "POST",
-        body: { acceptedTerms: true, confirmedMinAge: MIN_AGE },
+        body: {
+          acceptedTerms: true,
+          termsVersion: TERMS_VERSION,
+          confirmedMinAge: MIN_AGE,
+        },
       }),
     onSuccess: (profile) => queryClient.setQueryData(PROFILE_KEY, profile),
   })

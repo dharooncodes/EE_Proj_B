@@ -47,6 +47,8 @@ export const routes = [
     children: [
       { path: "/", element: <Landing /> },
       { path: "/about", element: <About /> },
+      // Placeholder legal pages (C1), loaded on first visit
+      lazyPage("/legal/:doc", () => import("./pages/Legal.jsx"), "Legal"),
       { path: "/auth/callback", element: <AuthCallback /> },
       { path: "/reset-password", element: <ResetPassword /> },
       {
