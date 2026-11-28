@@ -69,7 +69,7 @@ npm run dev
 | What | URL |
 |---|---|
 | Client (React) | http://localhost:5173 |
-| API server (FastAPI) | http://localhost:3000 — try `/health`, or `/docs` for interactive API docs (local only, `API_DOCS=1`); see [docs/phase-3-api.md](docs/phase-3-api.md) |
+| API server (FastAPI) | http://localhost:3000 — try `/health`, or `/docs` for interactive API docs (local only, `API_DOCS=1`) |
 | Supabase Studio (database browser) | http://127.0.0.1:54323 |
 | Mailpit (catches local sign-up and retention emails) | http://127.0.0.1:54324 |
 
