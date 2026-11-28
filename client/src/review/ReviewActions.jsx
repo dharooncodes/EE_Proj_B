@@ -1,17 +1,24 @@
 // Author:      Wajid Ali Saleem Chaudhry
 // Description: What a reviewer can do with a case: approve it, send
-//              it back with a note, or unpublish it. Used by the queue
-//              and the preview; the server checks every move (S12).
+//              it back with a note, approve it for the public library
+//              (H4) or unpublish it. Used by the queue and the preview;
+//              the server checks every move (S12).
 
 import { useId, useState } from "react"
 import { useProfile } from "../auth/profile.js"
-import { useChangeStatus } from "../author/authorApi.js"
+import { useChangeStatus, useGivePublicConsent } from "../author/authorApi.js"
 import { AttestDialog } from "../components/AttestDialog.jsx"
 import { ConfirmDialog } from "../components/ConfirmDialog.jsx"
 import { FIELD_CLASS } from "../components/fieldStyle.js"
 import { Modal } from "../components/Modal.jsx"
 import { errorText } from "../lib/errors.js"
 import { hasRole, REVIEW_ROLES } from "../lib/roles.js"
+
+// What the university admin agrees to when sharing a case publicly
+export const LICENCE_TEXT =
+  "Our university agrees to share this version of the case in the " +
+  "public library under the content licence in the university data " +
+  "processing agreement."
 
 const BUTTON =
   "rounded-lg px-3 py-1.5 text-xs font-bold uppercase tracking-widest " +
@@ -64,17 +71,33 @@ function SendBackDialog({ open, title, onSend, onCancel }) {
   )
 }
 
-// Review buttons for one case ({id, title, status, visibility}); an
-// org admin can't publish to the public library, so they're told so
+// Who acts next on an in-review public case: the university admin
+// approves sharing it (H4), then an internal admin publishes it
+function publicStep(caseInfo, role) {
+  if (caseInfo.visibility !== "public") return null
+  const waiting = caseInfo.needsPublicConsent && !caseInfo.publicConsentAt
+  if (role === "admin") {
+    return waiting ? "Waiting for the university to approve sharing" : null
+  }
+  return waiting
+    ? "consent"
+    : "Approved for public: an internal admin publishes it"
+}
+
+// Review buttons for one case ({id, title, status, visibility,
+// needsPublicConsent, publicConsentAt}); a public case shows whose
+// turn it is instead of Approve when the viewer can't publish it
 export function ReviewActions({ caseInfo }) {
   const { data: profile } = useProfile()
   const change = useChangeStatus(caseInfo.id)
-  // "approve" / "send-back" / "unpublish"
+  const consent = useGivePublicConsent(caseInfo.id)
+  // "approve" / "send-back" / "unpublish" / "consent"
   const [dialog, setDialog] = useState(null)
 
   if (!hasRole(profile.role, REVIEW_ROLES)) return null
-  const canPublish =
-    profile.role === "admin" || caseInfo.visibility !== "public"
+  const step = publicStep(caseInfo, profile.role)
+  const busy = change.isPending || consent.isPending
+  const failed = change.isError ? change : consent.isError ? consent : null
 
   // Move the case, closing any dialog
   const moveTo = (to, note = null, attest = false) => {
@@ -86,24 +109,33 @@ export function ReviewActions({ caseInfo }) {
     <div className="flex flex-wrap items-center gap-2">
       {caseInfo.status === "in_review" && (
         <>
-          {canPublish ? (
+          {step === null && (
             <button
               type="button"
               onClick={() => setDialog("approve")}
-              disabled={change.isPending}
+              disabled={busy}
               className={`${BUTTON} bg-accent text-on-accent`}
             >
               Approve
             </button>
-          ) : (
-            <span className="text-xs text-muted">
-              Public case: an internal admin publishes it
-            </span>
+          )}
+          {step === "consent" && (
+            <button
+              type="button"
+              onClick={() => setDialog("consent")}
+              disabled={busy}
+              className={`${BUTTON} bg-accent text-on-accent`}
+            >
+              Approve for public library
+            </button>
+          )}
+          {step && step !== "consent" && (
+            <span className="text-xs text-muted">{step}</span>
           )}
           <button
             type="button"
             onClick={() => setDialog("send-back")}
-            disabled={change.isPending}
+            disabled={busy}
             className={`${BUTTON} border border-line hover:text-accent`}
           >
             Send back
@@ -114,15 +146,15 @@ export function ReviewActions({ caseInfo }) {
         <button
           type="button"
           onClick={() => setDialog("unpublish")}
-          disabled={change.isPending}
+          disabled={busy}
           className={`${BUTTON} border border-danger text-danger`}
         >
           Unpublish
         </button>
       )}
-      {change.isError && (
+      {failed && (
         <p role="alert" className="w-full text-sm text-danger">
-          {errorText(change.error)}
+          {errorText(failed.error)}
         </p>
       )}
 
@@ -134,6 +166,20 @@ export function ReviewActions({ caseInfo }) {
         onCancel={() => setDialog(null)}
       >
         Players can start it straight away.
+      </AttestDialog>
+      <AttestDialog
+        open={dialog === "consent"}
+        title={`Share “${caseInfo.title}” publicly?`}
+        statement={LICENCE_TEXT}
+        confirmLabel="Approve"
+        onConfirm={() => {
+          setDialog(null)
+          consent.mutate({ agree: true })
+        }}
+        onCancel={() => setDialog(null)}
+      >
+        Every player on Diagnosis Unknown will be able to play it once an
+        internal admin publishes it. Editing it later needs a new approval.
       </AttestDialog>
       <SendBackDialog
         open={dialog === "send-back"}

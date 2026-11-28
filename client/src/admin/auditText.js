@@ -47,6 +47,11 @@ export function describe({ action, summary }) {
           statusLabel(summary.to),
         summary.attestedNoPhi ? "Confirmed no patient information" : "",
       ]
+    case "case.public_consent":
+      return [
+        "Approved a case for the public library",
+        `Version ${summary.version}`,
+      ]
     case "org.create":
       return [`Provisioned ${summary.name}`, ""]
     case "org.rotate_code":

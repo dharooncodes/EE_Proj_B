@@ -212,7 +212,10 @@ function Basics() {
         />
         <SelectField
           label="Who can play it"
-          hint="Public cases need an internal admin to publish."
+          hint={
+            "Public cases need your university admin's approval, " +
+            "then an internal admin publishes them."
+          }
           options={[
             ["org", "Your organisation only"],
             ["public", "Everyone (public library)"],

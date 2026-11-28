@@ -1,7 +1,8 @@
 // Author:      Wajid Ali Saleem Chaudhry
-// Description: Confirm-with-a-tick modal for submitting or publishing a
-//              case: the user must confirm it holds no identifiable
-//              patient information (compliance C3; the server checks).
+// Description: Confirm-with-a-tick modal: by default, that a case holds
+//              no identifiable patient information before it is
+//              submitted or published (compliance C3; the server
+//              checks). Also used for other ticked agreements.
 
 import { useId, useState } from "react"
 import { SECONDARY_BUTTON } from "./buttonStyle.js"
@@ -11,11 +12,13 @@ export const ATTEST_TEXT =
   "This case contains no identifiable patient information. It is " +
   "fictional, or fully anonymised."
 
-// Shown while open; onConfirm runs only once the box is ticked
+// Shown while open; onConfirm runs only once the box is ticked.
+// statement = what the tick agrees to (the C3 text unless given).
 export function AttestDialog({
   open,
   title,
   children,
+  statement = ATTEST_TEXT,
   confirmLabel,
   onConfirm,
   onCancel,
@@ -40,7 +43,7 @@ export function AttestDialog({
           onChange={(event) => setTicked(event.target.checked)}
           className="mt-1 accent-accent"
         />
-        <label htmlFor={boxId}>{ATTEST_TEXT}</label>
+        <label htmlFor={boxId}>{statement}</label>
       </div>
       <div className="flex justify-end gap-3">
         <button

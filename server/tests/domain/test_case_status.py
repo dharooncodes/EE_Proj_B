@@ -1,13 +1,18 @@
 # Author:      Wajid Ali Saleem Chaudhry
 # Description: Unit tests for the case lifecycle draft -> in_review ->
-#              published, who may move a case, and its audit row (S12).
+#              published, who may move a case, its audit row (S12)
+#              and the university's public-share consent (H4).
 
 from dataclasses import replace
 from datetime import UTC, datetime
 
 import pytest
 
-from app.domain.case_status import transition_case_status
+from app.domain.case_status import (
+    assert_can_give_public_consent,
+    needs_public_consent,
+    transition_case_status,
+)
 from app.domain.models import Actor, CaseForReview, StatusChange
 from tests.domain.helpers import raises_domain
 
@@ -75,9 +80,10 @@ def test_allowed_for_internal_admin(before, after):
     assert status == after
 
 
-# Only an internal admin publishes to the public library
+# Only an internal admin publishes to the public library, once the
+# university has approved it
 def test_admin_publishes_public_case():
-    row = case("in_review", visibility="public")
+    row = case("in_review", visibility="public", public_consent=True)
     status, _ = transition_case_status(
         row, "published", ADMIN, NOW, attested=True
     )
@@ -175,3 +181,86 @@ def test_missing_answer_blocks_publish():
 def test_attestation_required(before, after):
     with raises_domain("ATTESTATION_REQUIRED"):
         transition_case_status(case(before), after, ADMIN, NOW)
+
+
+# --- Public-share consent (H4) ---
+
+
+# Without the university's approval even an internal admin can't
+# publish its case to the public library
+def test_public_publish_needs_consent():
+    row = case("in_review", visibility="public")
+    with raises_domain("PUBLIC_CONSENT_REQUIRED"):
+        transition_case_status(row, "published", ADMIN, NOW, attested=True)
+
+
+# Our own team's public cases need no university approval
+def test_internal_case_needs_no_consent():
+    row = case(
+        "in_review",
+        visibility="public",
+        organization_id="org-internal",
+        internal_org=True,
+    )
+    status, _ = transition_case_status(
+        row, "published", ADMIN, NOW, attested=True
+    )
+    assert status == "published"
+
+
+# Only a university's public case needs approval
+@pytest.mark.parametrize(
+    ("overrides", "needed"),
+    [
+        ({"visibility": "public"}, True),
+        ({"visibility": "org"}, False),
+        ({"visibility": "public", "internal_org": True}, False),
+    ],
+)
+def test_needs_public_consent(overrides, needed):
+    row = case("in_review", **overrides)
+    assert needs_public_consent(row.visibility, row.internal_org) is needed
+
+
+# The university's own admin approves its in-review public case
+def test_org_admin_may_consent():
+    row = case("in_review", visibility="public")
+    assert assert_can_give_public_consent(row, ORG_ADMIN) is None
+
+
+# Authors, players and internal admins can't consent for a university
+@pytest.mark.parametrize("who", [AUTHOR, PLAYER, ADMIN])
+def test_only_org_admin_consents(who):
+    row = case("in_review", visibility="public")
+    with raises_domain("FORBIDDEN"):
+        assert_can_give_public_consent(row, who)
+
+
+# Another university's admin can't consent for this one
+def test_other_org_admin_cannot_consent():
+    row = case("in_review", visibility="public")
+    other = actor("org_admin", "org-other")
+    with raises_domain("FORBIDDEN"):
+        assert_can_give_public_consent(row, other)
+
+
+# Refused when there is nothing to approve, or not yet / already done
+@pytest.mark.parametrize(
+    ("row", "code"),
+    [
+        (case("in_review"), "CONSENT_NOT_NEEDED"),
+        (
+            case("in_review", visibility="public", internal_org=True),
+            "CONSENT_NOT_NEEDED",
+        ),
+        (case("draft", visibility="public"), "CASE_NOT_IN_REVIEW"),
+        (case("published", visibility="public"), "CASE_NOT_IN_REVIEW"),
+        (
+            case("in_review", visibility="public", public_consent=True),
+            "CONSENT_EXISTS",
+        ),
+    ],
+)
+def test_consent_refused(row, code):
+    with raises_domain(code):
+        assert_can_give_public_consent(row, ORG_ADMIN)

@@ -245,6 +245,19 @@ export const LEGAL_PAGES = {
         ],
       },
       {
+        heading: "Sharing cases in the public library",
+        paragraphs: [
+          "A university's cases stay within the university unless its " +
+            "organisation admin approves one for the public library in " +
+            "the service. Each approval is recorded (who and when) and " +
+            "covers that version only: if the case is edited, it must be " +
+            "approved again. By approving, the university grants " +
+            `${COMPANY} a [licence terms: scope, duration, attribution, ` +
+            "withdrawal] to show the case to all players. The university " +
+            "keeps ownership and can ask for the case to be unpublished.",
+        ],
+      },
+      {
         heading: "US universities (FERPA)",
         paragraphs: [
           "Student scores and attempts are education records. We act as " +

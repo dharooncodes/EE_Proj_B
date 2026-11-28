@@ -16,7 +16,11 @@ from app.db import authoring as db
 from app.db.pool import transaction
 from app.domain.audit import case_create_summary, case_save_summary
 from app.domain.case_document import check_draft, check_ready, plan_save
-from app.domain.case_status import transition_case_status
+from app.domain.case_status import (
+    assert_can_give_public_consent,
+    needs_public_consent,
+    transition_case_status,
+)
 from app.domain.errors import DomainError
 from app.domain.models import (
     ActionRow,
@@ -79,6 +83,8 @@ def _for_review(row: dict) -> CaseForReview:
         status=row["status"],
         visibility=row["visibility"],
         correct_category_id=row["correct_category_id"],
+        internal_org=row["internal_org"],
+        public_consent=row["public_consent_at"] is not None,
     )
 
 
@@ -138,7 +144,15 @@ def list_cases(
     pool: ConnectionPool, user: Actor, status: str | None
 ) -> list[dict]:
     with pool.connection() as conn:
-        return db.list_cases(conn, scope_org(user), status)
+        rows = db.list_cases(conn, scope_org(user), status)
+    return [row | _consent_state(row) for row in rows]
+
+
+# Whether going public needs the university's approval (H4), so the
+# review screens can say who acts next
+def _consent_state(row: dict) -> dict:
+    needed = needs_public_consent(row["visibility"], row["internal_org"])
+    return {"needs_public_consent": needed}
 
 
 # The full editor document of one case, answer included
@@ -146,7 +160,17 @@ def describe_case(pool: ConnectionPool, case_id: UUID, user: Actor) -> dict:
     with pool.connection() as conn:
         row = _visible(db.find_case(conn, case_id), user)
         children = db.find_children(conn, case_id)
-    return row | children | {"next_statuses": _next_statuses(row, user)}
+    can_consent = _permits(
+        lambda: assert_can_give_public_consent(_for_review(row), user)
+    )
+    return (
+        row
+        | children
+        | {
+            "next_statuses": _next_statuses(row, user),
+            "can_give_public_consent": can_consent,
+        }
+    )
 
 
 # Status history of one case, oldest first
@@ -171,6 +195,7 @@ def preview_case(pool: ConnectionPool, case_id: UUID, user: Actor) -> dict:
     return (
         row
         | children
+        | _consent_state(row)
         | {"discipline": discipline, "correct_category": category}
     )
 
@@ -288,4 +313,29 @@ def change_status(
                 "to": change.to_status,
                 "attestedNoPhi": change.attested_no_phi,
             },
+        )
+
+
+# The owning university's admin approves an in-review public case for
+# the public library (H4), agreeing to the content licence in the
+# terms. An internal admin can publish it only after this.
+def give_public_consent(
+    pool: ConnectionPool, case_id: UUID, user: Actor, agreed: bool
+) -> None:
+    with transaction(pool) as conn:
+        row = _visible(db.lock_case(conn, case_id), user)
+        assert_can_give_public_consent(_for_review(row), user)
+        if not agreed:
+            raise DomainError(
+                "LICENCE_REQUIRED", "Agree to the content licence first"
+            )
+        db.save_public_consent(conn, case_id, user.id, utc_now())
+        audit.record(
+            conn,
+            user.id,
+            "case.public_consent",
+            "case",
+            case_id,
+            row["organization_id"],
+            {"version": row["version"]},
         )

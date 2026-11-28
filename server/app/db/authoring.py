@@ -4,6 +4,7 @@
 #              changes and their audit rows (S12). Table and column
 #              names are fixed here; only values are parameters (S14).
 
+from datetime import datetime
 from uuid import UUID
 
 from psycopg import Connection
@@ -39,6 +40,8 @@ def find_case(conn: Connection, case_id: UUID) -> dict | None:
                c.updated_at, {", ".join(f"c.{f}" for f in CASE_FIELDS)},
                json_build_object('id', o.id, 'name', o.name)
                  as organization,
+               o.type = 'internal' as internal_org,
+               c.public_consent_at,
                exists (
                  select from player_sessions s where s.case_id = c.id
                ) as has_attempts
@@ -54,7 +57,12 @@ def lock_case(conn: Connection, case_id: UUID) -> dict | None:
     return conn.execute(
         f"""
         select id, organization_id, status, version,
-               {", ".join(CASE_FIELDS)},
+               {", ".join(CASE_FIELDS)}, public_consent_at,
+               exists (
+                 select from organizations o
+                  where o.id = cases.organization_id
+                    and o.type = 'internal'
+               ) as internal_org,
                exists (
                  select from player_sessions s where s.case_id = cases.id
                ) as has_attempts
@@ -131,6 +139,8 @@ def list_cases(
                json_build_object('id', o.id, 'name', o.name)
                  as organization,
                {USER_NAME} as author_name,
+               o.type = 'internal' as internal_org,
+               c.public_consent_at,
                exists (
                  select from player_sessions s where s.case_id = c.id
                ) as has_attempts
@@ -352,6 +362,20 @@ def apply_plan(
 # Delete a case and (by cascade) its content
 def delete_case(conn: Connection, case_id: UUID) -> None:
     conn.execute("delete from cases where id = %s", [case_id])
+
+
+# Record the university admin's approval to share the case publicly
+def save_public_consent(
+    conn: Connection, case_id: UUID, user_id: UUID, at: datetime
+) -> None:
+    conn.execute(
+        """
+        update cases
+           set public_consent_by = %s, public_consent_at = %s
+         where id = %s
+        """,
+        [user_id, at, case_id],
+    )
 
 
 # Move a case to a new status and record who did it (S12)

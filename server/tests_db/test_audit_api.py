@@ -202,6 +202,28 @@ def test_status_change(client, admin_db, since, discipline):
     }
 
 
+# The university's public-share approval is logged with the version
+def test_public_consent(client, admin_db, since, discipline):
+    case = create(client, discipline)
+    admin_db.execute(
+        "update cases set status = 'in_review', visibility = 'public'"
+        " where id = %s",
+        [case["id"]],
+    )
+    res = call(
+        client,
+        ORG_ADMIN,
+        "post",
+        f"/author/cases/{case['id']}/public-consent",
+        {"agreeLicence": True},
+    )
+    assert res.status_code == 200, res.text
+    (row,) = rows_since(admin_db, since, "case.public_consent")
+    assert str(row["actor_id"]) == ORG_ADMIN
+    assert str(row["organization_id"]) == NORTHFIELD
+    assert row["summary"] == {"version": case["version"]}
+
+
 # --- Org and member actions ---
 
 
