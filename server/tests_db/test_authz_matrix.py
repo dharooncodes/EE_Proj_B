@@ -430,6 +430,7 @@ ROWS = [
     ),
     Row("delete account", "DELETE", "/me", EVERYONE),
     Row("own stats", "GET", "/me/stats", EVERYONE),
+    Row("own data export", "GET", "/me/export", EVERYONE),
     Row(
         "join org",
         "POST",
