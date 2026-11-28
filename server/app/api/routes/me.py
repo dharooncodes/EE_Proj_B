@@ -15,20 +15,26 @@ from app.api.deps import (
     recent_password,
 )
 from app.api.errors import HttpError
+from app.api.export_schemas import DataExport
 from app.api.member_schemas import (
     JoinOrg,
     UpdateProfile,
     UpdatePronouns,
     UpdateSettings,
 )
-from app.api.ratelimit import ACCOUNT_DELETES, AVATAR_UPLOADS, JOIN_CODES
+from app.api.ratelimit import (
+    ACCOUNT_DELETES,
+    AVATAR_UPLOADS,
+    DATA_EXPORTS,
+    JOIN_CODES,
+)
 from app.api.schemas import CreateProfile, Profile, Stats
 from app.auth.tokens import Identity
 from app.db.users import create_player, find_stats
 from app.domain.age import check_age_confirmed
 from app.domain.models import Actor
 from app.domain.terms import check_terms_version
-from app.services import members
+from app.services import export, members
 
 router = APIRouter(prefix="/me")
 
@@ -167,6 +173,26 @@ def delete_me(
     pool: ConnectionPool = Depends(get_pool),
 ):
     members.delete_account(pool, user)
+
+
+# Everything stored about the caller as a JSON download (H1, GDPR
+# Art. 15 and 20), limited to 5 an hour per user
+@router.get(
+    "/export",
+    response_model=DataExport,
+    dependencies=[Depends(limited(DATA_EXPORTS))],
+)
+def export_me(
+    response: Response,
+    user: Actor = Depends(current_user),
+    pool: ConnectionPool = Depends(get_pool),
+):
+    data = export.export_data(pool, user.id)
+    day = data["exported_at"].date().isoformat()
+    response.headers["Content-Disposition"] = (
+        f'attachment; filename="diagnosis-unknown-data-{day}.json"'
+    )
+    return data
 
 
 # Join a university with its join code (players only). Guesses are

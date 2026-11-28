@@ -31,6 +31,8 @@ JOIN_CODES = Limit("join_codes", 10, 3600)
 ACCOUNT_DELETES = Limit("account_deletes", 5, 3600)
 # Profile picture uploads, per user
 AVATAR_UPLOADS = Limit("avatar_uploads", 20, 3600)
+# Personal data exports (H1), per user — each one reads every table
+DATA_EXPORTS = Limit("data_exports", 5, 3600)
 
 # Keys tracked per limit per window; past this, new keys get through
 MAX_KEYS = 100_000

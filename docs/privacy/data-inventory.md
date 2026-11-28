@@ -83,7 +83,7 @@ Fixed in SQL today (`20261104120000_account_deletion.sql`), mirrored in
 
 | Right | How today |
 |---|---|
-| Access / portability (Art. 15, 20) | Manual; `GET /me/export` planned (H1) |
+| Access / portability (Art. 15, 20) | Profile page "Download my data": `GET /me/export` returns every `users`, `user_avatars`, session, role-change and case-status row about the user as JSON (H1). Sign-in records held by Supabase Auth are on request |
 | Rectification (Art. 16) | Profile page: display name, pronouns, avatar, settings |
 | Erasure (Art. 17) | `DELETE /me` (password re-entered) |
 | University instructions | Tenant export and deletion planned (H2) |

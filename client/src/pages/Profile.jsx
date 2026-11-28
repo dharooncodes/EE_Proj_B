@@ -12,6 +12,7 @@ import {
 } from "../auth/profile.js"
 import { ChangePassword } from "../auth/ChangePassword.jsx"
 import { DeleteAccount } from "../auth/DeleteAccount.jsx"
+import { DownloadData } from "../auth/DownloadData.jsx"
 import { ProfilePicture } from "../auth/ProfilePicture.jsx"
 import { PronounsForm } from "../auth/PronounsForm.jsx"
 import { ConfirmDialog } from "../components/ConfirmDialog.jsx"
@@ -197,6 +198,7 @@ export function Profile() {
         </h2>
         {profile.organization ? <Membership profile={profile} /> : <JoinForm />}
       </section>
+      <DownloadData />
       <DeleteAccount profile={profile} />
     </section>
   )
