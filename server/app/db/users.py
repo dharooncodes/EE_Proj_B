@@ -25,17 +25,27 @@ def find_user(conn: Connection, user_id: UUID) -> dict | None:
 
 # Create the caller's profile as a player with no org (S4), or just
 # refresh the email of an existing one. True if a row was created.
-def create_player(conn: Connection, user_id: UUID, email: str) -> bool:
+def create_player(
+    conn: Connection, user_id: UUID, email: str, confirmed_min_age: int
+) -> bool:
     row = conn.execute(
         """
         insert into users (
-          id, role, organization_id, email, accepted_terms_at
+          id, role, organization_id, email, accepted_terms_at,
+          age_confirmed_at, confirmed_min_age
         )
-        values (%(user_id)s, 'player', null, %(email)s, now())
+        values (
+          %(user_id)s, 'player', null, %(email)s, now(),
+          now(), %(confirmed_min_age)s
+        )
         on conflict (id) do update set email = excluded.email
         returning (xmax = 0) as created
         """,
-        {"user_id": user_id, "email": email},
+        {
+            "user_id": user_id,
+            "email": email,
+            "confirmed_min_age": confirmed_min_age,
+        },
     ).fetchone()
     return row["created"]
 

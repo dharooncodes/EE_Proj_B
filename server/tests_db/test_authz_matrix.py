@@ -393,7 +393,11 @@ ROWS = [
     Row("health", "GET", "/health", {p: OK for p in ALL}),
     # /me
     Row(
-        "create profile", "POST", "/me", EVERYONE, body({"acceptedTerms": True})
+        "create profile",
+        "POST",
+        "/me",
+        EVERYONE,
+        body({"acceptedTerms": True, "confirmedMinAge": 16}),
     ),
     Row("read profile", "GET", "/me", EVERYONE),
     Row("rename", "PATCH", "/me", EVERYONE, body({"displayName": "Matrix"})),

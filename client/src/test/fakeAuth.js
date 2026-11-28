@@ -7,14 +7,17 @@ import { vi } from "vitest"
 const listeners = new Set()
 const ok = { data: {}, error: null }
 
-// A session as Supabase returns it; accepted = ticked terms at sign-up
+// A session as Supabase returns it; accepted = ticked the terms and
+// age boxes at sign-up
 export function makeSession({ accepted = true } = {}) {
   return {
     access_token: "test-token",
     user: {
       id: "aaaaaaaa-aaaa-4aaa-8aaa-000000000001",
       email: "player@example.com",
-      user_metadata: accepted ? { accepted_terms: true } : {},
+      user_metadata: accepted
+        ? { accepted_terms: true, age_confirmed: 16 }
+        : {},
     },
   }
 }

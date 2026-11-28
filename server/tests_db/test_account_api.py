@@ -121,7 +121,9 @@ def test_leftover_token_after_deletion(client, issuer, committed):
     res = client.get("/me", headers=auth)
     assert (res.status_code, code(res)) == (401, "ACCOUNT_DELETED")
     # Creating a profile can't bring the account back
-    res = client.post("/me", json={"acceptedTerms": True}, headers=auth)
+    res = client.post(
+        "/me", json={"acceptedTerms": True, "confirmedMinAge": 16}, headers=auth
+    )
     assert (res.status_code, code(res)) == (401, "ACCOUNT_DELETED")
     assert rows_left(committed.conn, GONE) == (0, 0)
 

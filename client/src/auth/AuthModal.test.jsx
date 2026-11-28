@@ -32,8 +32,8 @@ beforeEach(() => {
 })
 
 describe("register", () => {
-  // Submit stays disabled until both the CAPTCHA and the terms are done
-  it("needs CAPTCHA and terms", async () => {
+  // Submit stays disabled until the CAPTCHA, terms and age are done
+  it("needs CAPTCHA, terms and age", async () => {
     renderRoute("/?auth=register")
     const dialog = modal("Register")
     const submit = within(dialog).getByRole("button", {
@@ -42,7 +42,13 @@ describe("register", () => {
     await fillCredentials(dialog)
     expect(submit).toBeDisabled()
 
-    await user.click(within(dialog).getByRole("checkbox"))
+    await user.click(
+      within(dialog).getByRole("checkbox", { name: /accept the disclaimer/ }),
+    )
+    expect(submit).toBeDisabled()
+    await user.click(
+      within(dialog).getByRole("checkbox", { name: "I am 16 or over." }),
+    )
     expect(submit).toBeDisabled()
 
     await user.click(
@@ -56,7 +62,12 @@ describe("register", () => {
     renderRoute("/?auth=register")
     const dialog = modal("Register")
     await fillCredentials(dialog)
-    await user.click(within(dialog).getByRole("checkbox"))
+    await user.click(
+      within(dialog).getByRole("checkbox", { name: /accept the disclaimer/ }),
+    )
+    await user.click(
+      within(dialog).getByRole("checkbox", { name: "I am 16 or over." }),
+    )
     await user.click(
       within(dialog).getByRole("button", { name: "Complete CAPTCHA" }),
     )
@@ -70,7 +81,7 @@ describe("register", () => {
       options: {
         captchaToken: "captcha-ok",
         emailRedirectTo: `${location.origin}/auth/callback`,
-        data: { accepted_terms: true },
+        data: { accepted_terms: true, age_confirmed: 16 },
       },
     })
     await within(dialog).findByText(/Check your email/)
@@ -173,7 +184,9 @@ describe("modal", () => {
     await user.click(
       within(modal("Sign in")).getByRole("tab", { name: "Register" }),
     )
-    within(modal("Register")).getByRole("checkbox")
+    within(modal("Register")).getByRole("checkbox", {
+      name: "I am 16 or over.",
+    })
 
     await user.click(
       within(modal("Register")).getByRole("button", { name: "Close" }),

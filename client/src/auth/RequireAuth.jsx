@@ -4,6 +4,7 @@
 
 import { useEffect, useState } from "react"
 import { Navigate, Outlet, useLocation } from "react-router"
+import { AgeCheckbox, MIN_AGE } from "../components/AgeCheckbox.jsx"
 import { DisclaimerText } from "../components/Disclaimer.jsx"
 import { TermsCheckbox } from "../components/TermsCheckbox.jsx"
 import { LoadError, Loading } from "../components/Loading.jsx"
@@ -11,9 +12,11 @@ import { useAuth } from "./auth.js"
 import { useCreateProfile, useProfile } from "./profile.js"
 
 // Accept-the-terms screen, for accounts whose sign-up did not record
-// acceptance (S22)
-function AcceptTerms({ onAccept, busy, failed }) {
+// acceptance (S22) or the age confirmation (C2). error = why the last
+// try failed.
+function AcceptTerms({ onAccept, busy, error }) {
   const [checked, setChecked] = useState(false)
+  const [oldEnough, setOldEnough] = useState(false)
 
   return (
     <section className="m-auto w-full max-w-md space-y-4 p-6">
@@ -22,14 +25,17 @@ function AcceptTerms({ onAccept, busy, failed }) {
       </h1>
       <DisclaimerText />
       <TermsCheckbox checked={checked} onChange={setChecked} />
-      {failed && (
+      <AgeCheckbox checked={oldEnough} onChange={setOldEnough} />
+      {error && (
         <p role="alert" className="text-sm text-danger">
-          Could not save that. Please try again.
+          {error.code === "AGE_REQUIREMENT"
+            ? error.message
+            : "Could not save that. Please try again."}
         </p>
       )}
       <button
         type="button"
-        disabled={!checked || busy}
+        disabled={!checked || !oldEnough || busy}
         onClick={onAccept}
         className="w-full rounded bg-accent py-2 font-semibold uppercase
           tracking-wider text-on-accent disabled:opacity-50"
@@ -45,9 +51,15 @@ function ProfileGate({ session }) {
   const profile = useProfile()
   const create = useCreateProfile()
   const missing = profile.error?.code === "PROFILE_REQUIRED"
-  // Ticked the box at sign-up: no need to ask again
-  const acceptedAtSignUp = session.user.user_metadata?.accepted_terms
-  const autoCreate = missing && acceptedAtSignUp === true
+  // Ticked both boxes at sign-up: no need to ask again. An age refusal
+  // falls back to the screen, which says why.
+  const signUp = session.user.user_metadata ?? {}
+  const ageRefused = create.error?.code === "AGE_REQUIREMENT"
+  const autoCreate =
+    missing &&
+    !ageRefused &&
+    signUp.accepted_terms === true &&
+    signUp.age_confirmed >= MIN_AGE
 
   const { mutate, isIdle } = create
   useEffect(() => {
@@ -60,7 +72,7 @@ function ProfileGate({ session }) {
       <AcceptTerms
         onAccept={() => create.mutate()}
         busy={create.isPending}
-        failed={create.isError}
+        error={create.error}
       />
     )
   }

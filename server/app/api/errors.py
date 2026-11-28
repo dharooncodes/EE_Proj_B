@@ -49,6 +49,7 @@ def not_found(what: str) -> HttpError:
 DOMAIN_STATUS = {
     "FORBIDDEN": 403,
     "PUBLIC_NEEDS_ADMIN": 403,
+    "AGE_REQUIREMENT": 403,
     "WRONG_CASE": 400,
     "INVALID_ACTION_KIND": 400,
     "INVALID_CONFIDENCE": 400,

@@ -8,7 +8,7 @@ from datetime import datetime
 from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, StringConstraints
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 from pydantic.alias_generators import to_camel
 
 
@@ -37,9 +37,11 @@ Confidence = Literal["unsure", "reasonably_confident", "certain"]
 # --- Requests ---
 
 
-# Terms must be explicitly accepted (S22); role/org cannot be sent (S4)
+# Terms must be explicitly accepted (S22) and the minimum age shown at
+# sign-up confirmed (C2); role/org cannot be sent (S4)
 class CreateProfile(ApiModel):
     accepted_terms: Literal[True]
+    confirmed_min_age: Annotated[int, Field(ge=13, le=120)]
 
 
 class StartSession(ApiModel):

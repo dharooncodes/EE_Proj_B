@@ -61,7 +61,7 @@ describe("RequireAuth", () => {
     const created = profileApi()
     renderRoute("/disciplines", { session: makeSession() })
     await screen.findByRole("heading", { name: /Pick your specialty/ })
-    expect(created).toEqual([{ acceptedTerms: true }])
+    expect(created).toEqual([{ acceptedTerms: true, confirmedMinAge: 16 }])
   })
 
   // Never accepted: must tick the box first (S22)
@@ -74,10 +74,44 @@ describe("RequireAuth", () => {
     expect(proceed).toBeDisabled()
     expect(created).toEqual([])
 
-    await userEvent.click(screen.getByRole("checkbox"))
+    await userEvent.click(
+      screen.getByRole("checkbox", { name: /accept the disclaimer/ }),
+    )
+    expect(proceed).toBeDisabled()
+    await userEvent.click(
+      screen.getByRole("checkbox", { name: "I am 16 or over." }),
+    )
     await userEvent.click(proceed)
     await screen.findByRole("heading", { name: /Pick your specialty/ })
-    expect(created).toEqual([{ acceptedTerms: true }])
+    expect(created).toEqual([{ acceptedTerms: true, confirmedMinAge: 16 }])
+  })
+
+  // The server's minimum is higher than the one shown: say so, no profile
+  it("explains an age refusal", async () => {
+    server.use(
+      http.get(apiUrl("/me"), () =>
+        HttpResponse.json(
+          { error: { code: "PROFILE_REQUIRED", message: "No profile" } },
+          { status: 403 },
+        ),
+      ),
+      http.post(apiUrl("/me"), () =>
+        HttpResponse.json(
+          {
+            error: {
+              code: "AGE_REQUIREMENT",
+              message: "You must be 18 or over to use Diagnosis Unknown",
+            },
+          },
+          { status: 403 },
+        ),
+      ),
+    )
+    renderRoute("/disciplines", { session: makeSession() })
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "You must be 18 or over",
+    )
+    screen.getByRole("button", { name: "Continue" })
   })
 })
 

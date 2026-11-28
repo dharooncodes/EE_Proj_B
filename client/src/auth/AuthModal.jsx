@@ -4,6 +4,7 @@
 
 import { useId, useState } from "react"
 import { useNavigate, useSearchParams } from "react-router"
+import { AgeCheckbox, MIN_AGE } from "../components/AgeCheckbox.jsx"
 import { DisclaimerText } from "../components/Disclaimer.jsx"
 import { FIELD_CLASS } from "../components/fieldStyle.js"
 import { Modal } from "../components/Modal.jsx"
@@ -150,10 +151,12 @@ function LoginForm({ onForgot }) {
   )
 }
 
-// Sign-up with CAPTCHA and disclaimer acceptance (S4, S22)
+// Sign-up with CAPTCHA, disclaimer acceptance and the age gate (S4,
+// S22, C2)
 function RegisterForm() {
   const form = useAuthForm()
   const [accepted, setAccepted] = useState(false)
+  const [oldEnough, setOldEnough] = useState(false)
 
   // Create the account; Supabase emails a verification link
   const submit = (event) => {
@@ -168,7 +171,7 @@ function RegisterForm() {
             captchaToken,
             emailRedirectTo: `${location.origin}/auth/callback`,
             // Lets the first login create the profile (POST /me)
-            data: { accepted_terms: true },
+            data: { accepted_terms: true, age_confirmed: MIN_AGE },
           },
         }),
       // Same message whether or not the email was already registered
@@ -199,12 +202,13 @@ function RegisterForm() {
         <DisclaimerText />
       </div>
       <TermsCheckbox checked={accepted} onChange={setAccepted} />
+      <AgeCheckbox checked={oldEnough} onChange={setOldEnough} />
       {form.widget}
       <Status error={form.error} />
       <button
         type="submit"
         className={BUTTON}
-        disabled={form.busy || !form.captcha || !accepted}
+        disabled={form.busy || !form.captcha || !accepted || !oldEnough}
       >
         {form.busy ? "Creating account…" : "Create account"}
       </button>

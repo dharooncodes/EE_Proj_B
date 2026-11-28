@@ -35,6 +35,7 @@ users the basis is the university's instructions (Article 28).
 | `users` | id, email, role, organization_id | Account and access control | Contract | Account life |
 | `users` | display_name, pronouns (optional) | How we address the user | Contract (user-supplied, optional) | Account life |
 | `users` | accepted_terms_at | Proof of acceptance | Legal obligation / legitimate interest | Account life |
+| `users` | age_confirmed_at, confirmed_min_age (C2) | Proof the user confirmed the minimum age; no date of birth | Legal obligation (Art. 8) | Account life |
 | `users` | last_active_at, retention_warned_at | Retention job | Legal obligation (storage limitation) | Account life |
 | `users` | ecg_enabled, font | Display preferences | Contract | Account life |
 | `user_avatars` | image (at most 96 KB) | Optional profile picture | Consent (user uploads it) | Until removed or account deleted |

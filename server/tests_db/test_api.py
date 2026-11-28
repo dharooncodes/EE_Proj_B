@@ -228,6 +228,7 @@ def test_create_profile_is_always_player(as_, sign_up, admin):
         NEWCOMER,
         {
             "acceptedTerms": True,
+            "confirmedMinAge": 16,
             "role": "admin",
             "organizationId": NORTHFIELD_ORG_ID,
         },
@@ -241,7 +242,7 @@ def test_create_profile_is_always_player(as_, sign_up, admin):
     )
     assert body["acceptedTermsAt"]
 
-    again = sign_up(NEWCOMER, {"acceptedTerms": True})
+    again = sign_up(NEWCOMER, {"acceptedTerms": True, "confirmedMinAge": 16})
     assert again.status_code == 200
     assert as_(NEWCOMER).get("/me").json()["role"] == "player"
 
@@ -250,14 +251,49 @@ def test_create_profile_is_always_player(as_, sign_up, admin):
 
 # The terms must be accepted
 def test_profile_needs_terms(sign_up):
-    res = sign_up(NEWCOMER, {"acceptedTerms": False})
+    res = sign_up(NEWCOMER, {"acceptedTerms": False, "confirmedMinAge": 16})
     assert error_of(res) == (400, "INVALID_INPUT")
+
+
+# The age gate (C2): the minimum age must be confirmed, at least the
+# server's (16 locally); a refusal creates no profile
+@pytest.mark.parametrize(
+    ("body", "expected"),
+    [
+        ({"acceptedTerms": True}, (400, "INVALID_INPUT")),
+        (
+            {"acceptedTerms": True, "confirmedMinAge": 12},
+            (400, "INVALID_INPUT"),
+        ),
+        (
+            {"acceptedTerms": True, "confirmedMinAge": 13},
+            (403, "AGE_REQUIREMENT"),
+        ),
+    ],
+)
+def test_profile_needs_age(sign_up, admin, body, expected):
+    assert error_of(sign_up(NEWCOMER, body)) == expected
+    row = admin.execute("select 1 from users where id = %s", [NEWCOMER])
+    assert row.fetchone() is None
+
+
+# The confirmation and the minimum shown are stored, never a birth date
+def test_profile_stores_age_confirmation(sign_up, admin):
+    res = sign_up(NEWCOMER, {"acceptedTerms": True, "confirmedMinAge": 18})
+    assert res.status_code == 201
+    row = admin.execute(
+        "select confirmed_min_age, age_confirmed_at is not null as at"
+        " from users where id = %s",
+        [NEWCOMER],
+    ).fetchone()
+    assert row == {"confirmed_min_age": 18, "at": True}
+    admin.execute("delete from users where id = %s", [NEWCOMER])
 
 
 # A token for a deleted account cannot create a profile (S21)
 def test_profile_for_missing_account(sign_up):
     ghost = "aaaaaaaa-aaaa-4aaa-8aaa-0000000000ff"
-    res = sign_up(ghost, {"acceptedTerms": True})
+    res = sign_up(ghost, {"acceptedTerms": True, "confirmedMinAge": 16})
     assert res.status_code == 401
     assert res.json()["error"] == {
         "code": "ACCOUNT_DELETED",
@@ -271,7 +307,7 @@ def test_profile_email_from_token(client, issuer, admin):
     def post(email):
         return client.post(
             "/me",
-            json={"acceptedTerms": True},
+            json={"acceptedTerms": True, "confirmedMinAge": 16},
             headers=issuer.auth(NEWCOMER, claims={"email": email}),
         )
 
@@ -302,7 +338,7 @@ def test_email_refreshed_on_request(client, issuer, admin):
 def test_profile_needs_token_email(client, issuer):
     res = client.post(
         "/me",
-        json={"acceptedTerms": True},
+        json={"acceptedTerms": True, "confirmedMinAge": 16},
         headers=issuer.auth(NEWCOMER, claims={"email": None}),
     )
     assert error_of(res) == (401, "UNAUTHENTICATED")
