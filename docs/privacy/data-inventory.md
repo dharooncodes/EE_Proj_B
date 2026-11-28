@@ -45,6 +45,7 @@ users the basis is the university's instructions (Article 28).
 | `case_status_changes` | who moved a case, when, review note, no-patient-information attestation (C3) | Audit (S12) | Legitimate interest | Kept; actor set to null on deletion |
 | `cases.created_by` | author id | Attribution and edit rights | Contract / legitimate interest | Set to null on deletion ("Deleted user") |
 | `organizations` | name, join code, `join_code_rotated_at` | Tenant set-up | Contract (with the university) | Contract life |
+| `audit_events` (H2, extended by H3) | actor id, action, target id, org id, counts-only summary | Accountability for sensitive actions (first: university deletion) | Legitimate interest | Kept; actor set to null on deletion (H3 adds a trim) |
 
 ## Data outside our database
 
@@ -86,4 +87,4 @@ Fixed in SQL today (`20261104120000_account_deletion.sql`), mirrored in
 | Access / portability (Art. 15, 20) | Profile page "Download my data": `GET /me/export` returns every `users`, `user_avatars`, session, role-change and case-status row about the user as JSON (H1). Sign-in records held by Supabase Auth are on request |
 | Rectification (Art. 16) | Profile page: display name, pronouns, avatar, settings |
 | Erasure (Art. 17) | `DELETE /me` (password re-entered) |
-| University instructions | Tenant export and deletion planned (H2) |
+| University instructions | Internal admin "Export" (`GET /admin/orgs/{id}/export`: members, cases, every member attempt) then "Delete" (`DELETE /admin/orgs/{id}`, exact name typed + recent password): deletes the org's cases and all attempts on them, every member account, its role history and the org; one `audit_events` row with counts (H2, decision 1) |

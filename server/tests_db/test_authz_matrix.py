@@ -251,6 +251,11 @@ def clean(db) -> None:
         "delete from organizations where id = any(%s::uuid[]) or name like %s",
         [Made.orgs, f"Matrix % {RUN}"],
     )
+    # Deleting an org writes an audit row that outlives it
+    db.execute(
+        "delete from audit_events where target_id = any(%s::uuid[])",
+        [Made.orgs],
+    )
 
 
 # The shared targets, removed again after the last cell
@@ -388,6 +393,13 @@ def new_org(**_):
 # u1 by id
 def u1_org(**ctx):
     return {"org_id": ctx["world"].orgs["u1"]}, None
+
+
+# A throwaway university and its exact name, for DELETE /admin/orgs
+def doomed_org(**ctx):
+    name = f"doomed {uuid.uuid4().hex[:10]}"
+    org_id = org(ctx["db"], "university", name)
+    return {"org_id": org_id}, {"confirmName": f"Matrix {name} {RUN}"}
 
 
 SUBMISSION = {"confidence": "unsure"}
@@ -668,6 +680,8 @@ ROWS = [
     Row("org list", "GET", "/admin/orgs", ADMIN_ONLY),
     Row("new org", "POST", "/admin/orgs", ADMIN_ONLY, new_org),
     Row("org detail", "GET", "/admin/orgs/{org_id}", ADMIN_ONLY, u1_org),
+    Row("org export", "GET", "/admin/orgs/{org_id}/export", ADMIN_ONLY, u1_org),
+    Row("delete org", "DELETE", "/admin/orgs/{org_id}", ADMIN_ONLY, doomed_org),
     Row("user search", "GET", "/admin/users", ADMIN_ONLY),
     Row(
         "place user",

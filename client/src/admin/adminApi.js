@@ -53,3 +53,10 @@ export const usePlaceUser = () =>
       body: { role, organizationId },
     }),
   )
+
+// Delete university orgId after its exact name was typed (H2);
+// resolves to { name, members, cases, attemptsOnCases }
+export const useDeleteOrg = () =>
+  useAdminWrite(({ orgId, confirmName }) =>
+    api(`/admin/orgs/${orgId}`, { method: "DELETE", body: { confirmName } }),
+  )

@@ -171,6 +171,19 @@ one or more small commits with tests.
 8. **Residency:** **London (UK) for all tenants**, stated in the DPA
    and sub-processor list.
 
+Answered 2026-11-28 while building H2:
+
+9. **Tenant deletion scope:** **all members** (players, authors, org
+   admins) are deleted with the university, not just students.
+10. **Audit row:** H2 **starts H3's `audit_events`** table (append-only,
+    counts-only summary); H3 adds the other actions.
+11. **Tenant export progress:** **every attempt by current members**,
+    on the university's cases and the public library. Non-members who
+    played its public cases appear only as counts.
+12. **Delete safeguards:** the **exact name typed** plus a **password
+    entered in the last 10 minutes**. The internal org can never be
+    deleted.
+
 ## Appendix A: Personal data inventory
 
 Moved to [`docs/privacy/data-inventory.md`](docs/privacy/data-inventory.md)

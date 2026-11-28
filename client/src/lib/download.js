@@ -5,6 +5,10 @@
 export const exportFileName = (now = new Date()) =>
   `diagnosis-unknown-data-${now.toISOString().slice(0, 10)}.json`
 
+// University export file name: its id and the UTC date, as the API's
+export const orgExportFileName = (orgId, now = new Date()) =>
+  `org-export-${orgId}-${now.toISOString().slice(0, 10)}.json`
+
 // Hand a Blob to the browser as a download, then free its URL
 export function saveBlob(blob, fileName) {
   const url = URL.createObjectURL(blob)

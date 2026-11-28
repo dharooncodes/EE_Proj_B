@@ -8,11 +8,10 @@ import { useId, useState } from "react"
 import { useNavigate } from "react-router"
 import { FIELD_CLASS } from "../components/fieldStyle.js"
 import { Modal } from "../components/Modal.jsx"
-import { Turnstile } from "../components/Turnstile.jsx"
-import { authClient } from "../lib/authClient.js"
 import { errorText } from "../lib/errors.js"
-import { authErrorMessage, useAuth } from "./auth.js"
+import { useAuth } from "./auth.js"
 import { useDeleteAccount } from "./profile.js"
+import { Reauthenticate } from "./Reauthenticate.jsx"
 
 // What the user must type to enable the delete button
 const CONFIRM_WORD = "delete"
@@ -55,94 +54,6 @@ function Consequences({ profile }) {
   )
 }
 
-// Password + CAPTCHA, shown when the API wants a fresh sign-in. Calls
-// onConfirmed once Supabase accepts the password.
-function Reauthenticate({ email, onConfirmed, onCancel }) {
-  const passwordId = useId()
-  const [password, setPassword] = useState("")
-  const [captcha, setCaptcha] = useState(null)
-  const [captchaKey, setCaptchaKey] = useState(0)
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState(null)
-
-  // A token, or null when the check expired (it must be redone)
-  const onToken = (token) => {
-    setCaptcha(token)
-    if (token === null) {
-      setError("The human check expired. Please complete it again.")
-    } else {
-      setError(null)
-    }
-  }
-
-  // Sign in again with the typed password; a fresh CAPTCHA each try
-  const submit = async (event) => {
-    event.preventDefault()
-    setBusy(true)
-    setError(null)
-    let failure
-    try {
-      const result = await authClient.signInWithPassword({
-        email,
-        password,
-        options: { captchaToken: captcha },
-      })
-      failure = result.error
-    } catch (thrown) {
-      failure = thrown
-    }
-    setBusy(false)
-    setCaptcha(null)
-    setCaptchaKey((key) => key + 1)
-    if (failure) setError(authErrorMessage(failure))
-    else onConfirmed()
-  }
-
-  return (
-    <form onSubmit={submit} className="space-y-4">
-      <p className="text-sm text-muted">
-        For your safety, enter your password again to delete your account.
-      </p>
-      <div>
-        <label htmlFor={passwordId} className="mb-1 block text-sm text-muted">
-          Password
-        </label>
-        <input
-          id={passwordId}
-          type="password"
-          autoComplete="current-password"
-          required
-          value={password}
-          onChange={(event) => setPassword(event.target.value)}
-          className={FIELD_CLASS}
-        />
-      </div>
-      <Turnstile
-        key={captchaKey}
-        onToken={onToken}
-        onError={() => setError(authErrorMessage({ code: "captcha_failed" }))}
-      />
-      {error && (
-        <p role="alert" className="text-sm text-danger">
-          {error}
-        </p>
-      )}
-      <div className="flex justify-end gap-3">
-        <button type="button" onClick={onCancel} className={PLAIN_BUTTON}>
-          Cancel
-        </button>
-        <button
-          type="submit"
-          disabled={busy || !captcha || !password}
-          className={DANGER_BUTTON}
-        >
-          {busy ? "Checking…" : "Confirm and delete"}
-        </button>
-      </div>
-    </form>
-  )
-}
-
 // The confirm dialog: consequences, type "delete", then delete
 function DeleteDialog({ profile, onClose }) {
   const navigate = useNavigate()
@@ -169,6 +80,7 @@ function DeleteDialog({ profile, onClose }) {
     return (
       <Reauthenticate
         email={profile.email}
+        purpose="delete your account"
         onCancel={onClose}
         onConfirmed={() => {
           setReauth(false)
