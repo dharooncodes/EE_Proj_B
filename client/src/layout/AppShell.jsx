@@ -12,6 +12,7 @@ import { useProfile } from "../auth/profile.js"
 import { AuthModal } from "../auth/AuthModal.jsx"
 import { AccountMenu, StaffMenu } from "../components/AccountMenu.jsx"
 import { DisclaimerLink } from "../components/Disclaimer.jsx"
+import { LEGAL_LINKS } from "../content/legal.js"
 import { ThemeToggle } from "../components/ThemeToggle.jsx"
 import { applySettings } from "../theme/uiSettings.js"
 
@@ -196,8 +197,18 @@ export function AppShell() {
           border-t border-line bg-header px-4 py-3 text-xs
           tracking-wider text-muted backdrop-blur-md sm:px-10"
       >
-        <div className="flex items-center gap-5">
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
           <DisclaimerLink />
+          {LEGAL_LINKS.map(({ doc, label }) => (
+            <NavLink
+              key={doc}
+              to={`/legal/${doc}`}
+              className="transition hover:text-accent
+                aria-[current=page]:text-accent"
+            >
+              {label}
+            </NavLink>
+          ))}
           <NavLink
             to="/about"
             className="transition hover:text-accent

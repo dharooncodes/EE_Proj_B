@@ -24,7 +24,8 @@ def find_profile(conn: Connection, user_id: UUID) -> dict | None:
     return conn.execute(
         f"""
         select u.id, u.role, u.organization_id, u.email, u.display_name,
-               u.pronouns, u.accepted_terms_at, u.ecg_enabled, u.font,
+               u.pronouns, u.accepted_terms_at, u.terms_version,
+               u.ecg_enabled, u.font,
                a.updated_at as avatar_updated_at,
                {ORG_REF} as organization
           from users u

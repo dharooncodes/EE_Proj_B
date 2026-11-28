@@ -52,7 +52,9 @@ PLAYER = actor("player")
     ],
 )
 def test_allowed_for_own_org(before, after, who):
-    status, _ = transition_case_status(case(before), after, who, NOW)
+    status, _ = transition_case_status(
+        case(before), after, who, NOW, attested=True
+    )
     assert status == after
 
 
@@ -67,27 +69,41 @@ def test_allowed_for_own_org(before, after, who):
     ],
 )
 def test_allowed_for_internal_admin(before, after):
-    status, _ = transition_case_status(case(before), after, ADMIN, NOW)
+    status, _ = transition_case_status(
+        case(before), after, ADMIN, NOW, attested=True
+    )
     assert status == after
 
 
 # Only an internal admin publishes to the public library
 def test_admin_publishes_public_case():
     row = case("in_review", visibility="public")
-    status, _ = transition_case_status(row, "published", ADMIN, NOW)
+    status, _ = transition_case_status(
+        row, "published", ADMIN, NOW, attested=True
+    )
     assert status == "published"
 
 
 # The audit row says who changed what, and when
 def test_returns_audit_row():
-    _, change = transition_case_status(case("draft"), "in_review", AUTHOR, NOW)
+    _, change = transition_case_status(
+        case("draft"), "in_review", AUTHOR, NOW, attested=True
+    )
     assert change == StatusChange(
         case_id="case-1",
         from_status="draft",
         to_status="in_review",
         changed_by="user-author",
         changed_at=NOW,
+        attested_no_phi=True,
     )
+
+
+# Sending back or unpublishing needs no attestation and records none
+@pytest.mark.parametrize("before", ["in_review", "published"])
+def test_back_to_draft_needs_no_attestation(before):
+    _, change = transition_case_status(case(before), "draft", ORG_ADMIN, NOW)
+    assert change.attested_no_phi is False
 
 
 # --- Refused ---
@@ -149,3 +165,13 @@ def test_missing_answer_blocks_publish():
     row = case("in_review", correct_category_id=None)
     with raises_domain("MISSING_ANSWER"):
         transition_case_status(row, "published", ADMIN, NOW)
+
+
+# Submitting or publishing without the patient-information confirmation
+@pytest.mark.parametrize(
+    ("before", "after"),
+    [("draft", "in_review"), ("in_review", "published")],
+)
+def test_attestation_required(before, after):
+    with raises_domain("ATTESTATION_REQUIRED"):
+        transition_case_status(case(before), after, ADMIN, NOW)

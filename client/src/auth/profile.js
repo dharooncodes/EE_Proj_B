@@ -6,6 +6,8 @@
 //              (DELETE /me, S21).
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { MIN_AGE } from "../components/AgeCheckbox.jsx"
+import { TERMS_VERSION } from "../content/legal.js"
 import { api } from "../lib/api.js"
 import { keys } from "../lib/queries.js"
 
@@ -16,12 +18,20 @@ export function useProfile() {
   return useQuery({ queryKey: PROFILE_KEY, queryFn: () => api("/me") })
 }
 
-// Create the profile, recording that the terms were accepted
+// Create the profile, recording that the terms were accepted and the
+// minimum age confirmed (C2)
 export function useCreateProfile() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: () =>
-      api("/me", { method: "POST", body: { acceptedTerms: true } }),
+      api("/me", {
+        method: "POST",
+        body: {
+          acceptedTerms: true,
+          termsVersion: TERMS_VERSION,
+          confirmedMinAge: MIN_AGE,
+        },
+      }),
     onSuccess: (profile) => queryClient.setQueryData(PROFILE_KEY, profile),
   })
 }

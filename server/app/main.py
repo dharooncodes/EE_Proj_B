@@ -24,6 +24,7 @@ from app.api.security import (
 from app.auth.tokens import TokenVerifier
 from app.config import load_settings
 from app.db.pool import create_pool
+from app.domain.age import DEFAULT_MIN_AGE
 
 
 # The app; without a pool and verifier only /health is served. With
@@ -35,6 +36,7 @@ def create_app(
     lifespan=None,
     limiter: RateLimiter | None = None,
     docs: bool = False,
+    min_age: int = DEFAULT_MIN_AGE,
 ) -> FastAPI:
     app = FastAPI(
         title="Diagnosis Unknown API",
@@ -46,6 +48,7 @@ def create_app(
     app.state.pool = pool
     app.state.verifier = verifier
     app.state.limiter = limiter or RateLimiter(enabled=False)
+    app.state.min_age = min_age
 
     # Liveness check for CI, hosting and monitoring — no DB access
     @app.get("/health")
@@ -93,4 +96,5 @@ def build_app() -> FastAPI:
         lifespan,
         limiter=RateLimiter(),
         docs=settings.api_docs,
+        min_age=settings.min_age,
     )

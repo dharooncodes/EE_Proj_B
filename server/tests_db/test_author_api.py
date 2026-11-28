@@ -228,10 +228,13 @@ def as_save(case, **overrides):
     return {field: case[field] for field in keep} | overrides
 
 
-# Move case_id to status `to` as user_id, expecting success
+# Move case_id to status `to` as user_id, expecting success; submit
+# and publish carry the no-patient-information confirmation (C3)
 def move(as_, user_id, case_id, to, note=None):
+    attest = to in ("in_review", "published")
     res = as_(user_id).post(
-        f"/author/cases/{case_id}/status", {"to": to, "note": note}
+        f"/author/cases/{case_id}/status",
+        {"to": to, "note": note, "attestNoPatientData": attest},
     )
     assert res.status_code == 200, res.text
     return res.json()
@@ -387,12 +390,16 @@ def test_review_lifecycle(as_, refs):
     path = f"/author/cases/{case_id}"
 
     # An incomplete case can't go to review; every gap is listed
-    res = as_(AUTHOR).post(f"{path}/status", {"to": "in_review"})
+    attested = {"to": "in_review", "attestNoPatientData": True}
+    res = as_(AUTHOR).post(f"{path}/status", attested)
     assert error_of(res) == (422, "CASE_NOT_READY")
     assert "correctCategoryId" in problem_fields(res)
 
     filled = as_(AUTHOR).put(path, as_save(case, **ready_doc(refs)))
     assert filled.status_code == 200, filled.text
+    # Submitting without the no-patient-information tick is refused
+    bare = as_(AUTHOR).post(f"{path}/status", {"to": "in_review"})
+    assert error_of(bare) == (400, "ATTESTATION_REQUIRED")
     move(as_, AUTHOR, case_id, "in_review")
     locked = as_(AUTHOR).put(path, as_save(as_(AUTHOR).get(path).json()))
     assert error_of(locked) == (409, "CASE_LOCKED")
@@ -425,6 +432,13 @@ def test_review_lifecycle(as_, refs):
         ("draft", "in_review"),
         ("in_review", "published"),
         ("published", "draft"),
+    ]
+    assert [h["attestedNoPhi"] for h in history] == [
+        True,
+        False,
+        True,
+        True,
+        False,
     ]
     assert history[1]["note"] == "Add the ECG result"
     assert history[1]["changedByName"] == "Prof. Ruth Okafor"

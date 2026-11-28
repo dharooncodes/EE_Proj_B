@@ -89,7 +89,8 @@ def _permits(fn: Callable[[], object]) -> bool:
     return True
 
 
-# Statuses this user may move this case to right now
+# Statuses this user may move this case to right now (assuming they
+# give the patient-information confirmation when it is asked for)
 def _next_statuses(row: dict, user: Actor) -> list[str]:
     case = _for_review(row)
     return [
@@ -97,7 +98,9 @@ def _next_statuses(row: dict, user: Actor) -> list[str]:
         for status in STATUSES
         if status != row["status"]
         and _permits(
-            lambda s=status: transition_case_status(case, s, user, utc_now())
+            lambda s=status: transition_case_status(
+                case, s, user, utc_now(), attested=True
+            )
         )
     ]
 
@@ -231,11 +234,12 @@ def change_status(
     user: Actor,
     to: str,
     note: str | None,
+    attested: bool = False,
 ) -> None:
     with transaction(pool) as conn:
         row = _visible(db.lock_case(conn, case_id), user)
         _, change = transition_case_status(
-            _for_review(row), to, user, utc_now()
+            _for_review(row), to, user, utc_now(), attested
         )
         if (row["status"], to) == ("in_review", "draft") and not note:
             raise DomainError("NOTE_REQUIRED", "Tell the author what to change")

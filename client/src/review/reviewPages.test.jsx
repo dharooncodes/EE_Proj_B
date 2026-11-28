@@ -98,6 +98,19 @@ function serveReview({ role = "org_admin", rows = {} } = {}) {
   return moves
 }
 
+// Click Approve, then tick the patient-information box and publish;
+// Publish stays off until the box is ticked
+async function approve() {
+  await user.click(screen.getByRole("button", { name: "Approve" }))
+  const dialog = screen.getByRole("dialog", { name: /^Publish/ })
+  const publish = within(dialog).getByRole("button", { name: "Publish" })
+  expect(publish).toBeDisabled()
+  await user.click(
+    within(dialog).getByLabelText(/no identifiable patient information/),
+  )
+  await user.click(publish)
+}
+
 describe("Review queue", () => {
   // A case whose author deleted their account says so (S21)
   it("labels cases of deleted authors", async () => {
@@ -116,9 +129,11 @@ describe("Review queue", () => {
       name: "Sudden breathlessness",
     })
     expect(link).toHaveAttribute("href", "/author/cases/case-1/preview")
-    await user.click(screen.getByRole("button", { name: "Approve" }))
+    await approve()
     await waitFor(() =>
-      expect(moves).toEqual([{ to: "published", note: null }]),
+      expect(moves).toEqual([
+        { to: "published", note: null, attestNoPatientData: true },
+      ]),
     )
   })
 
@@ -138,7 +153,9 @@ describe("Review queue", () => {
     )
     await user.click(send)
     await waitFor(() =>
-      expect(moves).toEqual([{ to: "draft", note: "Add the ECG result" }]),
+      expect(moves).toEqual([
+        { to: "draft", note: "Add the ECG result", attestNoPatientData: false },
+      ]),
     )
   })
 
@@ -166,7 +183,11 @@ describe("Review queue", () => {
       name: "Unpublish “Sudden breathlessness”?",
     })
     await user.click(within(dialog).getByRole("button", { name: "Unpublish" }))
-    await waitFor(() => expect(moves).toEqual([{ to: "draft", note: null }]))
+    await waitFor(() =>
+      expect(moves).toEqual([
+        { to: "draft", note: null, attestNoPatientData: false },
+      ]),
+    )
   })
 
   // A refusal from the server is shown on the row
@@ -187,7 +208,8 @@ describe("Review queue", () => {
       ),
     )
     renderRoute("/review", signedIn)
-    await user.click(await screen.findByRole("button", { name: "Approve" }))
+    await screen.findByRole("button", { name: "Approve" })
+    await approve()
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "2 problems in this case",
     )

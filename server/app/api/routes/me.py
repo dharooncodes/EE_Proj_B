@@ -25,7 +25,9 @@ from app.api.ratelimit import ACCOUNT_DELETES, AVATAR_UPLOADS, JOIN_CODES
 from app.api.schemas import CreateProfile, Profile, Stats
 from app.auth.tokens import Identity
 from app.db.users import create_player, find_stats
+from app.domain.age import check_age_confirmed
 from app.domain.models import Actor
+from app.domain.terms import check_terms_version
 from app.services import members
 
 router = APIRouter(prefix="/me")
@@ -37,7 +39,8 @@ router = APIRouter(prefix="/me")
 # only ever makes players (S4).
 @router.post("", response_model=Profile, status_code=201)
 def create_profile(
-    _body: CreateProfile,
+    body: CreateProfile,
+    request: Request,
     response: Response,
     identity: Identity = Depends(current_identity),
     pool: ConnectionPool = Depends(get_pool),
@@ -45,10 +48,18 @@ def create_profile(
     if identity.email is None:
         # Email sign-up is the only kind we offer; anything else is odd
         raise HttpError(401, "UNAUTHENTICATED", "Account has no email")
+    check_terms_version(body.terms_version)
+    check_age_confirmed(body.confirmed_min_age, request.app.state.min_age)
     user_id = identity.id
     with pool.connection() as conn:
         try:
-            created = create_player(conn, user_id, identity.email)
+            created = create_player(
+                conn,
+                user_id,
+                identity.email,
+                body.confirmed_min_age,
+                body.terms_version,
+            )
         except pg_errors.ForeignKeyViolation as error:
             # The token outlived its account: it was deleted (S21)
             if error.diag.constraint_name != "users_id_fkey":

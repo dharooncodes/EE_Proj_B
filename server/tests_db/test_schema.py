@@ -291,6 +291,32 @@ def test_action_costs(api, action_id, cost):
     assert code == CHECK_VIOLATION
 
 
+# Submitting or publishing needs the no-patient-information tick (C3)
+@pytest.mark.parametrize(
+    ("from_status", "to_status"),
+    [("draft", "in_review"), ("in_review", "published")],
+)
+def test_status_change_needs_attestation(api, from_status, to_status):
+    statement = (
+        "insert into case_status_changes"
+        " (case_id, from_status, to_status, changed_by)"
+        " values (%s, %s, %s, %s)"
+    )
+    params = [ORG_CASE_ID, from_status, to_status, AUTHOR_ID]
+    assert error_code(api, statement, params) == CHECK_VIOLATION
+
+
+# Sending a case back to draft needs no attestation
+def test_back_to_draft_needs_no_attestation(api):
+    row = api.execute(
+        "insert into case_status_changes"
+        " (case_id, from_status, to_status, changed_by)"
+        " values (%s, 'published', 'draft', %s) returning attested_no_phi",
+        [ORG_CASE_ID, AUTHOR_ID],
+    ).fetchone()
+    assert row["attested_no_phi"] is False
+
+
 # org_admin is a valid role for an org member
 def test_org_admin_role(api):
     row = api.execute(

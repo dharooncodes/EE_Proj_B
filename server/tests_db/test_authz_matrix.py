@@ -17,9 +17,12 @@ from fastapi.testclient import TestClient
 from psycopg.rows import dict_row
 
 from app.db.pool import create_pool
+from app.domain.terms import TERMS_VERSION
 from app.main import create_app
 from tests.helpers import TestIssuer
 from tests_db.helpers import ADMIN_URL, API_URL, email_for, make_account
+
+TERMS = TERMS_VERSION  # current terms, sent by sign-up
 
 PUBLIC_CASE = "22222222-2222-4222-8222-000000000001"  # seed, public
 PUBLIC_ACTION = "33333333-3333-4333-8333-000000000003"  # its ECG
@@ -229,7 +232,7 @@ def create_case(client, issuer, author_id: str, refs: dict) -> str:
 def move(client, issuer, user_id: str, case_id: str, to: str) -> None:
     res = client.post(
         f"/author/cases/{case_id}/status",
-        json={"to": to},
+        json={"to": to, "attestNoPatientData": True},
         headers=auth(issuer, user_id),
     )
     assert res.status_code == 200, res.text
@@ -393,7 +396,17 @@ ROWS = [
     Row("health", "GET", "/health", {p: OK for p in ALL}),
     # /me
     Row(
-        "create profile", "POST", "/me", EVERYONE, body({"acceptedTerms": True})
+        "create profile",
+        "POST",
+        "/me",
+        EVERYONE,
+        body(
+            {
+                "acceptedTerms": True,
+                "termsVersion": TERMS,
+                "confirmedMinAge": 16,
+            }
+        ),
     ),
     Row("read profile", "GET", "/me", EVERYONE),
     Row("rename", "PATCH", "/me", EVERYONE, body({"displayName": "Matrix"})),
@@ -599,7 +612,9 @@ ROWS = [
         "POST",
         "/author/cases/{case_id}/status",
         U1_CASE,
-        fresh_u1_draft(lambda _w: {"to": "in_review"}),
+        fresh_u1_draft(
+            lambda _w: {"to": "in_review", "attestNoPatientData": True}
+        ),
     ),
     Row(
         "status history",

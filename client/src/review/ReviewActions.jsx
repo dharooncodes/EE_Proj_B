@@ -6,6 +6,7 @@
 import { useId, useState } from "react"
 import { useProfile } from "../auth/profile.js"
 import { useChangeStatus } from "../author/authorApi.js"
+import { AttestDialog } from "../components/AttestDialog.jsx"
 import { ConfirmDialog } from "../components/ConfirmDialog.jsx"
 import { FIELD_CLASS } from "../components/fieldStyle.js"
 import { Modal } from "../components/Modal.jsx"
@@ -68,16 +69,17 @@ function SendBackDialog({ open, title, onSend, onCancel }) {
 export function ReviewActions({ caseInfo }) {
   const { data: profile } = useProfile()
   const change = useChangeStatus(caseInfo.id)
-  const [dialog, setDialog] = useState(null) // "send-back" / "unpublish"
+  // "approve" / "send-back" / "unpublish"
+  const [dialog, setDialog] = useState(null)
 
   if (!hasRole(profile.role, REVIEW_ROLES)) return null
   const canPublish =
     profile.role === "admin" || caseInfo.visibility !== "public"
 
   // Move the case, closing any dialog
-  const moveTo = (to, note = null) => {
+  const moveTo = (to, note = null, attest = false) => {
     setDialog(null)
-    change.mutate({ to, note })
+    change.mutate({ to, note, attest })
   }
 
   return (
@@ -87,7 +89,7 @@ export function ReviewActions({ caseInfo }) {
           {canPublish ? (
             <button
               type="button"
-              onClick={() => moveTo("published")}
+              onClick={() => setDialog("approve")}
               disabled={change.isPending}
               className={`${BUTTON} bg-accent text-on-accent`}
             >
@@ -124,6 +126,15 @@ export function ReviewActions({ caseInfo }) {
         </p>
       )}
 
+      <AttestDialog
+        open={dialog === "approve"}
+        title={`Publish “${caseInfo.title}”?`}
+        confirmLabel="Publish"
+        onConfirm={() => moveTo("published", null, true)}
+        onCancel={() => setDialog(null)}
+      >
+        Players can start it straight away.
+      </AttestDialog>
       <SendBackDialog
         open={dialog === "send-back"}
         title={caseInfo.title}

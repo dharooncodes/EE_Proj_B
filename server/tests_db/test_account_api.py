@@ -12,10 +12,13 @@ from fastapi.testclient import TestClient
 from app.db.pool import create_pool
 from app.domain.errors import DomainError
 from app.domain.models import Actor
+from app.domain.terms import TERMS_VERSION
 from app.main import create_app
 from app.services import members
 from tests.helpers import TestIssuer
 from tests_db.helpers import API_URL, email_for
+
+TERMS = TERMS_VERSION  # current terms, sent by sign-up
 
 ADMIN_ID = "11111111-1111-4111-8111-000000000001"
 INTERNAL_ORG_ID = "00000000-0000-4000-8000-000000000001"
@@ -121,7 +124,15 @@ def test_leftover_token_after_deletion(client, issuer, committed):
     res = client.get("/me", headers=auth)
     assert (res.status_code, code(res)) == (401, "ACCOUNT_DELETED")
     # Creating a profile can't bring the account back
-    res = client.post("/me", json={"acceptedTerms": True}, headers=auth)
+    res = client.post(
+        "/me",
+        json={
+            "acceptedTerms": True,
+            "termsVersion": TERMS,
+            "confirmedMinAge": 16,
+        },
+        headers=auth,
+    )
     assert (res.status_code, code(res)) == (401, "ACCOUNT_DELETED")
     assert rows_left(committed.conn, GONE) == (0, 0)
 

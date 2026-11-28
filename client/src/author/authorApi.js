@@ -64,10 +64,14 @@ export const useCreateCase = () =>
 export const useSaveCase = (id) =>
   useCaseWrite((body) => api(`/author/cases/${id}`, { method: "PUT", body }))
 
-// Move the case to status `to`, with a note when sending it back
+// Move the case to status `to`, with a note when sending it back;
+// attest = the no-patient-information tick, needed to submit/publish
 export const useChangeStatus = (id) =>
-  useCaseWrite(({ to, note = null }) =>
-    api(`/author/cases/${id}/status`, { method: "POST", body: { to, note } }),
+  useCaseWrite(({ to, note = null, attest = false }) =>
+    api(`/author/cases/${id}/status`, {
+      method: "POST",
+      body: { to, note, attestNoPatientData: attest },
+    }),
   )
 
 // Delete a draft nobody has played. Its cached document is left to

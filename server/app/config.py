@@ -7,6 +7,8 @@ import os
 from collections.abc import Mapping
 from dataclasses import dataclass
 
+from app.domain.age import DEFAULT_MIN_AGE, valid_min_age
+
 
 # Where and how to check Supabase access tokens (S2)
 @dataclass(frozen=True)
@@ -18,11 +20,13 @@ class AuthSettings:
 
 # Everything the server needs to start. api_docs serves the
 # interactive API docs — for local development only (API_DOCS=1).
+# min_age is the sign-up age gate (MIN_AGE, default 16, never < 13).
 @dataclass(frozen=True)
 class Settings:
     database_url: str
     auth: AuthSettings
     api_docs: bool = False
+    min_age: int = DEFAULT_MIN_AGE
 
 
 # Value of a required variable; raises so a misconfigured server never
@@ -32,6 +36,15 @@ def _required(env: Mapping[str, str], name: str) -> str:
     if not value:
         raise RuntimeError(f"Missing environment variable {name}")
     return value
+
+
+# MIN_AGE as a whole number at or above the floor; raises otherwise
+def _min_age(env: Mapping[str, str]) -> int:
+    raw = env.get("MIN_AGE", str(DEFAULT_MIN_AGE)).strip()
+    try:
+        return valid_min_age(int(raw))
+    except ValueError as error:
+        raise RuntimeError(f"MIN_AGE is invalid: {error}") from None
 
 
 # Typed settings from the environment (tests pass their own mapping)
@@ -44,6 +57,7 @@ def load_settings(env: Mapping[str, str] = os.environ) -> Settings:
             issuer=f"{supabase_url}/auth/v1",
         ),
         api_docs=env.get("API_DOCS") == "1",
+        min_age=_min_age(env),
     )
 
 

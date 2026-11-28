@@ -1,0 +1,89 @@
+# Personal data inventory
+
+> **NEEDS LEGAL REVIEW.** Lawful bases and retention periods are
+> engineering proposals, not legal advice.
+
+The authoritative list of the personal data Diagnosis Unknown holds.
+Update it in the same commit as any migration, API field or browser
+storage key that adds, changes or removes personal data. The privacy
+notice and the university DPA are built from it.
+
+Last checked against the code: 2026-11-28 (`main` at 04d33cf).
+
+## Roles
+
+- **Public users** sign up themselves and play cases we write. We are
+  the **controller**.
+- **University tenants** (`organizations.type = 'university'`) enrol
+  students with a join code and write their own cases. We are the
+  **processor**; the university is the controller and sets retention
+  (decision 3 in `COMPLIANCE.md`).
+- Cases are fictional or anonymised. Patient fields on `cases` are
+  made up and are **not** personal data; the publish attestation (C3)
+  guards against real patient data entering.
+
+## Data we store
+
+"Public" is the basis where we are the controller. For university
+users the basis is the university's instructions (Article 28).
+
+| Where | Field(s) | Why | Basis (public) | Retention |
+|---|---|---|---|---|
+| `auth.users` (Supabase) | email, password hash, sign-in times, `user_metadata.accepted_terms` | Login, email verification, password reset | Contract | Until deletion, or 730 days idle |
+| `auth.audit_log_entries` | actor id and email, IP, event | Security of sign-in | Legitimate interest | 90 days |
+| `auth.users` without a profile | email | Sign-ups that never finished | Contract | 30 days |
+| `users` | id, email, role, organization_id | Account and access control | Contract | Account life |
+| `users` | display_name, pronouns (optional) | How we address the user | Contract (user-supplied, optional) | Account life |
+| `users` | accepted_terms_at, terms_version (C1) | Proof of acceptance, and of which version | Legal obligation / legitimate interest | Account life |
+| `users` | age_confirmed_at, confirmed_min_age (C2) | Proof the user confirmed the minimum age; no date of birth | Legal obligation (Art. 8) | Account life |
+| `users` | last_active_at, retention_warned_at | Retention job | Legal obligation (storage limitation) | Account life |
+| `users` | ecg_enabled, font | Display preferences | Contract | Account life |
+| `user_avatars` | image (at most 96 KB) | Optional profile picture | Consent (user uploads it) | Until removed or account deleted |
+| `player_sessions`, `session_actions`, `submissions` | case played, moves, answer, confidence, score, timestamps, practice flag | The game and scores | Contract | Account life |
+| `session_notes`, `session_questions` | free text the player types | Case notes and ARIA questions | Contract | Account life |
+| `role_changes` | who changed whose role or org, when | Audit (S4) | Legitimate interest | Kept; actor set to null on deletion |
+| `case_status_changes` | who moved a case, when, review note, no-patient-information attestation (C3) | Audit (S12) | Legitimate interest | Kept; actor set to null on deletion |
+| `cases.created_by` | author id | Attribution and edit rights | Contract / legitimate interest | Set to null on deletion ("Deleted user") |
+| `organizations` | name, join code, `join_code_rotated_at` | Tenant set-up | Contract (with the university) | Contract life |
+
+## Data outside our database
+
+| Where | Data | Why | Basis (public) | Retention |
+|---|---|---|---|---|
+| Browser localStorage `diagnosis-unknown-auth` | session tokens | Keep the user signed in | Strictly necessary (PECR-exempt) | Until sign-out |
+| Browser localStorage `theme`, `ui-settings` | theme, ECG and font choice | Preferences the user asked for | Strictly necessary (PECR-exempt) | Until cleared |
+| Cloudflare Turnstile | IP, browser signals, security cookies | Bot protection at sign-up and sign-in | Legitimate interest | Cloudflare's policy |
+| API memory | IP or user id in rate-limit counters | Abuse prevention | Legitimate interest | One window (minutes); lost on restart |
+| API logs | no IPs, queries, bodies or exception text (S20) | Operations | Legitimate interest | Host log retention |
+| Retention emails | email address, deletion date | Warning before deletion | Legal obligation | Sent, not stored |
+
+There are no analytics, advertising or other non-essential cookies or
+trackers. Adding one needs consent first (M6) and an update here.
+
+## Not collected
+
+- Date of birth. The age gate (C2) stores only that the user confirmed
+  they meet the minimum age, and when.
+- Payment details (no payments exist).
+- Real patient data (forbidden; see C3).
+
+## Retention periods
+
+Fixed in SQL today (`20261104120000_account_deletion.sql`), mirrored in
+`server/app/domain/retention.py`. H7 makes them per tenant.
+
+| Rule | Period |
+|---|---|
+| Delete an idle account | 730 days without activity |
+| Warning before that deletion | at least 30 days |
+| Delete a sign-up with no profile | 30 days |
+| Trim auth audit rows | 90 days |
+
+## Rights
+
+| Right | How today |
+|---|---|
+| Access / portability (Art. 15, 20) | Manual; `GET /me/export` planned (H1) |
+| Rectification (Art. 16) | Profile page: display name, pronouns, avatar, settings |
+| Erasure (Art. 17) | `DELETE /me` (password re-entered) |
+| University instructions | Tenant export and deletion planned (H2) |
