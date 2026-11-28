@@ -11,6 +11,7 @@ import { LoadError, Loading } from "../components/Loading.jsx"
 import { Modal } from "../components/Modal.jsx"
 import { PageHeader } from "../components/PageHeader.jsx"
 import { errorText } from "../lib/errors.js"
+import { counted } from "../lib/plural.js"
 import { ROLE_LABELS } from "../lib/roles.js"
 import {
   useCreateOrg,
@@ -19,6 +20,7 @@ import {
   useStats,
   useUsers,
 } from "./adminApi.js"
+import { OrgActions } from "./Offboarding.jsx"
 
 const PANEL = "space-y-4 rounded-xl border border-line bg-panel p-6"
 const BUTTON =
@@ -171,6 +173,8 @@ function ProvisionDialog({ open, onClose }) {
 // Every org with its join code and member count, and Provision
 function Organisations({ orgs }) {
   const [provisioning, setProvisioning] = useState(false)
+  // What the last deletion removed, announced under the table
+  const [deleted, setDeleted] = useState(null)
   return (
     <section aria-labelledby="orgs-heading" className={PANEL}>
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -204,6 +208,9 @@ function Organisations({ orgs }) {
               <th scope="col" className="text-right">
                 Members
               </th>
+              <th scope="col" className="text-right">
+                <span className="sr-only">Offboarding</span>
+              </th>
             </tr>
           </thead>
           <tbody>
@@ -213,11 +220,22 @@ function Organisations({ orgs }) {
                 <td className="capitalize">{org.type}</td>
                 <td className="font-mono">{org.joinCode ?? "—"}</td>
                 <td className="text-right">{org.memberCount}</td>
+                <td className="py-2 pl-3">
+                  {org.type === "university" && (
+                    <OrgActions org={org} onDeleted={setDeleted} />
+                  )}
+                </td>
               </tr>
             ))}
           </tbody>
         </table>
       )}
+      <p role="status" className="text-sm text-muted">
+        {deleted &&
+          `Deleted ${deleted.name}: ${counted(deleted.members, "member")}, ` +
+            `${counted(deleted.cases, "case")} and ` +
+            `${counted(deleted.attemptsOnCases, "attempt")} on them.`}
+      </p>
       <ProvisionDialog
         open={provisioning}
         onClose={() => setProvisioning(false)}

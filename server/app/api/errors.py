@@ -63,6 +63,8 @@ DOMAIN_STATUS = {
     # Profile pictures
     "INVALID_IMAGE": 400,
     "IMAGE_TOO_LARGE": 413,
+    # Deleting a university: the typed name didn't match
+    "CONFIRMATION_MISMATCH": 400,
 }
 
 # Codes for framework errors (unknown route, wrong method, ...)

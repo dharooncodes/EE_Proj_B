@@ -5,10 +5,17 @@
 
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, Response
 from psycopg_pool import ConnectionPool
 
-from app.api.deps import admin_user, get_pool, org_id_param, user_id_param
+from app.api.deps import (
+    admin_user,
+    get_pool,
+    limited,
+    org_id_param,
+    recent_password,
+    user_id_param,
+)
 from app.api.member_schemas import (
     CreateOrg,
     OrgDetail,
@@ -18,9 +25,12 @@ from app.api.member_schemas import (
     PlatformStats,
     UserPage,
 )
+from app.api.ratelimit import ORG_EXPORTS
 from app.api.schemas import Profile
+from app.api.tenant_schemas import DeleteOrg, OrgDeleted, OrgExport
+from app.auth.tokens import Identity
 from app.domain.models import Actor
-from app.services import members
+from app.services import members, tenants
 
 router = APIRouter(prefix="/admin")
 
@@ -57,6 +67,41 @@ def read_org(
     pool: ConnectionPool = Pool,
 ):
     return members.org_detail(pool, org_id)
+
+
+# Everything held for a university as a JSON download, to hand back
+# at contract end (H2); 10 an hour per admin
+@router.get(
+    "/orgs/{org_id}/export",
+    response_model=OrgExport,
+    dependencies=[Depends(limited(ORG_EXPORTS))],
+)
+def export_org(
+    response: Response,
+    _user: Actor = Admin,
+    org_id: UUID = Depends(org_id_param),
+    pool: ConnectionPool = Pool,
+):
+    data = tenants.export_org(pool, org_id)
+    day = data["exported_at"].date().isoformat()
+    response.headers["Content-Disposition"] = (
+        f'attachment; filename="org-export-{org_id}-{day}.json"'
+    )
+    return data
+
+
+# Delete a university with its cases and every member's account (H2,
+# decision 1). Needs its exact name typed and the password entered in
+# the last 10 minutes; the internal org gets 409 PROTECTED_ORG.
+@router.delete("/orgs/{org_id}", response_model=OrgDeleted)
+def delete_org(
+    body: DeleteOrg,
+    _identity: Identity = Depends(recent_password),
+    user: Actor = Admin,
+    org_id: UUID = Depends(org_id_param),
+    pool: ConnectionPool = Pool,
+):
+    return tenants.delete_org(pool, user, org_id, body.confirm_name)
 
 
 # Users whose email or name contains q, 25 to a page
