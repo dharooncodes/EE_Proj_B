@@ -466,7 +466,7 @@ valid status changes allowed, each one recorded).
 - `POST /sessions/:id/reveal` — shows the answer, finishes the case
 - `GET /me/stats`
 - Every move/submission locks the session row (`select … for
-  update`); details in [`docs/phase-3-api.md`](docs/phase-3-api.md)
+  update`)
 
 **Security:** S2 (token checked on every request), S3 (roles from
 our table), S4 (sign-up creates players only), S6 (own progress
@@ -480,8 +480,7 @@ see another org's org-only cases.
 
 ### Phase 4 — Player UI
 
-**Status:** done 2026-10-30 — see
-[`docs/phase-4-ui.md`](docs/phase-4-ui.md).
+**Status:** done 2026-10-30.
 
 - Landing page rebuilt from `index.html`, including the light/dark
   theme toggle; its login/register modal wired to Supabase Auth
@@ -503,8 +502,7 @@ the browser), S22 (disclaimer).
 
 ### Phase 5 — Authoring & review
 
-**Status:** done 2026-11-02 — see
-[`docs/phase-5-authoring.md`](docs/phase-5-authoring.md).
+**Status:** done 2026-11-02.
 
 - API: case CRUD for authors (own org, drafts only, choose
   `public` or `org` visibility), submit for review, admin
@@ -524,8 +522,7 @@ publish, status changes recorded), S13, S14, S15.
 ### Phase 6 — Security review
 
 **Status:** built 2026-11-04, awaiting the second reviewer (Daniyaal)
-— see [`docs/phase-6-security.md`](docs/phase-6-security.md),
-[`docs/threat-model.md`](docs/threat-model.md) and
+— see [`docs/threat-model.md`](docs/threat-model.md) and
 [`docs/security-checklist.md`](docs/security-checklist.md).
 
 A dedicated pass once every endpoint exists, before the app is
