@@ -25,6 +25,9 @@ export const keys = {
   // The org admin's own org and its members
   org: ["org"],
   orgMembers: ["org", "members"],
+  // Case problem report queues (H5); reports prefixes every page
+  reports: ["reports"],
+  reportPage: (status, page) => ["reports", status, page],
   // Internal admins: every key starts with "admin"
   admin: ["admin"],
   adminStats: ["admin", "stats"],

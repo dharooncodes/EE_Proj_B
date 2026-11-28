@@ -278,6 +278,7 @@ def test_trims_audit_events_and_logs_the_run(committed, job_conn):
             "orphansPurged",
             "authAuditTrimmed",
             "auditTrimmed",
+            "caseReportsTrimmed",
         }
     finally:
         conn.execute(

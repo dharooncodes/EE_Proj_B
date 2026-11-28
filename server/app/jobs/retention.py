@@ -43,6 +43,7 @@ class RunReport(NamedTuple):
     orphans_purged: int = 0
     audit_trimmed: int = 0
     events_trimmed: int = 0
+    reports_trimmed: int = 0
     dry_run: bool = False
 
 
@@ -136,12 +137,13 @@ def run(
         conn, mailer, site_url, now, cap, dry_run
     )
     deleted, delete_exempt = _delete(conn, now, cap, dry_run)
-    orphans = audit = events = 0
+    orphans = audit = events = reports = 0
     if not dry_run:
         # Trim first, so the orphan purge has fewer audit rows to scan
         audit = db.trim_audit(conn)
         orphans = db.purge_orphans(conn, cap)
         events = db.trim_audit_events(conn)
+        reports = db.trim_case_reports(conn)
     report = RunReport(
         warned=warned,
         warn_failed=warn_failed,
@@ -150,6 +152,7 @@ def run(
         orphans_purged=orphans,
         audit_trimmed=audit,
         events_trimmed=events,
+        reports_trimmed=reports,
         dry_run=dry_run,
     )
     if not dry_run:
@@ -164,11 +167,13 @@ def run(
                 "orphansPurged": report.orphans_purged,
                 "authAuditTrimmed": report.audit_trimmed,
                 "auditTrimmed": report.events_trimmed,
+                "caseReportsTrimmed": report.reports_trimmed,
             },
         )
     log.info(
         "retention run%s: warned=%d warn_failed=%d deleted=%d exempt=%d"
-        " orphans_purged=%d audit_trimmed=%d events_trimmed=%d",
+        " orphans_purged=%d audit_trimmed=%d events_trimmed=%d"
+        " reports_trimmed=%d",
         " (dry run)" if dry_run else "",
         report.warned,
         report.warn_failed,
@@ -177,6 +182,7 @@ def run(
         report.orphans_purged,
         report.audit_trimmed,
         report.events_trimmed,
+        report.reports_trimmed,
     )
     return report
 

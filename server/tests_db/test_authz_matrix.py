@@ -65,6 +65,10 @@ ORG_ADMIN_ONLY = expect(403, orgadmin=OK)
 # Approving a u1 public case for the library: its org admin only (H4)
 U1_CONSENT = expect(403, orgadmin=OK, author2=404)
 ADMIN_ONLY = expect(403, admin=OK)
+# Case report queues (H5): org admins and internal admins only
+HANDLERS = expect(403, orgadmin=OK, admin=OK)
+# A report on a u1 org-only case: its org admin only (decision 21)
+U1_REPORT = expect(403, orgadmin=OK, admin=404)
 
 # --- World ---
 
@@ -424,7 +428,28 @@ def doomed_org(**ctx):
     return {"org_id": org_id}, {"confirmName": f"Matrix {name} {RUN}"}
 
 
+# A report on the world's u1 published case, open or resolved
+def fresh_report(status: str, value=None) -> Setup:
+    # Insert it directly, with no reporter
+    def setup(**ctx):
+        row = (
+            ctx["db"]
+            .execute(
+                "insert into case_reports (case_id, case_version, category,"
+                " details, status, resolved_at) values (%s, 1, 'other',"
+                " 'matrix', %s, case when %s = 'resolved' then now() end)"
+                " returning id::text",
+                [ctx["world"].u1_published, status, status],
+            )
+            .fetchone()
+        )
+        return {"report_id": row["id"]}, value
+
+    return setup
+
+
 SUBMISSION = {"confidence": "unsure"}
+REPORT = {"category": "wording", "details": "Typo in the history"}
 
 ROWS = [
     Row("health", "GET", "/health", {p: OK for p in ALL}),
@@ -713,6 +738,28 @@ ROWS = [
     Row("delete org", "DELETE", "/admin/orgs/{org_id}", ADMIN_ONLY, doomed_org),
     Row("user search", "GET", "/admin/users", ADMIN_ONLY),
     Row("audit log", "GET", "/admin/audit", ADMIN_ONLY),
+    Row(
+        "report a case",
+        "POST",
+        "/cases/{case_id}/reports",
+        U1_PLAY,
+        case("u1_published", REPORT),
+    ),
+    Row("report queue", "GET", "/reports", HANDLERS),
+    Row(
+        "resolve report",
+        "POST",
+        "/reports/{report_id}/resolve",
+        U1_REPORT,
+        fresh_report("open", {}),
+    ),
+    Row(
+        "reopen report",
+        "POST",
+        "/reports/{report_id}/reopen",
+        U1_REPORT,
+        fresh_report("resolved"),
+    ),
     Row(
         "place user",
         "PATCH",

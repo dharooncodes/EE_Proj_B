@@ -126,6 +126,21 @@ def find_status_changes(conn: Connection, user_id: UUID) -> list[dict]:
     ).fetchall()
 
 
+# Problem reports the user filed on cases (H5), with how they ended
+def find_case_reports(conn: Connection, user_id: UUID) -> list[dict]:
+    return conn.execute(
+        """
+        select r.case_id, c.title as case_title, r.category, r.details,
+               r.status, r.resolution_note, r.created_at, r.resolved_at
+          from case_reports r
+          join cases c on c.id = r.case_id
+         where r.reporter_id = %(user_id)s
+         order by r.created_at, r.id
+        """,
+        {"user_id": user_id},
+    ).fetchall()
+
+
 # Cases the user is recorded as the author of
 def find_authored_cases(conn: Connection, user_id: UUID) -> list[dict]:
     return conn.execute(

@@ -92,6 +92,7 @@ def export_data(pool: ConnectionPool, user_id: UUID) -> dict:
         role_changes = db.find_role_changes(conn, user_id)
         status_changes = db.find_status_changes(conn, user_id)
         authored = db.find_authored_cases(conn, user_id)
+        reports = db.find_case_reports(conn, user_id)
 
     return {
         "exported_at": utc_now(),
@@ -125,4 +126,11 @@ def export_data(pool: ConnectionPool, user_id: UUID) -> dict:
             for row in status_changes
         ],
         "authored_cases": authored,
+        "case_reports": [
+            {
+                **row,
+                "case": {"id": row["case_id"], "title": row["case_title"]},
+            }
+            for row in reports
+        ],
     }

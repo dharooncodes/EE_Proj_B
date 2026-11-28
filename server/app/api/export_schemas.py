@@ -10,7 +10,7 @@ from uuid import UUID
 from app.api.schemas import ApiModel, OrgRef
 
 # Lets a reader of an old file know which shape it has
-EXPORT_VERSION = 1
+EXPORT_VERSION = 2
 
 
 class ExportSettings(ApiModel):
@@ -119,6 +119,17 @@ class ExportAuthoredCase(ApiModel):
     created_at: datetime
 
 
+# A problem report the user filed; who resolved it is not included
+class ExportCaseReport(ApiModel):
+    case: ExportCaseRef
+    category: str
+    details: str
+    status: str
+    resolution_note: str | None
+    created_at: datetime
+    resolved_at: datetime | None
+
+
 class DataExport(ApiModel):
     format: Literal["diagnosis-unknown-export"] = "diagnosis-unknown-export"
     version: int = EXPORT_VERSION
@@ -131,3 +142,4 @@ class DataExport(ApiModel):
     role_changes: list[ExportRoleChange]
     case_status_changes: list[ExportStatusChange]
     authored_cases: list[ExportAuthoredCase]
+    case_reports: list[ExportCaseReport]

@@ -5,6 +5,7 @@
 
 import { useState } from "react"
 import { ConfirmDialog } from "../components/ConfirmDialog.jsx"
+import { ReportProblem } from "../reports/ReportProblem.jsx"
 
 // Headline and detail for the ended attempt
 function outcome(session, categories) {
@@ -37,8 +38,15 @@ function outcome(session, categories) {
   }
 }
 
-// Result card with retry / reveal choices
-export function ResultView({ session, categories, retry, reveal }) {
+// Result card with retry / reveal choices, and the report link when
+// the case can still be seen (reportable)
+export function ResultView({
+  session,
+  categories,
+  retry,
+  reveal,
+  reportable = false,
+}) {
   const [confirmReveal, setConfirmReveal] = useState(false)
   const result = outcome(session, categories)
 
@@ -117,6 +125,7 @@ export function ResultView({ session, categories, retry, reveal }) {
           Replays are practice: play as often as you like, for no points.
         </p>
       )}
+      {reportable && <ReportProblem caseId={session.caseId} />}
       <ConfirmDialog
         open={confirmReveal}
         title="Reveal the answer?"

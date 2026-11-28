@@ -101,5 +101,9 @@ export function servePlayerApi({
     http.get(apiUrl("/disciplines"), () => HttpResponse.json(disciplines)),
     http.get(apiUrl("/cases"), () => HttpResponse.json(cases)),
     http.get(apiUrl("/sessions"), () => HttpResponse.json(sessions)),
+    // Handler pages show a report queue (H5); empty unless a test says
+    http.get(apiUrl("/reports"), () =>
+      HttpResponse.json({ reports: [], total: 0, page: 1, pageSize: 50 }),
+    ),
   )
 }

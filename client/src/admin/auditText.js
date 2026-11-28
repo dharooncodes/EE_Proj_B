@@ -52,6 +52,10 @@ export function describe({ action, summary }) {
         "Approved a case for the public library",
         `Version ${summary.version}`,
       ]
+    case "case_report.resolve":
+      return ["Resolved a case report", ""]
+    case "case_report.reopen":
+      return ["Reopened a case report", ""]
     case "org.create":
       return [`Provisioned ${summary.name}`, ""]
     case "org.rotate_code":

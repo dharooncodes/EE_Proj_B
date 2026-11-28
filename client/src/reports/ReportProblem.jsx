@@ -1,0 +1,138 @@
+// Author:      Wajid Ali Saleem Chaudhry
+// Description: "Report a problem with this case" (H5): a quiet link
+//              that opens a short form (category and details) sent to
+//              the case's handlers. The reporter is never shown to them.
+
+import { useId, useState } from "react"
+import { SECONDARY_BUTTON } from "../components/buttonStyle.js"
+import { FIELD_CLASS } from "../components/fieldStyle.js"
+import { Modal } from "../components/Modal.jsx"
+import { errorText } from "../lib/errors.js"
+import { DETAILS_MAX, REPORT_CATEGORIES } from "./reportText.js"
+import { useReportCase } from "./reportsApi.js"
+
+const LINK =
+  "text-xs font-bold uppercase tracking-widest text-muted underline " +
+  "decoration-dotted underline-offset-4 transition hover:text-accent"
+
+// The link and its form for caseId
+export function ReportProblem({ caseId }) {
+  const [open, setOpen] = useState(false)
+  const [category, setCategory] = useState("")
+  const [details, setDetails] = useState("")
+  const report = useReportCase(caseId)
+  const categoryId = useId()
+  const detailsId = useId()
+  const hintId = useId()
+  const sent = report.isSuccess
+
+  // Close and clear, so the next opening starts fresh
+  const close = () => {
+    setOpen(false)
+    setCategory("")
+    setDetails("")
+    report.reset()
+  }
+
+  // Send the report; the server checks limits and visibility
+  const submit = (event) => {
+    event.preventDefault()
+    report.mutate({ category, details: details.trim() })
+  }
+
+  return (
+    <>
+      <button type="button" onClick={() => setOpen(true)} className={LINK}>
+        Report a problem with this case
+      </button>
+      <Modal open={open} onClose={close} title="Report a problem">
+        {sent ? (
+          <div className="space-y-6">
+            <p role="status" className="text-sm">
+              Thank you. The team who look after this case will review your
+              report. They won&apos;t see your name.
+            </p>
+            <div className="flex justify-end">
+              <button
+                type="button"
+                onClick={close}
+                className={SECONDARY_BUTTON}
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        ) : (
+          <form onSubmit={submit} className="space-y-4">
+            <div className="space-y-1">
+              <label htmlFor={categoryId} className="text-sm font-bold">
+                What kind of problem?
+              </label>
+              <select
+                id={categoryId}
+                required
+                value={category}
+                onChange={(event) => setCategory(event.target.value)}
+                className={FIELD_CLASS}
+              >
+                <option value="" disabled>
+                  Choose one
+                </option>
+                {REPORT_CATEGORIES.map(([value, label]) => (
+                  <option key={value} value={value}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="space-y-1">
+              <label htmlFor={detailsId} className="text-sm font-bold">
+                What&apos;s wrong?
+              </label>
+              <p id={hintId} className="text-xs text-muted">
+                Describe the problem in the case. Don&apos;t include details
+                about real patients or people.
+              </p>
+              <textarea
+                id={detailsId}
+                required
+                rows={5}
+                maxLength={DETAILS_MAX}
+                aria-describedby={hintId}
+                value={details}
+                onChange={(event) => setDetails(event.target.value)}
+                className={FIELD_CLASS}
+              />
+              <p className="text-right font-mono text-xs text-muted">
+                {details.length}/{DETAILS_MAX}
+              </p>
+            </div>
+            {report.isError && (
+              <p role="alert" className="text-sm text-danger">
+                {errorText(report.error)}
+              </p>
+            )}
+            <div className="flex justify-end gap-3">
+              <button
+                type="button"
+                onClick={close}
+                className={SECONDARY_BUTTON}
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={report.isPending || !category || !details.trim()}
+                className="rounded-lg bg-accent px-4 py-2 text-sm
+                  font-extrabold uppercase tracking-widest text-on-accent
+                  transition hover:bg-accent-hover disabled:opacity-50"
+              >
+                Send report
+              </button>
+            </div>
+          </form>
+        )}
+      </Modal>
+    </>
+  )
+}

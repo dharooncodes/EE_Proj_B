@@ -11,6 +11,7 @@ import { LoadError, Loading } from "../components/Loading.jsx"
 import { PageHeader } from "../components/PageHeader.jsx"
 import { errorText } from "../lib/errors.js"
 import { ROLE_LABELS } from "../lib/roles.js"
+import { ReportQueue } from "../reports/ReportQueue.jsx"
 import {
   useMembers,
   useOwnOrg,
@@ -273,6 +274,7 @@ export function OrgPortal() {
           <Counts org={org.data} />
           <JoinCode org={org.data} />
           <Members />
+          <ReportQueue />
         </>
       )}
     </section>
