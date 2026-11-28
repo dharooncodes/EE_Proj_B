@@ -129,9 +129,11 @@ class SaveCase(CaseDocumentIn):
     version: Annotated[int, Field(ge=1)]
 
 
+# attestNoPatientData: required true to submit or publish (C3)
 class ChangeStatus(ApiModel):
     to: CaseStatus
     note: NoteText | None = None
+    attest_no_patient_data: bool = False
 
 
 # --- Responses ---
@@ -224,6 +226,7 @@ class StatusChangeOut(ApiModel):
     changed_by_name: str | None
     changed_at: datetime
     note: str | None
+    attested_no_phi: bool
 
 
 # An action with its result, as a reviewer sees it

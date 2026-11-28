@@ -169,8 +169,8 @@ def test_delete_account_removes_personal_data(committed):
     )
     conn.execute(
         "insert into case_status_changes (case_id, from_status,"
-        " to_status, changed_by, note)"
-        " values (%s, 'draft', 'in_review', %s, 'Kept note')",
+        " to_status, changed_by, note, attested_no_phi)"
+        " values (%s, 'draft', 'in_review', %s, 'Kept note', true)",
         [case_id, GONE],
     )
     audit_row(conn, GONE)

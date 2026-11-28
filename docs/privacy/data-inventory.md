@@ -41,7 +41,7 @@ users the basis is the university's instructions (Article 28).
 | `player_sessions`, `session_actions`, `submissions` | case played, moves, answer, confidence, score, timestamps, practice flag | The game and scores | Contract | Account life |
 | `session_notes`, `session_questions` | free text the player types | Case notes and ARIA questions | Contract | Account life |
 | `role_changes` | who changed whose role or org, when | Audit (S4) | Legitimate interest | Kept; actor set to null on deletion |
-| `case_status_changes` | who moved a case, when, review note | Audit (S12) | Legitimate interest | Kept; actor set to null on deletion |
+| `case_status_changes` | who moved a case, when, review note, no-patient-information attestation (C3) | Audit (S12) | Legitimate interest | Kept; actor set to null on deletion |
 | `cases.created_by` | author id | Attribution and edit rights | Contract / legitimate interest | Set to null on deletion ("Deleted user") |
 | `organizations` | name, join code, `join_code_rotated_at` | Tenant set-up | Contract (with the university) | Contract life |
 

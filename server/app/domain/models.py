@@ -83,6 +83,7 @@ class StatusChange:
     to_status: str
     changed_by: Id
     changed_at: datetime
+    attested_no_phi: bool = False  # no patient information (C3)
 
 
 # --- Authoring (Phase 5) ---

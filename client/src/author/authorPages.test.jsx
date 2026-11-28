@@ -481,6 +481,19 @@ describe("Case editor: review fixes", () => {
   })
 })
 
+// Click Submit for review, then tick the patient-information box and
+// confirm in the dialog that opens
+async function submitForReview() {
+  await user.click(screen.getByRole("button", { name: "Submit for review" }))
+  const dialog = screen.getByRole("dialog", { name: "Submit for review?" })
+  const confirm = within(dialog).getByRole("button", { name: "Submit" })
+  expect(confirm).toBeDisabled()
+  await user.click(
+    within(dialog).getByLabelText(/no identifiable patient information/),
+  )
+  await user.click(confirm)
+}
+
 describe("Case editor: review and locks", () => {
   // Gaps found on submit are listed under their own title
   it("lists what a case needs before review", async () => {
@@ -494,7 +507,7 @@ describe("Case editor: review and locks", () => {
     )
     renderRoute("/author/cases/case-1", signedIn)
     await editorReady()
-    await user.click(screen.getByRole("button", { name: "Submit for review" }))
+    await submitForReview()
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "Not ready for review yet",
     )
@@ -509,13 +522,15 @@ describe("Case editor: review and locks", () => {
     renderRoute("/author/cases/case-1", signedIn)
     await editorReady()
     await user.type(screen.getByLabelText("Title"), "!")
-    await user.click(screen.getByRole("button", { name: "Submit for review" }))
+    await submitForReview()
 
     expect(
       await screen.findByText(/in review, so editing is locked/),
     ).toBeInTheDocument()
     expect(sent.put).toHaveLength(1)
-    expect(sent.status).toEqual([{ to: "in_review", note: null }])
+    expect(sent.status).toEqual([
+      { to: "in_review", note: null, attestNoPatientData: true },
+    ])
     expect(screen.getByLabelText("Title")).toBeDisabled()
     expect(screen.queryByRole("button", { name: "Save" })).toBeNull()
   })

@@ -229,7 +229,7 @@ def create_case(client, issuer, author_id: str, refs: dict) -> str:
 def move(client, issuer, user_id: str, case_id: str, to: str) -> None:
     res = client.post(
         f"/author/cases/{case_id}/status",
-        json={"to": to},
+        json={"to": to, "attestNoPatientData": True},
         headers=auth(issuer, user_id),
     )
     assert res.status_code == 200, res.text
@@ -599,7 +599,9 @@ ROWS = [
         "POST",
         "/author/cases/{case_id}/status",
         U1_CASE,
-        fresh_u1_draft(lambda _w: {"to": "in_review"}),
+        fresh_u1_draft(
+            lambda _w: {"to": "in_review", "attestNoPatientData": True}
+        ),
     ),
     Row(
         "status history",

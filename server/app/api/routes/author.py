@@ -94,7 +94,9 @@ def change_status(
     case_id: UUID = CaseId,
     pool: ConnectionPool = Pool,
 ):
-    authoring.change_status(pool, case_id, user, body.to, body.note)
+    authoring.change_status(
+        pool, case_id, user, body.to, body.note, body.attest_no_patient_data
+    )
     return authoring.describe_case(pool, case_id, user)
 
 

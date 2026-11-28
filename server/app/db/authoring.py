@@ -151,7 +151,7 @@ def list_status_changes(conn: Connection, case_id: UUID) -> list[dict]:
     return conn.execute(
         f"""
         select h.from_status, h.to_status, h.changed_at, h.note,
-               {USER_NAME} as changed_by_name
+               h.attested_no_phi, {USER_NAME} as changed_by_name
           from case_status_changes h
           left join users u on u.id = h.changed_by
          where h.case_id = %(case_id)s
@@ -365,8 +365,9 @@ def save_status_change(
     conn.execute(
         """
         insert into case_status_changes (
-          case_id, from_status, to_status, changed_by, changed_at, note
-        ) values (%s, %s, %s, %s, %s, %s)
+          case_id, from_status, to_status, changed_by, changed_at, note,
+          attested_no_phi
+        ) values (%s, %s, %s, %s, %s, %s, %s)
         """,
         [
             change.case_id,
@@ -375,5 +376,6 @@ def save_status_change(
             change.changed_by,
             change.changed_at,
             note,
+            change.attested_no_phi,
         ],
     )

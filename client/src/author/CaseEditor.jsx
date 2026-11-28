@@ -7,6 +7,7 @@
 import { useEffect, useMemo, useReducer, useRef, useState } from "react"
 import { flushSync } from "react-dom"
 import { Link, useBlocker, useNavigate, useParams } from "react-router"
+import { AttestDialog } from "../components/AttestDialog.jsx"
 import { ConfirmDialog } from "../components/ConfirmDialog.jsx"
 import { LoadError, Loading } from "../components/Loading.jsx"
 import { ApiError } from "../lib/api.js"
@@ -173,6 +174,7 @@ function EditorForm({ doc }) {
   const [state, dispatch] = useReducer(caseReducer, initial)
   const [problems, setProblems] = useState(null)
   const [confirmDelete, setConfirmDelete] = useState(false)
+  const [confirmSubmit, setConfirmSubmit] = useState(false)
   const [current, setCurrent] = useState(SECTIONS[0].id)
 
   // A newer server version (after a save or reload) replaces the form
@@ -225,11 +227,12 @@ function EditorForm({ doc }) {
     }
   }
 
-  // Save if needed, then send the case to review
+  // Save if needed, then send the case to review (after the tick)
   const submit = async () => {
+    setConfirmSubmit(false)
     if (dirty && !(await saveNow())) return
     try {
-      await changeStatus.mutateAsync({ to: "in_review" })
+      await changeStatus.mutateAsync({ to: "in_review", attest: true })
       setProblems(null)
     } catch (error) {
       setProblems(problemsOf(error))
@@ -328,7 +331,7 @@ function EditorForm({ doc }) {
             {canSubmit && (
               <button
                 type="button"
-                onClick={submit}
+                onClick={() => setConfirmSubmit(true)}
                 disabled={busy}
                 className={PRIMARY}
               >
@@ -451,6 +454,15 @@ function EditorForm({ doc }) {
         </div>
       </div>
 
+      <AttestDialog
+        open={confirmSubmit}
+        title="Submit for review?"
+        confirmLabel="Submit"
+        onConfirm={submit}
+        onCancel={() => setConfirmSubmit(false)}
+      >
+        The case is locked while it is reviewed.
+      </AttestDialog>
       <ConfirmDialog
         open={confirmDelete}
         title="Delete this draft?"

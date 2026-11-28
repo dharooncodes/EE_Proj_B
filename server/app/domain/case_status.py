@@ -20,6 +20,10 @@ TRANSITIONS = MappingProxyType(
     }
 )
 
+# Moving into these needs the "no identifiable patient information"
+# confirmation (compliance C3); it is stored on the audit row
+NEEDS_ATTESTATION = frozenset({"in_review", "published"})
+
 
 # Raise unless this actor may move this case along this transition
 def _assert_allowed(
@@ -39,9 +43,14 @@ def _assert_allowed(
         )
 
 
-# New status plus audit row, or a DomainError if the change is refused
+# New status plus audit row, or a DomainError if the change is refused.
+# attested = the actor confirmed the case has no patient information.
 def transition_case_status(
-    case: CaseForReview, next_status: str, actor: Actor, now: datetime
+    case: CaseForReview,
+    next_status: str,
+    actor: Actor,
+    now: datetime,
+    attested: bool = False,
 ) -> tuple[str, StatusChange]:
     key = (case.status, next_status)
     if key not in TRANSITIONS:
@@ -51,11 +60,17 @@ def transition_case_status(
     _assert_allowed(case, key, actor)
     if next_status == "published" and not case.correct_category_id:
         raise DomainError("MISSING_ANSWER", "Set the correct answer first")
+    if next_status in NEEDS_ATTESTATION and not attested:
+        raise DomainError(
+            "ATTESTATION_REQUIRED",
+            "Confirm the case contains no identifiable patient information",
+        )
     change = StatusChange(
         case_id=case.id,
         from_status=case.status,
         to_status=next_status,
         changed_by=actor.id,
         changed_at=now,
+        attested_no_phi=attested,
     )
     return next_status, change

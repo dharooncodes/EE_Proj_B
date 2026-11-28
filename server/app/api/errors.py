@@ -56,6 +56,7 @@ DOMAIN_STATUS = {
     "INVALID_CASE": 400,
     "UNKNOWN_ROW": 400,
     "NOTE_REQUIRED": 400,
+    "ATTESTATION_REQUIRED": 400,
     "INVALID_ROLE": 400,
     "CASE_NOT_READY": 422,
     # Profile pictures
