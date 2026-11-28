@@ -240,6 +240,20 @@ def move(client, issuer, user_id: str, case_id: str, to: str) -> None:
 
 # Delete everything this file made; seed rows are never touched
 def clean(db) -> None:
+    # Audit rows first, while their actors and orgs can still be found
+    # (H3: case, member and org actions, and org deletions, log rows)
+    db.execute(
+        """
+        delete from audit_events
+         where actor_id = any(%(users)s::uuid[])
+            or target_id = any(%(users)s::uuid[] || %(orgs)s::uuid[])
+            or organization_id = any(%(orgs)s::uuid[])
+            or organization_id in (
+              select id from organizations where name like %(names)s
+            )
+        """,
+        {"users": Made.users, "orgs": Made.orgs, "names": f"Matrix % {RUN}"},
+    )
     db.execute(
         "delete from auth.users where id = any(%s::uuid[])", [Made.users]
     )
@@ -250,11 +264,6 @@ def clean(db) -> None:
     db.execute(
         "delete from organizations where id = any(%s::uuid[]) or name like %s",
         [Made.orgs, f"Matrix % {RUN}"],
-    )
-    # Deleting an org writes an audit row that outlives it
-    db.execute(
-        "delete from audit_events where target_id = any(%s::uuid[])",
-        [Made.orgs],
     )
 
 
@@ -683,6 +692,7 @@ ROWS = [
     Row("org export", "GET", "/admin/orgs/{org_id}/export", ADMIN_ONLY, u1_org),
     Row("delete org", "DELETE", "/admin/orgs/{org_id}", ADMIN_ONLY, doomed_org),
     Row("user search", "GET", "/admin/users", ADMIN_ONLY),
+    Row("audit log", "GET", "/admin/audit", ADMIN_ONLY),
     Row(
         "place user",
         "PATCH",

@@ -245,6 +245,78 @@ def test_purges_orphans_and_old_audit_rows(committed, job_conn):
     assert gone == 0
 
 
+# Audit rows past a year go; each real run logs its counts (H3)
+def test_trims_audit_events_and_logs_the_run(committed, job_conn):
+    conn = committed.conn
+    old = conn.execute(
+        "insert into audit_events (action, target_type, occurred_at)"
+        " values ('case.save', 'case', now() - interval '366 days'),"
+        "        ('case.save', 'case', now() - interval '364 days')"
+        " returning id"
+    ).fetchall()
+    ids = [row["id"] for row in old]
+    try:
+        start = conn.execute("select clock_timestamp() as t").fetchone()["t"]
+        report = run(job_conn, FakeMailer(), SITE)
+        assert report.events_trimmed >= 1
+        kept = conn.execute(
+            "select id from audit_events where id = any(%s)", [ids]
+        ).fetchall()
+        assert [row["id"] for row in kept] == [ids[1]]
+        (logged,) = conn.execute(
+            "select actor_id, summary from audit_events"
+            " where action = 'retention.run' and occurred_at >= %s",
+            [start],
+        ).fetchall()
+        assert logged["actor_id"] is None
+        assert logged["summary"]["auditTrimmed"] == report.events_trimmed
+        assert set(logged["summary"]) == {
+            "warned",
+            "warnFailed",
+            "deleted",
+            "exempt",
+            "orphansPurged",
+            "authAuditTrimmed",
+            "auditTrimmed",
+        }
+    finally:
+        conn.execute(
+            "delete from audit_events where id = any(%s)"
+            " or action = 'retention.run'",
+            [ids],
+        )
+
+
+# A dry run neither trims nor logs
+def test_dry_run_writes_no_audit_row(committed, job_conn):
+    conn = committed.conn
+    start = conn.execute("select clock_timestamp() as t").fetchone()["t"]
+    run(job_conn, FakeMailer(), SITE, dry_run=True)
+    n = conn.execute(
+        "select count(*) as n from audit_events where occurred_at >= %s",
+        [start],
+    ).fetchone()["n"]
+    assert n == 0
+
+
+# The job may only log whole-number counts under known keys
+@pytest.mark.parametrize(
+    "counts",
+    ['{"email": 1}', '{"deleted": "a@b.c"}', '{"deleted": 1.5}', "[]"],
+)
+def test_run_record_rejects_anything_but_counts(job_conn, counts):
+    with pytest.raises(psycopg.errors.InvalidParameterValue):
+        job_conn.execute(
+            "select app_private.record_retention_run(%s::jsonb)", [counts]
+        )
+
+
+# The job cannot touch audit_events directly
+def test_job_has_no_direct_audit_access(job_conn):
+    with pytest.raises(psycopg.errors.InsufficientPrivilege):
+        job_conn.execute("select count(*) from audit_events")
+
+
 # --- Logs (S20) ---
 
 

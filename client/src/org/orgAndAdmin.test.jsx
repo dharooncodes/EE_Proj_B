@@ -197,6 +197,9 @@ function serveAdmin({ total = 2 } = {}) {
       }),
     ),
     http.get(apiUrl("/admin/orgs"), () => HttpResponse.json(ORGS)),
+    http.get(apiUrl("/admin/audit"), () =>
+      HttpResponse.json({ events: [], total: 0, page: 1, pageSize: 50 }),
+    ),
     http.get(apiUrl("/admin/users"), ({ request }) => {
       sent.searches.push(new URL(request.url).search)
       const me = {
@@ -319,7 +322,8 @@ describe("Command centre", () => {
     )
     await user.click(screen.getByRole("button", { name: "Search" }))
     await waitFor(() => expect(sent.searches).toContain("?page=1&q=ada"))
-    await user.click(screen.getByRole("button", { name: "Next" }))
+    const userPages = screen.getByRole("navigation", { name: "User pages" })
+    await user.click(within(userPages).getByRole("button", { name: "Next" }))
     await waitFor(() => expect(sent.searches).toContain("?page=2&q=ada"))
 
     // Your own row can't be changed

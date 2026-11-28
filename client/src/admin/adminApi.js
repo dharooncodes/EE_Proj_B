@@ -1,6 +1,7 @@
 // Author:      Wajid Ali Saleem Chaudhry
 // Description: Server data for the admin command centre — platform
-//              counts, organisations and every user's role and org.
+//              counts, organisations, every user's role and org, and
+//              the audit log.
 
 import {
   keepPreviousData,
@@ -28,6 +29,20 @@ export const useUsers = (query, page) =>
       const params = new URLSearchParams({ page: String(page) })
       if (query) params.set("q", query)
       return api(`/admin/users?${params}`)
+    },
+    placeholderData: keepPreviousData,
+  })
+
+// One page of audit rows, optionally one action group and one org
+// (blank = all); the previous page stays on screen while loading
+export const useAudit = (group, org, page) =>
+  useQuery({
+    queryKey: keys.adminAudit(group, org, page),
+    queryFn: () => {
+      const params = new URLSearchParams({ page: String(page) })
+      if (group) params.set("group", group)
+      if (org) params.set("org", org)
+      return api(`/admin/audit?${params}`)
     },
     placeholderData: keepPreviousData,
   })

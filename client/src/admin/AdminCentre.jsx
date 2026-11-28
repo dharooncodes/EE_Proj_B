@@ -1,7 +1,8 @@
 // Author:      Wajid Ali Saleem Chaudhry
 // Description: The internal team's command centre — platform counts,
 //              organisations (provision a university) and every user's
-//              role and org. Staff only; loaded on demand.
+//              role and org, and the audit log. Staff only; loaded on
+//              demand.
 
 import { useId, useState } from "react"
 import { useProfile } from "../auth/profile.js"
@@ -20,6 +21,7 @@ import {
   useStats,
   useUsers,
 } from "./adminApi.js"
+import { AuditLog } from "./AuditLog.jsx"
 import { OrgActions } from "./Offboarding.jsx"
 
 const PANEL = "space-y-4 rounded-xl border border-line bg-panel p-6"
@@ -444,11 +446,12 @@ export function AdminCentre() {
       <PageHeader
         title="Command"
         accent="Centre"
-        subtitle="Organisations, users and platform counts"
+        subtitle="Organisations, users, platform counts and audit log"
       />
       <Stats />
       <Organisations orgs={orgs} />
       <Users orgs={orgs.data ?? []} />
+      <AuditLog orgs={orgs.data ?? []} />
     </section>
   )
 }

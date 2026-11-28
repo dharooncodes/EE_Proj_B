@@ -6,6 +6,7 @@
 from uuid import UUID
 
 from psycopg import Connection
+from psycopg.types.json import Jsonb
 
 from app.domain.retention import INACTIVE_DAYS, WARN_DAYS
 
@@ -72,3 +73,14 @@ def purge_orphans(conn: Connection, limit: int) -> int:
 def trim_audit(conn: Connection) -> int:
     row = conn.execute("select app_private.trim_auth_audit() as n").fetchone()
     return row["n"]
+
+
+# Drop audit_events rows older than a year (H3)
+def trim_audit_events(conn: Connection) -> int:
+    row = conn.execute("select app_private.trim_audit_events() as n").fetchone()
+    return row["n"]
+
+
+# Write one retention.run audit row holding this run's counts
+def record_run(conn: Connection, counts: dict[str, int]) -> None:
+    conn.execute("select app_private.record_retention_run(%s)", [Jsonb(counts)])
