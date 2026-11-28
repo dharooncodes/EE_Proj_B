@@ -90,3 +90,15 @@ def committed():
             yield rows
         finally:
             rows.clean()
+
+
+# Audit rows any test writes through the API are removed after the
+# run, so repeated local runs don't pile them up (H3)
+@pytest.fixture(scope="session", autouse=True)
+def drop_test_audit_rows():
+    with psycopg.connect(ADMIN_URL, autocommit=True) as conn:
+        start = conn.execute("select clock_timestamp()").fetchone()[0]
+        yield
+        conn.execute(
+            "delete from audit_events where occurred_at >= %s", [start]
+        )

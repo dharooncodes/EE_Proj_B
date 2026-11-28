@@ -30,6 +30,7 @@ export const keys = {
   adminStats: ["admin", "stats"],
   adminOrgs: ["admin", "orgs"],
   adminUsers: (query, page) => ["admin", "users", query, page],
+  adminAudit: (group, org, page) => ["admin", "audit", group, org, page],
 }
 
 // --- Reads ---

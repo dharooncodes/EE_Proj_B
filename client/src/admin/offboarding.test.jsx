@@ -73,6 +73,9 @@ function serveAdmin(...deletes) {
       }),
     ),
     http.get(apiUrl("/admin/orgs"), () => HttpResponse.json(ORGS)),
+    http.get(apiUrl("/admin/audit"), () =>
+      HttpResponse.json({ events: [], total: 0, page: 1, pageSize: 50 }),
+    ),
     http.get(apiUrl("/admin/users"), () =>
       HttpResponse.json({ users: [], total: 0, page: 1, pageSize: 25 }),
     ),

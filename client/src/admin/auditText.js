@@ -1,0 +1,77 @@
+// Author:      Wajid Ali Saleem Chaudhry
+// Description: Audit rows in words for the command centre (H3): what
+//              happened and its details, from names and counts only.
+
+import { STATUS_LABELS } from "../author/editorShared.js"
+import { counted } from "../lib/plural.js"
+import { ROLE_LABELS } from "../lib/roles.js"
+
+// Row counts of one changed list, e.g. "history +1 ~2 −1"
+const sectionText = (name, { added, changed, removed }) =>
+  [
+    name,
+    added && `+${added}`,
+    changed && `~${changed}`,
+    removed && `−${removed}`,
+  ]
+    .filter(Boolean)
+    .join(" ")
+
+// A status or role by its label, falling back to the raw value
+const statusLabel = (status) => STATUS_LABELS[status] ?? status
+const roleLabel = (role) => ROLE_LABELS[role] ?? role
+
+// What happened, in words, and any details (names and counts only)
+export function describe({ action, summary }) {
+  switch (action) {
+    case "case.create":
+      return ["Created a case", ""]
+    case "case.save": {
+      const parts = []
+      if (summary.fields?.length) {
+        parts.push(`Fields: ${summary.fields.join(", ")}`)
+      }
+      for (const [name, counts] of Object.entries(summary.sections ?? {})) {
+        parts.push(sectionText(name, counts))
+      }
+      return [
+        `Saved a case (version ${summary.version})`,
+        parts.join(" · ") || "No changes",
+      ]
+    }
+    case "case.delete":
+      return ["Deleted a draft case", ""]
+    case "case.status_change":
+      return [
+        `Moved a case from ${statusLabel(summary.from)} to ` +
+          statusLabel(summary.to),
+        summary.attestedNoPhi ? "Confirmed no patient information" : "",
+      ]
+    case "org.create":
+      return [`Provisioned ${summary.name}`, ""]
+    case "org.rotate_code":
+      return ["Rotated the join code", ""]
+    case "org.delete":
+      return [
+        `Deleted ${summary.name}`,
+        `${counted(summary.members, "member")}, ` +
+          `${counted(summary.cases, "case")}, ` +
+          `${counted(summary.attemptsOnCases, "attempt")} on them`,
+      ]
+    case "member.role_change":
+      return [
+        `Changed a role from ${roleLabel(summary.fromRole)} to ` +
+          roleLabel(summary.toRole),
+        summary.reason,
+      ]
+    case "retention.run":
+      return [
+        "Retention run",
+        `${summary.warned} warned, ${summary.deleted} deleted, ` +
+          `${summary.orphansPurged} abandoned sign-ups, ` +
+          `${summary.auditTrimmed} old audit rows removed`,
+      ]
+    default:
+      return [action, ""]
+  }
+}

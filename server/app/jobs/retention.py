@@ -1,7 +1,8 @@
 # Author:      Wajid Ali Saleem Chaudhry
 # Description: The daily retention job (S21): warn accounts idle for
 #              almost two years, delete those whose notice has run out,
-#              purge abandoned sign-ups and old auth audit rows.
+#              purge abandoned sign-ups, old auth audit rows and
+#              audit_events past a year, then log the run's counts.
 #              Run with `python -m app.jobs.retention [--dry-run]`.
 
 import argparse
@@ -41,6 +42,7 @@ class RunReport(NamedTuple):
     exempt: int = 0
     orphans_purged: int = 0
     audit_trimmed: int = 0
+    events_trimmed: int = 0
     dry_run: bool = False
 
 
@@ -134,11 +136,12 @@ def run(
         conn, mailer, site_url, now, cap, dry_run
     )
     deleted, delete_exempt = _delete(conn, now, cap, dry_run)
-    orphans = audit = 0
+    orphans = audit = events = 0
     if not dry_run:
         # Trim first, so the orphan purge has fewer audit rows to scan
         audit = db.trim_audit(conn)
         orphans = db.purge_orphans(conn, cap)
+        events = db.trim_audit_events(conn)
     report = RunReport(
         warned=warned,
         warn_failed=warn_failed,
@@ -146,11 +149,26 @@ def run(
         exempt=warn_exempt + delete_exempt,
         orphans_purged=orphans,
         audit_trimmed=audit,
+        events_trimmed=events,
         dry_run=dry_run,
     )
+    if not dry_run:
+        # Counts only (H3): what the run removed, never who
+        db.record_run(
+            conn,
+            {
+                "warned": report.warned,
+                "warnFailed": report.warn_failed,
+                "deleted": report.deleted,
+                "exempt": report.exempt,
+                "orphansPurged": report.orphans_purged,
+                "authAuditTrimmed": report.audit_trimmed,
+                "auditTrimmed": report.events_trimmed,
+            },
+        )
     log.info(
         "retention run%s: warned=%d warn_failed=%d deleted=%d exempt=%d"
-        " orphans_purged=%d audit_trimmed=%d",
+        " orphans_purged=%d audit_trimmed=%d events_trimmed=%d",
         " (dry run)" if dry_run else "",
         report.warned,
         report.warn_failed,
@@ -158,6 +176,7 @@ def run(
         report.exempt,
         report.orphans_purged,
         report.audit_trimmed,
+        report.events_trimmed,
     )
     return report
 

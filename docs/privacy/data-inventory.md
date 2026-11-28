@@ -45,7 +45,7 @@ users the basis is the university's instructions (Article 28).
 | `case_status_changes` | who moved a case, when, review note, no-patient-information attestation (C3) | Audit (S12) | Legitimate interest | Kept; actor set to null on deletion |
 | `cases.created_by` | author id | Attribution and edit rights | Contract / legitimate interest | Set to null on deletion ("Deleted user") |
 | `organizations` | name, join code, `join_code_rotated_at` | Tenant set-up | Contract (with the university) | Contract life |
-| `audit_events` (H2, extended by H3) | actor id, action, target id, org id, counts-only summary | Accountability for sensitive actions (first: university deletion) | Legitimate interest | Kept; actor set to null on deletion (H3 adds a trim) |
+| `audit_events` (H2, H3) | actor id, action, target id, org id, summary of names and counts only (changed field names and row counts for case saves, never values or free text) | Accountability: case create/save/delete/status, org create/delete, join-code rotation, role changes by an admin, retention runs | Legitimate interest | 1 year (retention job trims); actor set to null on deletion. Read by internal admins only (`GET /admin/audit`) |
 
 ## Data outside our database
 
@@ -79,6 +79,7 @@ Fixed in SQL today (`20261104120000_account_deletion.sql`), mirrored in
 | Warning before that deletion | at least 30 days |
 | Delete a sign-up with no profile | 30 days |
 | Trim auth audit rows | 90 days |
+| Trim `audit_events` rows | 1 year |
 
 ## Rights
 

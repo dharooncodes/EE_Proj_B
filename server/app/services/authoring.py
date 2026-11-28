@@ -11,8 +11,10 @@ from psycopg import Connection
 from psycopg_pool import ConnectionPool
 
 from app.api.errors import HttpError, not_found
+from app.db import audit
 from app.db import authoring as db
 from app.db.pool import transaction
+from app.domain.audit import case_create_summary, case_save_summary
 from app.domain.case_document import check_draft, check_ready, plan_save
 from app.domain.case_status import transition_case_status
 from app.domain.errors import DomainError
@@ -184,6 +186,15 @@ def create_case(pool: ConnectionPool, user: Actor, doc: CaseDocument) -> UUID:
         case_id = db.insert_case(conn, user.organization_id, user.id, doc)
         empty = CaseDocument(**{f: getattr(doc, f) for f in db.CASE_FIELDS})
         db.apply_plan(conn, case_id, doc, plan_save(empty, doc, False))
+        audit.record(
+            conn,
+            user.id,
+            "case.create",
+            "case",
+            case_id,
+            user.organization_id,
+            case_create_summary(doc),
+        )
     return case_id
 
 
@@ -211,6 +222,15 @@ def save_case(
         plan = plan_save(stored, doc, row["has_attempts"])
         db.update_case(conn, case_id, doc)
         db.apply_plan(conn, case_id, doc, plan)
+        audit.record(
+            conn,
+            user.id,
+            "case.save",
+            "case",
+            case_id,
+            row["organization_id"],
+            case_save_summary(stored, doc, version + 1),
+        )
 
 
 # Delete a draft nobody has ever played
@@ -224,6 +244,15 @@ def delete_case(pool: ConnectionPool, case_id: UUID, user: Actor) -> None:
                 "CASE_HAS_ATTEMPTS", "Players have attempted this case"
             )
         db.delete_case(conn, case_id)
+        audit.record(
+            conn,
+            user.id,
+            "case.delete",
+            "case",
+            case_id,
+            row["organization_id"],
+            {"version": row["version"]},
+        )
 
 
 # Move a case along its lifecycle (S12). Submitting or publishing
@@ -246,3 +275,17 @@ def change_status(
         if to in ("in_review", "published"):
             check_ready(_stored_document(conn, row))
         db.save_status_change(conn, change, note or None)
+        # The note stays in case_status_changes; the log has no free text
+        audit.record(
+            conn,
+            user.id,
+            "case.status_change",
+            "case",
+            case_id,
+            row["organization_id"],
+            {
+                "from": change.from_status,
+                "to": change.to_status,
+                "attestedNoPhi": change.attested_no_phi,
+            },
+        )

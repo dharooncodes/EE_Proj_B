@@ -11,9 +11,11 @@ from psycopg import errors as pg_errors
 from psycopg_pool import ConnectionPool
 
 from app.api.errors import HttpError, not_found
+from app.db import audit
 from app.db import members as db
 from app.db.pool import transaction
 from app.db.users import delete_account as delete_account_rows
+from app.domain.audit import role_change_summary
 from app.domain.avatars import check_avatar
 from app.domain.errors import DomainError
 from app.domain.membership import (
@@ -64,8 +66,20 @@ def _org_view(row: dict) -> dict:
 
 # Apply change (unless None) to the locked target
 def _apply(conn: Connection, change: RoleChange | None) -> None:
-    if change is not None:
-        db.save_role_change(conn, change)
+    if change is None:
+        return
+    db.save_role_change(conn, change)
+    summary = role_change_summary(change)
+    if summary is not None:
+        audit.record(
+            conn,
+            change.changed_by,
+            "member.role_change",
+            "user",
+            change.user_id,
+            change.to_org_id or change.from_org_id,
+            summary,
+        )
 
 
 # Run write(code) with fresh codes until one isn't taken
@@ -181,6 +195,16 @@ def rotate_code(pool: ConnectionPool, user: Actor) -> dict:
     org_id = user.organization_id
     with transaction(pool) as conn:
         _with_new_code(conn, lambda code: db.set_join_code(conn, org_id, code))
+        # Never the code itself: an old code in the log could be misread
+        audit.record(
+            conn,
+            user.id,
+            "org.rotate_code",
+            "organization",
+            org_id,
+            org_id,
+            {},
+        )
         return _org_view(db.find_org(conn, org_id))
 
 
@@ -263,6 +287,15 @@ def create_org(
             raise HttpError(
                 409, "ORG_EXISTS", "An organisation has that name"
             ) from None
+        audit.record(
+            conn,
+            user.id,
+            "org.create",
+            "organization",
+            org_id,
+            org_id,
+            {"name": name},
+        )
         if admin_email:
             found = db.find_users_by_email(conn, admin_email)
             if not found:

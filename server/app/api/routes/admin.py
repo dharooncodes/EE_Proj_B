@@ -1,13 +1,14 @@
 # Author:      Wajid Ali Saleem Chaudhry
 # Description: /admin — the internal team's command centre: platform
 #              counts, provisioning universities, and every user's
-#              role and org. Internal admins only.
+#              role and org, and the audit log. Internal admins only.
 
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query, Response
 from psycopg_pool import ConnectionPool
 
+from app.api.audit_schemas import AuditGroup, AuditPage
 from app.api.deps import (
     admin_user,
     get_pool,
@@ -30,7 +31,7 @@ from app.api.schemas import Profile
 from app.api.tenant_schemas import DeleteOrg, OrgDeleted, OrgExport
 from app.auth.tokens import Identity
 from app.domain.models import Actor
-from app.services import members, tenants
+from app.services import audit, members, tenants
 
 router = APIRouter(prefix="/admin")
 
@@ -126,3 +127,16 @@ def place_user(
     return members.place_user(
         pool, user, target_id, body.role, body.organization_id
     )
+
+
+# Audit rows newest first, 50 to a page, optionally one action group
+# and one org (H3, decision 14: internal admins only)
+@router.get("/audit", response_model=AuditPage)
+def list_audit(
+    _user: Actor = Admin,
+    pool: ConnectionPool = Pool,
+    group: AuditGroup | None = None,
+    org: UUID | None = None,
+    page: PageNumber = 1,
+):
+    return audit.events(pool, group, org, page)
