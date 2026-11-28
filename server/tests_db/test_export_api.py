@@ -142,7 +142,7 @@ def test_export_holds_everything_about_the_user(client, issuer, committed):
 
     assert (data["format"], data["version"]) == (
         "diagnosis-unknown-export",
-        1,
+        2,
     )
     assert data["about"]
     profile = data["profile"]
@@ -184,6 +184,7 @@ def test_export_of_a_new_user_is_empty(client, issuer, committed):
     assert data["roleChanges"] == []
     assert data["caseStatusChanges"] == []
     assert data["authoredCases"] == []
+    assert data["caseReports"] == []
 
 
 # Nothing belonging to another player appears, and an admin who moved

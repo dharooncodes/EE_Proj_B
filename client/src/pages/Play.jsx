@@ -15,6 +15,7 @@ import { ConsultPopup } from "../play/ConsultPopup.jsx"
 import { EvidenceBoard } from "../play/EvidenceBoard.jsx"
 import { PatientFile } from "../play/PatientFile.jsx"
 import { ResultView } from "../play/ResultView.jsx"
+import { ReportProblem } from "../reports/ReportProblem.jsx"
 import {
   gameErrorMessage,
   useCaseDetail,
@@ -243,6 +244,7 @@ function Play({ sessionId }) {
               : `Attempt ${attempt.attempt}`
           }`,
         }}
+        footer={<ReportProblem caseId={attempt.caseId} />}
         aside={
           <Counters
             session={attempt}
@@ -302,6 +304,7 @@ function Play({ sessionId }) {
                 isPending: start.isPending,
               }}
               reveal={reveal}
+              reportable
             />
           )}
         </div>

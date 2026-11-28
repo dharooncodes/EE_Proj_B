@@ -45,6 +45,7 @@ users the basis is the university's instructions (Article 28).
 | `case_status_changes` | who moved a case, when, review note, no-patient-information attestation (C3) | Audit (S12) | Legitimate interest | Kept; actor set to null on deletion |
 | `cases.created_by` | author id | Attribution and edit rights | Contract / legitimate interest | Set to null on deletion ("Deleted user") |
 | `cases.public_consent_by`, `public_consent_at` (H4) | id of the university admin who approved public sharing, and when | Proof the university agreed to share the case in the public library | Contract (university agreement) / legitimate interest | Cleared when the case returns to draft; id set to null on deletion, time kept |
+| `case_reports` (H5) | reporter id, case and version, category, free-text details (≤1000 chars), status, handler id, resolution note, timestamps | Players report errors in a case; the case's handlers fix them | Legitimate interest (accurate teaching content) | Open until resolved; deleted 1 year after resolving (retention job) or with the case; reporter and handler ids set to null on deletion. The reporter id is never shown to handlers; included in the user's own export |
 | `organizations` | name, join code, `join_code_rotated_at` | Tenant set-up | Contract (with the university) | Contract life |
 | `audit_events` (H2, H3) | actor id, action, target id, org id, summary of names and counts only (changed field names and row counts for case saves, never values or free text) | Accountability: case create/save/delete/status/public consent, org create/delete, join-code rotation, role changes by an admin, retention runs | Legitimate interest | 1 year (retention job trims); actor set to null on deletion. Read by internal admins only (`GET /admin/audit`) |
 
@@ -81,12 +82,13 @@ Fixed in SQL today (`20261104120000_account_deletion.sql`), mirrored in
 | Delete a sign-up with no profile | 30 days |
 | Trim auth audit rows | 90 days |
 | Trim `audit_events` rows | 1 year |
+| Delete resolved `case_reports` | 1 year after resolving |
 
 ## Rights
 
 | Right | How today |
 |---|---|
-| Access / portability (Art. 15, 20) | Profile page "Download my data": `GET /me/export` returns every `users`, `user_avatars`, session, role-change and case-status row about the user as JSON (H1). Sign-in records held by Supabase Auth are on request |
+| Access / portability (Art. 15, 20) | Profile page "Download my data": `GET /me/export` returns every `users`, `user_avatars`, session, role-change, case-status and case-report row about the user as JSON (H1). Sign-in records held by Supabase Auth are on request |
 | Rectification (Art. 16) | Profile page: display name, pronouns, avatar, settings |
 | Erasure (Art. 17) | `DELETE /me` (password re-entered) |
 | University instructions | Internal admin "Export" (`GET /admin/orgs/{id}/export`: members, cases, every member attempt) then "Delete" (`DELETE /admin/orgs/{id}`, exact name typed + recent password): deletes the org's cases and all attempts on them, every member account, its role history and the org; one `audit_events` row with counts (H2, decision 1) |

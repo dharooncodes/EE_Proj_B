@@ -1,12 +1,14 @@
 // Author:      Wajid Ali Saleem Chaudhry
 // Description: Case header — back link, title, summary and quick facts,
-//              with an optional aside (the play view's counters) — for
-//              the play view and the authors' preview.
+//              with an optional aside (the play view's counters) and
+//              footer (the report link) — for the play view and the
+//              authors' preview.
 
 import { Link } from "react-router"
 
-// Header: optional back link, case title, summary, facts and aside
-export function CaseBrief({ brief, back = null, aside = null }) {
+// Header: optional back link, case title, summary, facts, footer and
+// aside
+export function CaseBrief({ brief, back = null, aside = null, footer = null }) {
   const facts = [
     brief.difficulty,
     `${brief.patientAge} · ${brief.patientSex}`,
@@ -57,6 +59,7 @@ export function CaseBrief({ brief, back = null, aside = null }) {
             </li>
           ))}
         </ul>
+        {footer && <div className="mt-3">{footer}</div>}
       </div>
       {aside}
     </header>

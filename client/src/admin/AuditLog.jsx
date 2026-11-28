@@ -24,6 +24,7 @@ const WHEN = new Intl.DateTimeFormat(undefined, {
 const GROUPS = [
   ["", "All actions"],
   ["case", "Cases"],
+  ["case_report", "Case reports"],
   ["member", "Members"],
   ["org", "Organisations"],
   ["retention", "Retention"],

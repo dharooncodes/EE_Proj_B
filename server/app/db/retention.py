@@ -81,6 +81,12 @@ def trim_audit_events(conn: Connection) -> int:
     return row["n"]
 
 
+# Drop reports resolved more than a year ago (H5)
+def trim_case_reports(conn: Connection) -> int:
+    row = conn.execute("select app_private.trim_case_reports() as n").fetchone()
+    return row["n"]
+
+
 # Write one retention.run audit row holding this run's counts
 def record_run(conn: Connection, counts: dict[str, int]) -> None:
     conn.execute("select app_private.record_retention_run(%s)", [Jsonb(counts)])

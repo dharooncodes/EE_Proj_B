@@ -21,6 +21,7 @@ import {
   useStats,
   useUsers,
 } from "./adminApi.js"
+import { ReportQueue } from "../reports/ReportQueue.jsx"
 import { AuditLog } from "./AuditLog.jsx"
 import { OrgActions } from "./Offboarding.jsx"
 
@@ -451,6 +452,7 @@ export function AdminCentre() {
       <Stats />
       <Organisations orgs={orgs} />
       <Users orgs={orgs.data ?? []} />
+      <ReportQueue showOrg />
       <AuditLog orgs={orgs.data ?? []} />
     </section>
   )

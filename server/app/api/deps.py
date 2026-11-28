@@ -21,6 +21,7 @@ from app.db.users import (
     touch_activity,
 )
 from app.domain.models import Actor
+from app.domain.reports import HANDLER_ROLES
 from app.services.clock import utc_now
 
 # How often a profile's last_active_at is refreshed (S21)
@@ -152,6 +153,18 @@ def admin_user(user: Actor = Depends(current_user)) -> Actor:
     if user.role != "admin":
         raise HttpError(403, "FORBIDDEN", "Admins only")
     return user
+
+
+# The caller's profile if they handle case reports (H5), else 403
+def report_handler(user: Actor = Depends(current_user)) -> Actor:
+    if user.role not in HANDLER_ROLES:
+        raise HttpError(403, "FORBIDDEN", "Admins only")
+    return user
+
+
+# {report_id} from the path
+def report_id_param(report_id: str) -> UUID:
+    return _parse_id(report_id, "Report")
 
 
 # {user_id} / {member_id} from the path
