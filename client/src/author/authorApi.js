@@ -84,6 +84,20 @@ export const useGivePublicConsent = (id) =>
     }),
   )
 
+// Record who clinically reviewed the case and when (H6); allowed in
+// any status, so a published case can be re-reviewed in place
+export const useRecordClinicalReview = (id) =>
+  useCaseWrite(({ name, credentials, reviewedOn }) =>
+    api(`/author/cases/${id}/clinical-review`, {
+      method: "PUT",
+      body: {
+        reviewerName: name,
+        reviewerCredentials: credentials,
+        reviewedOn,
+      },
+    }),
+  )
+
 // Delete a draft nobody has played. Its cached document is left to
 // expire: removing it while the editor still shows it would refetch
 // the deleted case before the page moves on.

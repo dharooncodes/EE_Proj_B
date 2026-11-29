@@ -52,6 +52,13 @@ export function describe({ action, summary }) {
         "Approved a case for the public library",
         `Version ${summary.version}`,
       ]
+    case "case.clinical_review":
+      return [
+        "Recorded a clinical review",
+        summary.fields?.length
+          ? `Fields: ${summary.fields.join(", ")}`
+          : "No changes",
+      ]
     case "case_report.resolve":
       return ["Resolved a case report", ""]
     case "case_report.reopen":

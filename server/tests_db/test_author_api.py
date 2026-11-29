@@ -2,7 +2,10 @@
 # Description: Authoring API integration tests against the local
 #              Supabase stack — org isolation (S5, the Phase 5 done-
 #              when), whole-document saves, the review lifecycle and
-#              its audit trail (S12), and the played-case lock.
+#              its audit trail (S12), the played-case lock and the
+#              clinical review (H6).
+
+from datetime import UTC, datetime, timedelta
 
 import psycopg
 import pytest
@@ -228,9 +231,35 @@ def as_save(case, **overrides):
     return {field: case[field] for field in keep} | overrides
 
 
+# Today's UTC date, as the API's clock sees it
+def today():
+    return datetime.now(UTC).date()
+
+
+# A clinical review body dated `on` (today unless told otherwise)
+def review_body(on=None, **overrides):
+    return {
+        "reviewerName": "Dr Ada Reviewer",
+        "reviewerCredentials": "MBBS, MRCP",
+        "reviewedOn": (on or today()).isoformat(),
+    } | overrides
+
+
+# Record a clinical review (H6) as user_id, expecting success
+def review(as_, user_id, case_id, on=None):
+    res = as_(user_id).put(
+        f"/author/cases/{case_id}/clinical-review", review_body(on)
+    )
+    assert res.status_code == 200, res.text
+    return res.json()
+
+
 # Move case_id to status `to` as user_id, expecting success; submit
-# and publish carry the no-patient-information confirmation (C3)
+# and publish carry the no-patient-information confirmation (C3), and
+# a publish first records today's clinical review (H6)
 def move(as_, user_id, case_id, to, note=None):
+    if to == "published":
+        review(as_, user_id, case_id)
     attest = to in ("in_review", "published")
     res = as_(user_id).post(
         f"/author/cases/{case_id}/status",
@@ -545,3 +574,125 @@ def test_played_case_lock(as_, refs, admin_db):
     )
     assert as_(AUTHOR).put(path, reworded).status_code == 200
     assert error_of(as_(AUTHOR).delete(path)) == (409, "CASE_HAS_ATTEMPTS")
+
+
+# --- Clinical review (H6) ---
+
+
+# Publishing needs a review; staff record it, players and other orgs
+# can't, bad dates are refused, and players then see the credit line
+def test_clinical_review_required_to_publish(as_, refs):
+    case = create(as_, AUTHOR, ready_doc(refs))
+    case_id = case["id"]
+    path = f"/author/cases/{case_id}"
+    assert case["reviewState"] == "missing"
+    assert case["canRecordReview"] is True
+    move(as_, AUTHOR, case_id, "in_review")
+    publish = {"to": "published", "attestNoPatientData": True}
+    res = as_(ORG_ADMIN).post(f"{path}/status", publish)
+    assert error_of(res) == (409, "CLINICAL_REVIEW_REQUIRED")
+
+    url = f"{path}/clinical-review"
+    tomorrow = today() + timedelta(days=1)
+    assert error_of(as_(AUTHOR).put(url, review_body(tomorrow))) == (
+        400,
+        "REVIEW_DATE_FUTURE",
+    )
+    blank = review_body(reviewerName="  ")
+    assert error_of(as_(AUTHOR).put(url, blank))[0] == 400
+    long = review_body(reviewerCredentials="x" * 121)
+    assert error_of(as_(AUTHOR).put(url, long))[0] == 400
+    assert error_of(as_(STUDENT).put(url, review_body())) == (
+        403,
+        "FORBIDDEN",
+    )
+    assert error_of(as_(RIVAL).put(url, review_body())) == (404, "NOT_FOUND")
+
+    # An author records it while the case is in review
+    reviewed = review(as_, AUTHOR, case_id)
+    assert reviewed["clinicalReviewerName"] == "Dr Ada Reviewer"
+    assert reviewed["clinicalReviewedOn"] == today().isoformat()
+    assert reviewed["reviewState"] == "current"
+    assert reviewed["status"] == "in_review"
+    res = as_(ORG_ADMIN).post(f"{path}/status", publish)
+    assert res.status_code == 200, res.text
+
+    # Players see the university and the reviewer, never the author
+    brief = as_(STUDENT).get(f"/cases/{case_id}").json()
+    assert brief["organizationName"] == case["organization"]["name"]
+    assert brief["clinicalReviewerName"] == "Dr Ada Reviewer"
+    assert brief["clinicalReviewerCredentials"] == "MBBS, MRCP"
+    assert brief["clinicalReviewedOn"] == today().isoformat()
+    assert "authorName" not in brief
+
+
+# A review dated before the last content change doesn't count; a save
+# that changes nothing leaves the content date alone
+def test_review_must_postdate_last_edit(as_, refs, admin_db):
+    case = create(as_, AUTHOR, ready_doc(refs))
+    case_id = case["id"]
+    path = f"/author/cases/{case_id}"
+    week_ago = today() - timedelta(days=7)
+    res = as_(AUTHOR).put(f"{path}/clinical-review", review_body(week_ago))
+    assert error_of(res) == (409, "REVIEW_BEFORE_EDIT")
+
+    admin_db.execute(
+        "update cases set content_changed_at = now() - interval '10 days'"
+        " where id = %s",
+        [case_id],
+    )
+    review(as_, AUTHOR, case_id, on=week_ago)
+    unchanged = as_(AUTHOR).put(path, as_save(as_(AUTHOR).get(path).json()))
+    assert unchanged.status_code == 200, unchanged.text
+    before = unchanged.json()["contentChangedAt"]
+    assert datetime.fromisoformat(before).date() < week_ago
+
+    edited = as_(AUTHOR).put(
+        path, as_save(unchanged.json(), title="Breathless after surgery")
+    )
+    assert edited.status_code == 200, edited.text
+    assert edited.json()["contentChangedAt"] > before
+    move(as_, AUTHOR, case_id, "in_review")
+    res = as_(ORG_ADMIN).post(
+        f"{path}/status", {"to": "published", "attestNoPatientData": True}
+    )
+    assert error_of(res) == (409, "REVIEW_BEFORE_EDIT")
+
+
+# An overdue review is flagged but the case stays live; re-reviewing
+# it clears the flag without unpublishing (decision 26)
+def test_overdue_review_flag_and_re_review(as_, refs, admin_db):
+    case = create(as_, AUTHOR, ready_doc(refs))
+    case_id = case["id"]
+    move(as_, AUTHOR, case_id, "in_review")
+    move(as_, ORG_ADMIN, case_id, "published")
+    # Bypass the trigger: an overdue date can only arise with time
+    admin_db.execute("set session_replication_role = replica")
+    try:
+        admin_db.execute(
+            "update cases set clinical_reviewed_on = %s where id = %s",
+            [today() - timedelta(days=800), case_id],
+        )
+    finally:
+        admin_db.execute("set session_replication_role = default")
+
+    rows = as_(ORG_ADMIN).get("/author/cases").json()
+    (row,) = [r for r in rows if r["id"] == case_id]
+    assert row["reviewState"] == "overdue"
+    assert row["status"] == "published"
+    assert as_(STUDENT).get(f"/cases/{case_id}").status_code == 200
+
+    renewed = review(as_, ORG_ADMIN, case_id)
+    assert renewed["reviewState"] == "current"
+    assert renewed["status"] == "published"
+
+
+# Staff list rows carry the review state and due date
+def test_list_shows_review_state(as_, refs):
+    case = create(as_, AUTHOR, ready_doc(refs))
+    review(as_, AUTHOR, case["id"])
+    rows = as_(AUTHOR).get("/author/cases").json()
+    (row,) = [r for r in rows if r["id"] == case["id"]]
+    assert row["reviewState"] == "current"
+    assert row["clinicalReviewedOn"] == today().isoformat()
+    assert row["reviewDueOn"] is not None

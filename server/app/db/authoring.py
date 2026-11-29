@@ -4,7 +4,7 @@
 #              changes and their audit rows (S12). Table and column
 #              names are fixed here; only values are parameters (S14).
 
-from datetime import datetime
+from datetime import date, datetime
 from uuid import UUID
 
 from psycopg import Connection
@@ -28,6 +28,14 @@ CASE_FIELDS = (
     "patient_occupation",
 )
 
+# Clinical review columns (H6), read with every case row
+REVIEW_FIELDS = (
+    "clinical_reviewer_name",
+    "clinical_reviewer_credentials",
+    "clinical_reviewed_on",
+    "content_changed_at",
+)
+
 # --- Reads ---
 
 
@@ -42,6 +50,7 @@ def find_case(conn: Connection, case_id: UUID) -> dict | None:
                  as organization,
                o.type = 'internal' as internal_org,
                c.public_consent_at,
+               {", ".join(f"c.{f}" for f in REVIEW_FIELDS)},
                exists (
                  select from player_sessions s where s.case_id = c.id
                ) as has_attempts
@@ -58,6 +67,7 @@ def lock_case(conn: Connection, case_id: UUID) -> dict | None:
         f"""
         select id, organization_id, status, version,
                {", ".join(CASE_FIELDS)}, public_consent_at,
+               {", ".join(REVIEW_FIELDS)},
                exists (
                  select from organizations o
                   where o.id = cases.organization_id
@@ -140,7 +150,7 @@ def list_cases(
                  as organization,
                {USER_NAME} as author_name,
                o.type = 'internal' as internal_org,
-               c.public_consent_at,
+               c.public_consent_at, c.clinical_reviewed_on,
                exists (
                  select from player_sessions s where s.case_id = c.id
                ) as has_attempts
@@ -213,15 +223,20 @@ def insert_case(
     ).fetchone()["id"]
 
 
-# Overwrite the case's own fields and bump its version
-def update_case(conn: Connection, case_id: UUID, doc: CaseDocument) -> None:
+# Overwrite the case's own fields and bump its version. changed =
+# the save really changed the content, so a review must postdate it.
+def update_case(
+    conn: Connection, case_id: UUID, doc: CaseDocument, changed: bool
+) -> None:
     assignments = ", ".join(f"{field} = %({field})s" for field in CASE_FIELDS)
     conn.execute(
         f"""
-        update cases set {assignments}, version = version + 1
+        update cases set {assignments}, version = version + 1,
+               content_changed_at = case when %(changed)s then now()
+                                         else content_changed_at end
          where id = %(case_id)s
         """,
-        {"case_id": case_id} | _case_params(doc),
+        {"case_id": case_id, "changed": changed} | _case_params(doc),
     )
 
 
@@ -375,6 +390,26 @@ def save_public_consent(
          where id = %s
         """,
         [user_id, at, case_id],
+    )
+
+
+# Record who clinically reviewed the case, with what credentials, when
+def save_clinical_review(
+    conn: Connection,
+    case_id: UUID,
+    name: str,
+    credentials: str,
+    reviewed_on: date,
+) -> None:
+    conn.execute(
+        """
+        update cases
+           set clinical_reviewer_name = %s,
+               clinical_reviewer_credentials = %s,
+               clinical_reviewed_on = %s
+         where id = %s
+        """,
+        [name, credentials, reviewed_on, case_id],
     )
 
 

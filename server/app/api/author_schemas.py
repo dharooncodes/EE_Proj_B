@@ -3,7 +3,7 @@
 #              A draft may be incomplete, so text may be blank here;
 #              the domain rules decide what a save or review needs.
 
-from datetime import datetime
+from datetime import date, datetime
 from typing import Annotated, Literal
 from uuid import UUID
 
@@ -142,7 +142,33 @@ class GivePublicConsent(ApiModel):
     agree_licence: bool = False
 
 
+# Who clinically reviewed the case, their credentials and when (H6).
+# Free text: the reviewer need not have an account (decision 6).
+ReviewerText = Annotated[
+    str,
+    StringConstraints(strip_whitespace=True, min_length=1, max_length=120),
+]
+
+
+class RecordClinicalReview(ApiModel):
+    reviewer_name: ReviewerText
+    reviewer_credentials: ReviewerText
+    reviewed_on: date
+
+
 # --- Responses ---
+
+ReviewState = Literal["missing", "current", "overdue"]
+
+
+# The clinical review fields every staff view of a case carries (H6)
+class ReviewOut(ApiModel):
+    clinical_reviewer_name: str | None
+    clinical_reviewer_credentials: str | None
+    clinical_reviewed_on: date | None
+    content_changed_at: datetime
+    review_state: ReviewState
+    review_due_on: date | None
 
 
 class HistoryOut(ApiModel):
@@ -184,7 +210,7 @@ class SymptomOutFull(ApiModel):
 
 
 # The full document for the editor, answer included
-class AuthorCase(ApiModel):
+class AuthorCase(ReviewOut):
     id: UUID
     status: CaseStatus
     version: int
@@ -197,6 +223,8 @@ class AuthorCase(ApiModel):
     # this caller may approve it now
     public_consent_at: datetime | None
     can_give_public_consent: bool
+    # Whether this caller may record the clinical review (H6)
+    can_record_review: bool
     title: str
     summary: str
     discipline_id: UUID
@@ -231,6 +259,10 @@ class AuthorCaseSummary(ApiModel):
     # Public-share approval (H4): needed? and when it was given
     needs_public_consent: bool
     public_consent_at: datetime | None
+    # Clinical review (H6): its date and the staff badge state
+    clinical_reviewed_on: date | None
+    review_state: ReviewState
+    review_due_on: date | None
 
 
 class StatusChangeOut(ApiModel):

@@ -29,6 +29,7 @@ import {
   toSaveBody,
 } from "./caseDoc.js"
 import { CaseHistory } from "./CaseHistory.jsx"
+import { ClinicalReview } from "./ClinicalReview.jsx"
 import { CaseStatusChip } from "./CaseStatusChip.jsx"
 import { EditorContext, SECTIONS, sectionOf } from "./editorShared.js"
 import { EditorSections } from "./EditorSections.jsx"
@@ -426,6 +427,7 @@ function EditorForm({ doc }) {
             </p>
           )}
 
+          {doc && <ClinicalReview doc={doc} />}
           {doc && <CaseHistory caseId={doc.id} />}
           <EditorSections current={current} />
 

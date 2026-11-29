@@ -4,7 +4,7 @@
 #              the server, so nothing else can leak (S8). JSON uses
 #              camelCase to match the React client.
 
-from datetime import datetime
+from datetime import date, datetime
 from typing import Annotated, Literal
 from uuid import UUID
 
@@ -167,6 +167,12 @@ class SymptomOut(ApiModel):
 
 
 class CaseDetail(CaseSummary):
+    # The credit line (H6): the owning university, never the author,
+    # and the clinical review, null on cases published before H6
+    organization_name: str
+    clinical_reviewer_name: str | None
+    clinical_reviewer_credentials: str | None
+    clinical_reviewed_on: date | None
     patient_name: str
     patient_age: int
     patient_sex: str

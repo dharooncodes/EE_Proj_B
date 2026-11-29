@@ -229,6 +229,8 @@ def test_export_holds_the_university_and_no_one_else(client, issuer, world):
     assert case["id"] == world.case
     assert case["createdBy"] == WRITER
     assert case["history"][0]["body"] == "Cough for weeks"
+    assert case["clinicalReviewedOn"] is None  # H6 fields are exported
+    assert "contentChangedAt" in case
 
     by_id = {a["id"]: a for a in data["attempts"]}
     assert set(by_id) == {world.student_public, world.student_own}

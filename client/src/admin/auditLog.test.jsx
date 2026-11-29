@@ -189,6 +189,14 @@ describe("describe", () => {
       "Approved a case for the public library",
       "Version 3",
     ],
+    [
+      {
+        action: "case.clinical_review",
+        summary: { fields: ["clinicalReviewedOn"], version: 2 },
+      },
+      "Recorded a clinical review",
+      "Fields: clinicalReviewedOn",
+    ],
     [{ action: "org.create", summary: { name: "Uni" } }, "Provisioned Uni", ""],
     [{ action: "org.rotate_code", summary: {} }, "Rotated the join code", ""],
     [

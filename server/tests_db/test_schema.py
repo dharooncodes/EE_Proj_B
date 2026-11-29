@@ -632,6 +632,16 @@ def test_stats_ignore_in_progress(api):
 # --- Public-share consent (H4) ---
 
 
+# Record a clinical review (H6) dated `on` (default today, UTC)
+def reviewed(api, case_id, on="(now() at time zone 'utc')::date"):
+    api.execute(
+        "update cases set clinical_reviewer_name = 'Dr Ada Reviewer',"
+        " clinical_reviewer_credentials = 'MBBS, MRCP',"
+        f" clinical_reviewed_on = {on} where id = %s",
+        [case_id],
+    )
+
+
 # Put the Northfield case in review as a public case
 def public_in_review(api):
     api.execute(
@@ -662,6 +672,7 @@ def consent_of(api):
 # A university's public case can't go live without its consent
 def test_public_publish_needs_consent(api):
     public_in_review(api)
+    reviewed(api, ORG_CASE_ID)
     statement = "update cases set status = 'published' where id = %s"
     assert error_code(api, statement, [ORG_CASE_ID]) == CHECK_VIOLATION
     consent(api)
@@ -670,6 +681,7 @@ def test_public_publish_needs_consent(api):
 
 # Our own team's public cases need no consent
 def test_internal_public_publish_needs_none(api):
+    reviewed(api, PUBLIC_CASE_ID)
     api.execute(
         "update cases set status = 'in_review' where id = %s",
         [PUBLIC_CASE_ID],
@@ -714,3 +726,105 @@ def test_consent_cleared(api, change):
         None,
         None,
     )
+
+
+# --- Clinical review (H6) ---
+
+PUBLISH = "update cases set status = 'published' where id = %s"
+
+
+# Put the Northfield case in review, its content last changed `ago`
+def in_review(api, ago="1 day"):
+    api.execute(
+        "update cases set status = 'in_review',"
+        f" content_changed_at = now() - interval '{ago}' where id = %s",
+        [ORG_CASE_ID],
+    )
+
+
+# No case goes live without a review
+def test_publish_needs_review(api):
+    in_review(api)
+    assert error_code(api, PUBLISH, [ORG_CASE_ID]) == CHECK_VIOLATION
+    reviewed(api, ORG_CASE_ID)
+    api.execute(PUBLISH, [ORG_CASE_ID])
+
+
+# A review from before the last content change doesn't count
+def test_publish_needs_review_after_edit(api):
+    in_review(api)
+    reviewed(api, ORG_CASE_ID, on="current_date - 3")
+    assert error_code(api, PUBLISH, [ORG_CASE_ID]) == CHECK_VIOLATION
+
+
+# A review 24 months old is overdue and can't publish
+def test_publish_refuses_overdue_review(api):
+    in_review(api, ago="3 years")
+    reviewed(api, ORG_CASE_ID, on="current_date - interval '24 months'")
+    assert error_code(api, PUBLISH, [ORG_CASE_ID]) == CHECK_VIOLATION
+
+
+# Review dates can't be in the future
+def test_review_date_not_future(api):
+    statement = (
+        "update cases set clinical_reviewer_name = 'Dr A',"
+        " clinical_reviewer_credentials = 'MBBS',"
+        " clinical_reviewed_on = current_date + 2 where id = %s"
+    )
+    assert error_code(api, statement, [ORG_CASE_ID]) == CHECK_VIOLATION
+
+
+# Name, credentials and date are set together, and never blank
+@pytest.mark.parametrize(
+    "assignments",
+    [
+        "clinical_reviewed_on = current_date",
+        "clinical_reviewer_name = 'Dr A'",
+        "clinical_reviewer_name = ' ', clinical_reviewer_credentials = 'X',"
+        " clinical_reviewed_on = current_date",
+        "clinical_reviewer_name = repeat('x', 121),"
+        " clinical_reviewer_credentials = 'X',"
+        " clinical_reviewed_on = current_date",
+    ],
+)
+def test_review_fields_complete(api, assignments):
+    statement = f"update cases set {assignments} where id = %s"
+    assert error_code(api, statement, [ORG_CASE_ID]) == CHECK_VIOLATION
+
+
+# A published case can't lose its review
+def test_published_review_kept(api):
+    in_review(api)
+    reviewed(api, ORG_CASE_ID)
+    api.execute(PUBLISH, [ORG_CASE_ID])
+    clear = (
+        "update cases set clinical_reviewer_name = null,"
+        " clinical_reviewer_credentials = null,"
+        " clinical_reviewed_on = null where id = %s"
+    )
+    assert error_code(api, clear, [ORG_CASE_ID]) == CHECK_VIOLATION
+
+
+# Cases published before H6 stay live without a review (decision 28)
+def test_legacy_published_case_untouched(api):
+    row = api.execute(
+        "select status, clinical_reviewed_on from cases where id = %s",
+        [PUBLIC_CASE_ID],
+    ).fetchone()
+    assert row == {"status": "published", "clinical_reviewed_on": None}
+    api.execute(
+        "update cases set hint_limit = hint_limit where id = %s",
+        [PUBLIC_CASE_ID],
+    )
+
+
+# Recording a review is not an edit: updated_at stays
+def test_review_keeps_updated_at(api):
+    before = api.execute(
+        "select updated_at from cases where id = %s", [ORG_CASE_ID]
+    ).fetchone()["updated_at"]
+    reviewed(api, ORG_CASE_ID)
+    after = api.execute(
+        "select updated_at from cases where id = %s", [ORG_CASE_ID]
+    ).fetchone()["updated_at"]
+    assert after == before

@@ -3,7 +3,7 @@
 #              returns a new object instead of changing the one it got.
 
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import date, datetime
 from uuid import UUID
 
 # Ids are UUIDs from the database; tests may use plain strings
@@ -67,6 +67,9 @@ class CaseForReview:
     correct_category_id: Id | None
     internal_org: bool = False  # owned by our own team, not a university
     public_consent: bool = False  # university approved public sharing
+    # Clinical review (H6): its date, and the UTC day content last changed
+    clinical_reviewed_on: date | None = None
+    content_changed_on: date = date.min
 
 
 # Who is asking: their role and org come from our users table (S3)

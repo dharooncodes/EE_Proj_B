@@ -1,0 +1,115 @@
+# Author:      Wajid Ali Saleem Chaudhry
+# Description: Unit tests for the clinical review rules (H6): month
+#              arithmetic, overdue state, valid review dates and who
+#              may record a review.
+
+from datetime import date
+
+import pytest
+
+from app.domain.clinical_review import (
+    add_months,
+    assert_can_record_review,
+    check_review_date,
+    review_due_on,
+    review_state,
+)
+from app.domain.models import Actor, CaseForReview
+from tests.domain.helpers import raises_domain
+
+TODAY = date(2026, 11, 29)
+UNI = "org-uni"
+CASE = CaseForReview(
+    id="case-1",
+    organization_id=UNI,
+    status="published",
+    visibility="org",
+    correct_category_id="cat-adr",
+)
+
+# --- Dates ---
+
+
+# Month steps clamp to the month's end, like Postgres date + interval
+@pytest.mark.parametrize(
+    ("day", "months", "expected"),
+    [
+        (date(2026, 1, 15), 24, date(2028, 1, 15)),
+        (date(2024, 2, 29), 24, date(2026, 2, 28)),
+        (date(2026, 8, 31), 6, date(2027, 2, 28)),
+        (date(2026, 11, 30), 1, date(2026, 12, 30)),
+        (date(2026, 12, 31), 1, date(2027, 1, 31)),
+    ],
+)
+def test_add_months(day, months, expected):
+    assert add_months(day, months) == expected
+
+
+# A review falls due exactly 24 months on
+def test_review_due_on():
+    assert review_due_on(date(2024, 11, 29)) == TODAY
+
+
+# Missing, current until the due day, overdue from it
+@pytest.mark.parametrize(
+    ("reviewed_on", "state"),
+    [
+        (None, "missing"),
+        (date(2026, 11, 1), "current"),
+        (date(2024, 11, 30), "current"),
+        (date(2024, 11, 29), "overdue"),
+        (date(2020, 1, 1), "overdue"),
+    ],
+)
+def test_review_state(reviewed_on, state):
+    assert review_state(reviewed_on, TODAY) == state
+
+
+# Today and the day of the last edit are both valid review dates
+@pytest.mark.parametrize("reviewed_on", [TODAY, date(2026, 11, 20)])
+def test_valid_review_dates(reviewed_on):
+    check_review_date(reviewed_on, date(2026, 11, 20), TODAY)
+
+
+# Future, pre-edit and overdue dates are refused
+@pytest.mark.parametrize(
+    ("reviewed_on", "changed_on", "code"),
+    [
+        (date(2026, 11, 30), date(2026, 11, 1), "REVIEW_DATE_FUTURE"),
+        (date(2026, 11, 19), date(2026, 11, 20), "REVIEW_BEFORE_EDIT"),
+        (date(2024, 11, 29), date(2024, 1, 1), "REVIEW_OVERDUE"),
+    ],
+)
+def test_invalid_review_dates(reviewed_on, changed_on, code):
+    with raises_domain(code):
+        check_review_date(reviewed_on, changed_on, TODAY)
+
+
+# --- Who may record ---
+
+
+# Own-org authors and org admins, and internal admins anywhere
+@pytest.mark.parametrize(
+    "actor",
+    [
+        Actor("u1", "author", UNI),
+        Actor("u2", "org_admin", UNI),
+        Actor("u3", "admin", "org-internal"),
+    ],
+)
+def test_staff_may_record(actor):
+    assert_can_record_review(CASE, actor)
+
+
+# Players, and staff of another org, may not
+@pytest.mark.parametrize(
+    "actor",
+    [
+        Actor("u4", "player", UNI),
+        Actor("u5", "author", "org-other"),
+        Actor("u6", "org_admin", "org-other"),
+    ],
+)
+def test_others_may_not_record(actor):
+    with raises_domain("FORBIDDEN"):
+        assert_can_record_review(CASE, actor)

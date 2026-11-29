@@ -2,9 +2,10 @@
 // Description: Case header — back link, title, summary and quick facts,
 //              with an optional aside (the play view's counters) and
 //              footer (the report link) — for the play view and the
-//              authors' preview.
+//              authors' preview. Ends with the credit line (H6).
 
 import { Link } from "react-router"
+import { creditLine } from "../author/clinicalReview.js"
 
 // Header: optional back link, case title, summary, facts, footer and
 // aside
@@ -59,6 +60,9 @@ export function CaseBrief({ brief, back = null, aside = null, footer = null }) {
             </li>
           ))}
         </ul>
+        {brief.organizationName && (
+          <p className="mt-2 text-xs text-muted">{creditLine(brief)}</p>
+        )}
         {footer && <div className="mt-3">{footer}</div>}
       </div>
       {aside}

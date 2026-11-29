@@ -29,6 +29,9 @@ const row = (fields) => ({
   updatedAt: "2026-11-03T10:00:00Z",
   needsPublicConsent: false,
   publicConsentAt: null,
+  clinicalReviewedOn: null,
+  reviewState: "missing",
+  reviewDueOn: null,
   ...fields,
 })
 
@@ -43,6 +46,10 @@ const PREVIEW = {
   visibility: "org",
   needsPublicConsent: false,
   publicConsentAt: null,
+  organizationName: "Northfield University",
+  clinicalReviewerName: "Dr Ada Reviewer",
+  clinicalReviewerCredentials: "MBBS, MRCP",
+  clinicalReviewedOn: "2026-11-03",
   startingMoves: 10,
   hintLimit: 1,
   patientName: "Ada Patient",
@@ -303,6 +310,15 @@ describe("Case preview", () => {
     expect(screen.getByText("Pulmonary Embolism")).toBeInTheDocument()
     expect(screen.getByText("Filling defect")).toBeInTheDocument()
     expect(screen.getByText("Think about her surgery")).toBeInTheDocument()
+    // The credit line players will see (H6)
+    expect(
+      screen.getByText(
+        new RegExp(
+          "^Written by Northfield University · Clinically reviewed by " +
+            "Dr Ada Reviewer, MBBS, MRCP on ",
+        ),
+      ),
+    ).toBeInTheDocument()
     const plays = screen.getByRole("complementary", { name: "How it plays" })
     expect(plays).toHaveTextContent("CTPA2 moves")
     expect(plays).toHaveTextContent("Clot on scanRevealed by CTPA")
@@ -345,6 +361,9 @@ describe("Status history", () => {
           hasAttempts: false,
           updatedAt: "2026-11-03T10:00:00Z",
           nextStatuses: ["in_review"],
+          reviewState: "current",
+          reviewDueOn: "2028-11-03",
+          canRecordReview: true,
           disciplineId: "d1",
           correctCategoryId: null,
           history: [{ id: "h1", section: "Complaint", body: "Dyspnoea" }],

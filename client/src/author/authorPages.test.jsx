@@ -33,6 +33,13 @@ const DOC = {
   hasAttempts: false,
   updatedAt: "2026-11-03T10:00:00Z",
   nextStatuses: ["in_review"],
+  clinicalReviewerName: null,
+  clinicalReviewerCredentials: null,
+  clinicalReviewedOn: null,
+  contentChangedAt: "2026-11-03T10:00:00Z",
+  reviewState: "missing",
+  reviewDueOn: null,
+  canRecordReview: true,
   title: "Sudden breathlessness",
   summary: "Short of breath after surgery.",
   disciplineId: "d1",
@@ -78,6 +85,9 @@ const ROW = {
   authorName: "Dr. Hannah Abbott",
   hasAttempts: false,
   updatedAt: DOC.updatedAt,
+  clinicalReviewedOn: null,
+  reviewState: "missing",
+  reviewDueOn: null,
 }
 
 // An error reply in the API's shape
@@ -90,7 +100,7 @@ const apiError = (status, code, message, problems) =>
 // The author API around doc; returns the bodies the client sent
 function serveAuthor({ doc = DOC, rows = [ROW], role = "author" } = {}) {
   servePlayerApi({ profile: profileAs(role) })
-  const sent = { list: [], put: [], post: [], status: [] }
+  const sent = { list: [], put: [], post: [], status: [], review: [] }
   server.use(
     http.get(apiUrl("/hypothesis-categories"), () =>
       HttpResponse.json(CATEGORIES),
@@ -110,6 +120,21 @@ function serveAuthor({ doc = DOC, rows = [ROW], role = "author" } = {}) {
       sent.put.push(body)
       return HttpResponse.json({ ...doc, ...body, version: doc.version + 1 })
     }),
+    http.put(
+      apiUrl("/author/cases/:id/clinical-review"),
+      async ({ request }) => {
+        const body = await request.json()
+        sent.review.push(body)
+        return HttpResponse.json({
+          ...doc,
+          clinicalReviewerName: body.reviewerName,
+          clinicalReviewerCredentials: body.reviewerCredentials,
+          clinicalReviewedOn: body.reviewedOn,
+          reviewState: "current",
+          reviewDueOn: "2028-11-03",
+        })
+      },
+    ),
     http.post(apiUrl("/author/cases/:id/status"), async ({ request }) => {
       const body = await request.json()
       sent.status.push(body)
@@ -167,6 +192,31 @@ describe("Author case list", () => {
     serveAuthor({ role: "admin", rows: [{ ...ROW, authorName: null }] })
     renderRoute("/author", signedIn)
     expect(await screen.findByText("Deleted user")).toBeInTheDocument()
+  })
+
+  // Each row shows its clinical review state; the overdue filter
+  // narrows the table to overdue reviews (H6)
+  it("shows review state and filters overdue reviews", async () => {
+    const overdue = {
+      ...ROW,
+      id: "case-2",
+      title: "Old case",
+      status: "published",
+      clinicalReviewedOn: "2024-01-10",
+      reviewState: "overdue",
+      reviewDueOn: "2026-01-10",
+    }
+    serveAuthor({ role: "admin", rows: [ROW, overdue] })
+    renderRoute("/author", signedIn)
+    await screen.findByRole("link", { name: "Old case" })
+    expect(screen.getByText("Not reviewed")).toBeInTheDocument()
+    expect(
+      screen.getByText("Review overdue", { selector: "span" }),
+    ).toBeInTheDocument()
+
+    await user.click(screen.getByRole("button", { name: "Review overdue" }))
+    expect(screen.queryByRole("link", { name: DOC.title })).toBeNull()
+    expect(screen.getByRole("link", { name: "Old case" })).toBeInTheDocument()
   })
 
   it("is accessible", async () => {
@@ -609,5 +659,87 @@ describe("Case editor: leaving and deleting", () => {
     const { container } = renderRoute("/author/cases/case-1", signedIn)
     await editorReady()
     expect(await a11yViolations(container)).toEqual([])
+  })
+})
+
+describe("Case editor: clinical review (H6)", () => {
+  // Staff record the reviewer; the panel then shows it and its due date
+  it("records a clinical review", async () => {
+    const sent = serveAuthor()
+    renderRoute("/author/cases/case-1", signedIn)
+    await editorReady()
+    const panel = screen.getByRole("region", { name: "Clinical review" })
+    expect(
+      within(panel).getByText(/No clinical review yet/),
+    ).toBeInTheDocument()
+
+    await user.type(within(panel).getByLabelText("Reviewer name"), "Dr Ada")
+    await user.type(within(panel).getByLabelText("Credentials"), "MRCP")
+    const date = within(panel).getByLabelText("Review date")
+    await user.clear(date)
+    await user.type(date, "2026-11-20")
+    await user.click(within(panel).getByRole("button", { name: "Save review" }))
+
+    await waitFor(() =>
+      expect(sent.review).toEqual([
+        {
+          reviewerName: "Dr Ada",
+          reviewerCredentials: "MRCP",
+          reviewedOn: "2026-11-20",
+        },
+      ]),
+    )
+    expect(await within(panel).findByText("Review saved")).toBeInTheDocument()
+    expect(
+      within(panel).getByText(/Reviewed by Dr Ada, MRCP/),
+    ).toBeInTheDocument()
+    expect(
+      within(panel).getByText("Reviewed", { selector: "span" }),
+    ).toBeInTheDocument()
+  })
+
+  // A refused review shows the API's message
+  it("shows a refused review", async () => {
+    serveAuthor()
+    server.use(
+      http.put(apiUrl("/author/cases/:id/clinical-review"), () =>
+        apiError(
+          409,
+          "REVIEW_BEFORE_EDIT",
+          "The case changed after this review; review it again",
+        ),
+      ),
+    )
+    renderRoute("/author/cases/case-1", signedIn)
+    await editorReady()
+    const panel = screen.getByRole("region", { name: "Clinical review" })
+    await user.type(within(panel).getByLabelText("Reviewer name"), "Dr Ada")
+    await user.type(within(panel).getByLabelText("Credentials"), "MRCP")
+    await user.click(within(panel).getByRole("button", { name: "Save review" }))
+    expect(await within(panel).findByRole("alert")).toHaveTextContent(
+      "review it again",
+    )
+  })
+
+  // Without permission the panel only reports the stored review
+  it("hides the form from those who may not record", async () => {
+    serveAuthor({
+      doc: {
+        ...DOC,
+        canRecordReview: false,
+        clinicalReviewerName: "Dr Ada",
+        clinicalReviewerCredentials: "MRCP",
+        clinicalReviewedOn: "2024-01-10",
+        reviewState: "overdue",
+        reviewDueOn: "2026-01-10",
+      },
+    })
+    renderRoute("/author/cases/case-1", signedIn)
+    await editorReady()
+    const panel = screen.getByRole("region", { name: "Clinical review" })
+    expect(within(panel).getByText(/Was due by/)).toBeInTheDocument()
+    expect(
+      within(panel).queryByRole("button", { name: "Save review" }),
+    ).toBeNull()
   })
 })

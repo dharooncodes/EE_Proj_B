@@ -5,6 +5,7 @@
 
 from collections.abc import Callable
 from dataclasses import replace
+from datetime import UTC, date
 from uuid import UUID
 
 from psycopg import Connection
@@ -20,6 +21,12 @@ from app.domain.case_status import (
     assert_can_give_public_consent,
     needs_public_consent,
     transition_case_status,
+)
+from app.domain.clinical_review import (
+    assert_can_record_review,
+    check_review_date,
+    review_due_on,
+    review_state,
 )
 from app.domain.errors import DomainError
 from app.domain.models import (
@@ -85,7 +92,24 @@ def _for_review(row: dict) -> CaseForReview:
         correct_category_id=row["correct_category_id"],
         internal_org=row["internal_org"],
         public_consent=row["public_consent_at"] is not None,
+        clinical_reviewed_on=row["clinical_reviewed_on"],
+        content_changed_on=_utc_day(row),
     )
+
+
+# The UTC day the case's content last changed
+def _utc_day(row: dict) -> date:
+    return row["content_changed_at"].astimezone(UTC).date()
+
+
+# The clinical review's state for the staff badge (H6), and when it
+# falls due
+def _review_state(row: dict) -> dict:
+    reviewed_on = row["clinical_reviewed_on"]
+    return {
+        "review_state": review_state(reviewed_on, utc_now().date()),
+        "review_due_on": review_due_on(reviewed_on) if reviewed_on else None,
+    }
 
 
 # True when fn() runs without a domain rule refusing it
@@ -145,7 +169,7 @@ def list_cases(
 ) -> list[dict]:
     with pool.connection() as conn:
         rows = db.list_cases(conn, scope_org(user), status)
-    return [row | _consent_state(row) for row in rows]
+    return [row | _consent_state(row) | _review_state(row) for row in rows]
 
 
 # Whether going public needs the university's approval (H4), so the
@@ -160,15 +184,17 @@ def describe_case(pool: ConnectionPool, case_id: UUID, user: Actor) -> dict:
     with pool.connection() as conn:
         row = _visible(db.find_case(conn, case_id), user)
         children = db.find_children(conn, case_id)
-    can_consent = _permits(
-        lambda: assert_can_give_public_consent(_for_review(row), user)
-    )
+    case = _for_review(row)
+    can_consent = _permits(lambda: assert_can_give_public_consent(case, user))
+    can_review = _permits(lambda: assert_can_record_review(case, user))
     return (
         row
         | children
+        | _review_state(row)
         | {
             "next_statuses": _next_statuses(row, user),
             "can_give_public_consent": can_consent,
+            "can_record_review": can_review,
         }
     )
 
@@ -196,7 +222,11 @@ def preview_case(pool: ConnectionPool, case_id: UUID, user: Actor) -> dict:
         row
         | children
         | _consent_state(row)
-        | {"discipline": discipline, "correct_category": category}
+        | {
+            "discipline": discipline,
+            "correct_category": category,
+            "organization_name": row["organization"]["name"],
+        }
     )
 
 
@@ -245,7 +275,9 @@ def save_case(
         _check_references(conn, doc)
         stored = _stored_document(conn, row)
         plan = plan_save(stored, doc, row["has_attempts"])
-        db.update_case(conn, case_id, doc)
+        summary = case_save_summary(stored, doc, version + 1)
+        changed = bool(summary["fields"] or summary["sections"])
+        db.update_case(conn, case_id, doc, changed)
         db.apply_plan(conn, case_id, doc, plan)
         audit.record(
             conn,
@@ -254,7 +286,7 @@ def save_case(
             "case",
             case_id,
             row["organization_id"],
-            case_save_summary(stored, doc, version + 1),
+            summary,
         )
 
 
@@ -338,4 +370,49 @@ def give_public_consent(
             case_id,
             row["organization_id"],
             {"version": row["version"]},
+        )
+
+
+# Record who clinically reviewed the case and when (H6). Allowed in
+# any status, so a published case can be re-reviewed without going
+# back to draft; the date must cover the current content.
+def record_clinical_review(
+    pool: ConnectionPool,
+    case_id: UUID,
+    user: Actor,
+    name: str,
+    credentials: str,
+    reviewed_on: date,
+) -> None:
+    with transaction(pool) as conn:
+        row = _visible(db.lock_case(conn, case_id), user)
+        assert_can_record_review(_for_review(row), user)
+        check_review_date(reviewed_on, _utc_day(row), utc_now().date())
+        changed = [
+            field
+            for field, old, new in (
+                ("clinicalReviewerName", row["clinical_reviewer_name"], name),
+                (
+                    "clinicalReviewerCredentials",
+                    row["clinical_reviewer_credentials"],
+                    credentials,
+                ),
+                (
+                    "clinicalReviewedOn",
+                    row["clinical_reviewed_on"],
+                    reviewed_on,
+                ),
+            )
+            if old != new
+        ]
+        db.save_clinical_review(conn, case_id, name, credentials, reviewed_on)
+        # Field names only, never the reviewer's name (decision 30)
+        audit.record(
+            conn,
+            user.id,
+            "case.clinical_review",
+            "case",
+            case_id,
+            row["organization_id"],
+            {"fields": changed, "version": row["version"]},
         )
