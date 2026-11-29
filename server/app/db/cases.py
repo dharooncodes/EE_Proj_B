@@ -76,15 +76,19 @@ def list_disciplines(
     ).fetchall()
 
 
-# One visible case with its patient, or None if missing or hidden
+# One visible case with its patient and credit line (H6), or None if
+# missing or hidden
 def find_visible_case(
     conn: Connection, case_id: UUID, org_id: UUID | None
 ) -> dict | None:
     return conn.execute(
         f"""
         select {SUMMARY_COLUMNS}, c.patient_name, c.patient_age,
-               c.patient_sex, c.patient_occupation
+               c.patient_sex, c.patient_occupation,
+               o.name as organization_name, c.clinical_reviewer_name,
+               c.clinical_reviewer_credentials, c.clinical_reviewed_on
           from {CASES_WITH_DISCIPLINE}
+          join organizations o on o.id = c.organization_id
          where {VISIBLE_CASE} and c.id = %(case_id)s
         """,
         {"org_id": org_id, "case_id": case_id},

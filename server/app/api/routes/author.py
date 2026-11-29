@@ -16,6 +16,7 @@ from app.api.author_schemas import (
     CaseStatus,
     ChangeStatus,
     GivePublicConsent,
+    RecordClinicalReview,
     SaveCase,
     StatusChangeOut,
 )
@@ -110,6 +111,25 @@ def give_public_consent(
     pool: ConnectionPool = Pool,
 ):
     authoring.give_public_consent(pool, case_id, user, body.agree_licence)
+    return authoring.describe_case(pool, case_id, user)
+
+
+# Record who clinically reviewed the case and when (H6)
+@router.put("/{case_id}/clinical-review", response_model=AuthorCase)
+def record_clinical_review(
+    body: RecordClinicalReview,
+    user: Actor = Staff,
+    case_id: UUID = CaseId,
+    pool: ConnectionPool = Pool,
+):
+    authoring.record_clinical_review(
+        pool,
+        case_id,
+        user,
+        body.reviewer_name,
+        body.reviewer_credentials,
+        body.reviewed_on,
+    )
     return authoring.describe_case(pool, case_id, user)
 
 

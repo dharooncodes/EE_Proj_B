@@ -4,7 +4,7 @@
 #              and the university's public-share consent (H4).
 
 from dataclasses import replace
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 
 import pytest
 
@@ -20,7 +20,8 @@ NOW = datetime(2026, 10, 19, 12, tzinfo=UTC)
 UNI = "org-uni"
 
 
-# A university-owned, org-only case in the given status
+# A university-owned, org-only, clinically reviewed case in the given
+# status
 def case(status, **overrides):
     row = CaseForReview(
         id="case-1",
@@ -28,6 +29,8 @@ def case(status, **overrides):
         status=status,
         visibility="org",
         correct_category_id="cat-adr",
+        clinical_reviewed_on=date(2026, 10, 1),  # current, after edits
+        content_changed_on=date(2026, 9, 30),
     )
     return replace(row, **overrides)
 
@@ -264,3 +267,66 @@ def test_other_org_admin_cannot_consent():
 def test_consent_refused(row, code):
     with raises_domain(code):
         assert_can_give_public_consent(row, ORG_ADMIN)
+
+
+# --- Clinical review (H6) ---
+
+
+# Publishing needs a review that covers the content and isn't overdue
+@pytest.mark.parametrize(
+    ("overrides", "code"),
+    [
+        ({"clinical_reviewed_on": None}, "CLINICAL_REVIEW_REQUIRED"),
+        ({"content_changed_on": date(2026, 10, 2)}, "REVIEW_BEFORE_EDIT"),
+        (
+            {
+                "clinical_reviewed_on": date(2024, 10, 19),
+                "content_changed_on": date(2024, 10, 1),
+            },
+            "REVIEW_OVERDUE",
+        ),
+    ],
+)
+def test_publish_needs_current_review(overrides, code):
+    with raises_domain(code):
+        transition_case_status(
+            case("in_review", **overrides),
+            "published",
+            ORG_ADMIN,
+            NOW,
+            attested=True,
+        )
+
+
+# A review on the day of the last edit, and one a day short of
+# 24 months old, both still publish
+@pytest.mark.parametrize("reviewed_on", [date(2026, 9, 30), date(2024, 10, 20)])
+def test_publish_with_edge_review_dates(reviewed_on):
+    status, _ = transition_case_status(
+        case(
+            "in_review",
+            clinical_reviewed_on=reviewed_on,
+            content_changed_on=min(reviewed_on, date(2026, 9, 30)),
+        ),
+        "published",
+        ORG_ADMIN,
+        NOW,
+        attested=True,
+    )
+    assert status == "published"
+
+
+# Submitting and sending back never need a review
+@pytest.mark.parametrize(
+    ("before", "after", "who"),
+    [("draft", "in_review", AUTHOR), ("in_review", "draft", ORG_ADMIN)],
+)
+def test_review_only_needed_to_publish(before, after, who):
+    status, _ = transition_case_status(
+        case(before, clinical_reviewed_on=None),
+        after,
+        who,
+        NOW,
+        attested=True,
+    )
+    assert status == after

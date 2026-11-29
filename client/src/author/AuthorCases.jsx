@@ -1,7 +1,7 @@
 // Author:      Wajid Ali Saleem Chaudhry
 // Description: Cases the caller writes for their organisation (every
-//              org for admins), filtered by status, with New case.
-//              Staff only; loaded on demand.
+//              org for admins), filtered by status or overdue clinical
+//              review (H6), with New case. Staff only; loaded on demand.
 
 import { useState } from "react"
 import { Link } from "react-router"
@@ -12,6 +12,7 @@ import { useProfile } from "../auth/profile.js"
 import { DELETED_USER } from "../lib/roles.js"
 import { useAuthorCases } from "./authorApi.js"
 import { CaseStatusChip } from "./CaseStatusChip.jsx"
+import { ReviewStateChip } from "./ReviewStateChip.jsx"
 import { STATUS_LABELS } from "./editorShared.js"
 
 const DATE = new Intl.DateTimeFormat(undefined, {
@@ -28,6 +29,12 @@ const FILTERS = [
   })),
 ]
 
+// Pill toggle button look, shared by the filters
+const PILL =
+  "rounded-full border border-line px-3 py-1 text-xs font-semibold " +
+  "uppercase tracking-wider text-muted hover:text-accent " +
+  "aria-pressed:border-accent aria-pressed:text-accent"
+
 // Toggle buttons choosing which statuses the table shows
 function StatusFilter({ value, onChange }) {
   return (
@@ -38,10 +45,7 @@ function StatusFilter({ value, onChange }) {
           type="button"
           aria-pressed={value === filter.status}
           onClick={() => onChange(filter.status)}
-          className="rounded-full border border-line px-3 py-1 text-xs
-            font-semibold uppercase tracking-wider text-muted
-            hover:text-accent aria-pressed:border-accent
-            aria-pressed:text-accent"
+          className={PILL}
         >
           {filter.label}
         </button>
@@ -61,6 +65,7 @@ function CaseTable({ cases, showOrg }) {
           </th>
           <th scope="col">Status</th>
           <th scope="col">Visibility</th>
+          <th scope="col">Clinical review</th>
           {showOrg && <th scope="col">Organisation</th>}
           <th scope="col">Author</th>
           <th scope="col" className="text-right">
@@ -89,6 +94,9 @@ function CaseTable({ cases, showOrg }) {
             <td>
               <Chip>{row.visibility === "public" ? "Public" : "Org only"}</Chip>
             </td>
+            <td>
+              <ReviewStateChip state={row.reviewState} />
+            </td>
             {showOrg && <td>{row.organization.name}</td>}
             <td className="text-muted">{row.authorName ?? DELETED_USER}</td>
             <td className="text-right text-muted">
@@ -104,8 +112,12 @@ function CaseTable({ cases, showOrg }) {
 // The author's case list
 export function AuthorCases() {
   const [status, setStatus] = useState(null)
+  const [overdueOnly, setOverdueOnly] = useState(false)
   const cases = useAuthorCases(status)
   const { data: profile } = useProfile()
+  const shown = overdueOnly
+    ? cases.data?.filter((row) => row.reviewState === "overdue")
+    : cases.data
 
   return (
     <section className="mx-auto w-full max-w-6xl space-y-6 p-6">
@@ -127,7 +139,17 @@ export function AuthorCases() {
           </Link>
         }
       />
-      <StatusFilter value={status} onChange={setStatus} />
+      <div className="flex flex-wrap items-center gap-2">
+        <StatusFilter value={status} onChange={setStatus} />
+        <button
+          type="button"
+          aria-pressed={overdueOnly}
+          onClick={() => setOverdueOnly(!overdueOnly)}
+          className={PILL}
+        >
+          Review overdue
+        </button>
+      </div>
       {cases.isPending && <Loading />}
       {cases.isError && (
         <LoadError
@@ -135,7 +157,10 @@ export function AuthorCases() {
           onRetry={() => cases.refetch()}
         />
       )}
-      {cases.data?.length === 0 && (
+      {shown?.length === 0 && overdueOnly && (
+        <p className="text-muted">No overdue clinical reviews.</p>
+      )}
+      {shown?.length === 0 && !overdueOnly && (
         <p className="text-muted">
           No cases here yet.{" "}
           <Link to="/author/cases/new" className="text-accent hover:underline">
@@ -144,8 +169,8 @@ export function AuthorCases() {
           .
         </p>
       )}
-      {cases.data?.length > 0 && (
-        <CaseTable cases={cases.data} showOrg={profile.role === "admin"} />
+      {shown?.length > 0 && (
+        <CaseTable cases={shown} showOrg={profile.role === "admin"} />
       )}
     </section>
   )

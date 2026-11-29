@@ -1,11 +1,13 @@
 # Author:      Wajid Ali Saleem Chaudhry
 # Description: Case lifecycle draft -> in_review -> published (S12).
 #              Decides whether a status change or a university's
-#              public-share consent (H4) is allowed.
+#              public-share consent (H4) is allowed; publishing also
+#              needs a current clinical review (H6).
 
 from datetime import datetime
 from types import MappingProxyType
 
+from app.domain.clinical_review import check_publishable_review
 from app.domain.errors import DomainError
 from app.domain.models import Actor, CaseForReview, StatusChange
 
@@ -69,6 +71,8 @@ def transition_case_status(
         )
     if next_status == "published" and not case.correct_category_id:
         raise DomainError("MISSING_ANSWER", "Set the correct answer first")
+    if next_status == "published":
+        check_publishable_review(case, now.date())
     if next_status in NEEDS_ATTESTATION and not attested:
         raise DomainError(
             "ATTESTATION_REQUIRED",

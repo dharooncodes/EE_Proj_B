@@ -4,7 +4,7 @@
 #              confirmation and the deletion summary. Every field that
 #              leaves the server is listed here (S8).
 
-from datetime import datetime
+from datetime import date, datetime
 from typing import Annotated, Literal
 from uuid import UUID
 
@@ -90,6 +90,11 @@ class ExportCase(ApiModel):
     patient_age: int
     patient_sex: str
     patient_occupation: str | None
+    # Clinical review (H6): the university's own content metadata
+    clinical_reviewer_name: str | None
+    clinical_reviewer_credentials: str | None
+    clinical_reviewed_on: date | None
+    content_changed_at: datetime
     history: list[HistoryOut]
     vitals: list[VitalOut]
     timeline: list[TimelineOut]

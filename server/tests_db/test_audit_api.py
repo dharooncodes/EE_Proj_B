@@ -5,6 +5,7 @@
 #              table is append-only and GET /admin/audit pages it.
 
 import uuid
+from datetime import UTC, datetime
 
 import psycopg
 import pytest
@@ -222,6 +223,33 @@ def test_public_consent(client, admin_db, since, discipline):
     assert str(row["actor_id"]) == ORG_ADMIN
     assert str(row["organization_id"]) == NORTHFIELD
     assert row["summary"] == {"version": case["version"]}
+
+
+# A clinical review is logged with changed field names, never the
+# reviewer's name or credentials (H6, decision 30)
+def test_clinical_review(client, admin_db, since, discipline):
+    case = create(client, discipline)
+    url = f"/author/cases/{case['id']}/clinical-review"
+    body = {
+        "reviewerName": "Dr Secret Name",
+        "reviewerCredentials": "MBBS",
+        "reviewedOn": datetime.now(UTC).date().isoformat(),
+    }
+    assert call(client, ORG_ADMIN, "put", url, body).status_code == 200
+    body["reviewerCredentials"] = "MBBS, MRCP"
+    assert call(client, ORG_ADMIN, "put", url, body).status_code == 200
+    first, second = rows_since(admin_db, since, "case.clinical_review")
+    assert str(first["organization_id"]) == NORTHFIELD
+    assert first["summary"] == {
+        "fields": [
+            "clinicalReviewerName",
+            "clinicalReviewerCredentials",
+            "clinicalReviewedOn",
+        ],
+        "version": case["version"],
+    }
+    assert second["summary"]["fields"] == ["clinicalReviewerCredentials"]
+    assert "Secret" not in str(first["summary"])
 
 
 # --- Org and member actions ---

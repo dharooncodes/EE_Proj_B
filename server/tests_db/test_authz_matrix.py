@@ -9,6 +9,7 @@ import logging
 import time
 import uuid
 from collections.abc import Callable
+from datetime import UTC, datetime
 from typing import NamedTuple
 
 import psycopg
@@ -234,14 +235,31 @@ def create_case(client, issuer, author_id: str, refs: dict) -> str:
     return res.json()["id"]
 
 
-# Move a case through the API; asserts it worked
+# Move a case through the API (recording today's clinical review
+# before a publish); asserts it worked
 def move(client, issuer, user_id: str, case_id: str, to: str) -> None:
+    if to == "published":
+        res = client.put(
+            f"/author/cases/{case_id}/clinical-review",
+            json=review_body(),
+            headers=auth(issuer, user_id),
+        )
+        assert res.status_code == 200, res.text
     res = client.post(
         f"/author/cases/{case_id}/status",
         json={"to": to, "attestNoPatientData": True},
         headers=auth(issuer, user_id),
     )
     assert res.status_code == 200, res.text
+
+
+# A clinical review (H6) dated today
+def review_body() -> dict:
+    return {
+        "reviewerName": "Dr Ada Reviewer",
+        "reviewerCredentials": "MBBS, MRCP",
+        "reviewedOn": datetime.now(UTC).date().isoformat(),
+    }
 
 
 # Delete everything this file made; seed rows are never touched
@@ -682,6 +700,13 @@ ROWS = [
         "/author/cases/{case_id}/public-consent",
         U1_CONSENT,
         fresh_u1_public_review,
+    ),
+    Row(
+        "record clinical review",
+        "PUT",
+        "/author/cases/{case_id}/clinical-review",
+        U1_CASE,
+        fresh_u1_draft(lambda _w: review_body()),
     ),
     Row(
         "status history",
