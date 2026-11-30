@@ -222,7 +222,9 @@ def test_export_needs_a_sign_in(client):
 # Each export reads every table, so a user gets 5 an hour
 def test_export_is_rate_limited(pool, issuer, committed):
     committed.account(ME)
-    app = create_app(pool, issuer.verifier, limiter=RateLimiter())
+    # Frozen clock: the window can't roll over partway through
+    limiter = RateLimiter(clock=lambda: 0.0)
+    app = create_app(pool, issuer.verifier, limiter=limiter)
     with TestClient(app) as limited:
         auth = issuer.auth(ME)
         codes = [

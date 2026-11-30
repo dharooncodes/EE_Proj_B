@@ -26,10 +26,12 @@ def issuer():
     return TestIssuer()
 
 
-# A fresh app with rate limits on (and a crashing route for the 500)
+# A fresh app with rate limits on (and a crashing route for the 500).
+# The clock is frozen so no window can roll over partway through a test.
 def limited_app(issuer, **options):
+    limiter = RateLimiter(clock=lambda: 0.0)
     app = create_app(
-        NoProfilePool(), issuer.verifier, limiter=RateLimiter(), **options
+        NoProfilePool(), issuer.verifier, limiter=limiter, **options
     )
 
     # Crash with a message that must not reach the client
