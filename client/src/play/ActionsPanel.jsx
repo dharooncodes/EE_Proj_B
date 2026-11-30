@@ -46,6 +46,12 @@ export function ActionsPanel({ briefing, session, playable, action }) {
   )
   const consults = briefing.actions.filter((a) => a.kind === "consult")
   const hintsLeft = session.hintLimit - session.hintsUsed
+  // A result arriving now is read out (4.1.3); ones already there
+  // when the page opened are not, and the popup reads a consultant's
+  const [atStart] = useState(session.actions.length)
+  const newest =
+    session.actions.length > atStart ? session.actions.at(-1) : null
+  const latest = newest?.kind === "consult" ? null : newest
 
   // Costly actions ask first; the rest go straight through
   const take = (item) =>
@@ -53,6 +59,9 @@ export function ActionsPanel({ briefing, session, playable, action }) {
 
   return (
     <div className="space-y-6">
+      <p role="status" className="sr-only">
+        {latest && `${latest.label}: added to your evidence`}
+      </p>
       <section aria-labelledby="actions-heading" className="space-y-2">
         <PanelHeading id="actions-heading">Investigate</PanelHeading>
         {investigations.map((item) => (

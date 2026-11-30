@@ -6,12 +6,14 @@
 import { Link, useParams } from "react-router"
 import { PageHeader } from "../components/PageHeader.jsx"
 import { LEGAL_PAGES, TERMS_VERSION } from "../content/legal.js"
+import { usePageTitle } from "../lib/usePageTitle.js"
 import { NotFound } from "./NotFound.jsx"
 
 // One legal page; unknown names get the normal 404 page
 export function Legal() {
   const { doc } = useParams()
   const page = Object.hasOwn(LEGAL_PAGES, doc) ? LEGAL_PAGES[doc] : null
+  usePageTitle(page?.title)
   if (!page) return <NotFound />
 
   return (

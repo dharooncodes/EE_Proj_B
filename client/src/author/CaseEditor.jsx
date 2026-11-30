@@ -12,6 +12,8 @@ import { ConfirmDialog } from "../components/ConfirmDialog.jsx"
 import { LoadError, Loading } from "../components/Loading.jsx"
 import { ApiError } from "../lib/api.js"
 import { errorText } from "../lib/errors.js"
+import { useScrollClearance } from "../lib/useScrollClearance.js"
+import { usePageTitle } from "../lib/usePageTitle.js"
 import { NotFound } from "../pages/NotFound.jsx"
 import {
   useAuthorCase,
@@ -31,7 +33,12 @@ import {
 import { CaseHistory } from "./CaseHistory.jsx"
 import { ClinicalReview } from "./ClinicalReview.jsx"
 import { CaseStatusChip } from "./CaseStatusChip.jsx"
-import { EditorContext, SECTIONS, sectionOf } from "./editorShared.js"
+import {
+  EditorContext,
+  SECTIONS,
+  problemLabel,
+  sectionOf,
+} from "./editorShared.js"
 import { EditorSections } from "./EditorSections.jsx"
 
 const BUTTON =
@@ -86,7 +93,7 @@ function ProblemList({ problems, title, onJump }) {
               onClick={focusField(problem.field)}
               className="text-accent hover:underline"
             >
-              {problem.field}
+              {problemLabel(problem.field)}
             </a>
             : {problem.message}
           </li>
@@ -198,8 +205,10 @@ function EditorForm({ doc }) {
 
   const body = toSaveBody(state)
   const dirty = JSON.stringify(body) !== JSON.stringify(toSaveBody(initial))
+  usePageTitle(doc && `Editing: ${state.title.trim() || "Untitled case"}`)
   const blocker = useUnsavedGuard(dirty, skipGuard)
   const readOnly = doc !== null && doc.status !== "draft"
+  const statusBar = useScrollClearance("top")
   const lastError = [create, save, changeStatus, remove].find(
     (m) => m.isError,
   )?.error
@@ -354,6 +363,7 @@ function EditorForm({ doc }) {
 
         <div className="min-w-0 space-y-5">
           <div
+            ref={statusBar}
             className="sticky top-0 z-10 flex flex-wrap items-center gap-3
               rounded-2xl border border-line bg-panel/95 p-4
               backdrop-blur-md"

@@ -55,8 +55,12 @@ describe("Disciplines", () => {
     expect(screen.queryByRole("region", { name: "Coming soon" })).toBeNull()
 
     await userEvent.clear(screen.getByRole("searchbox"))
+    const status = screen.getByRole("status")
+    expect(status).toBeEmptyDOMElement()
     await userEvent.type(screen.getByRole("searchbox"), "zebra")
-    screen.getByText("No specialties with cases match “zebra”.")
+    expect(screen.getByText("No specialties with cases match “zebra”.")).toBe(
+      status,
+    )
   })
 
   // A short list has full cards (with progress) and no search box
@@ -350,9 +354,11 @@ describe("CaseList", () => {
     screen.getByText("A Fall at Home")
     expect(screen.queryByText(CASE.title)).toBeNull()
 
+    const status = screen.getByRole("status")
+    expect(status).toBeEmptyDOMElement()
     await userEvent.clear(search)
     await userEvent.type(search, "zebra")
-    screen.getByText("No cases match “zebra”.")
+    expect(screen.getByText("No cases match “zebra”.")).toBe(status)
   })
 
   it("is accessible", async () => {

@@ -4,6 +4,7 @@
 
 import { useState } from "react"
 import { Link } from "react-router"
+import { TableScroll } from "../components/TableScroll.jsx"
 import { useProfile } from "../auth/profile.js"
 import { LoadError, Loading } from "../components/Loading.jsx"
 import { PageHeader } from "../components/PageHeader.jsx"
@@ -48,7 +49,10 @@ function PeriodChoice({ period, onChange }) {
 // Rank, nickname and points; the viewer's row is marked "You"
 function Board({ rows }) {
   return (
-    <div className="overflow-x-auto rounded-2xl border border-line bg-panel">
+    <TableScroll
+      label="Leaderboard table"
+      className="rounded-2xl border border-line bg-panel"
+    >
       <table className="w-full text-left">
         <caption className="sr-only">Players ranked by points</caption>
         <thead className="text-xs uppercase tracking-wider text-muted">
@@ -89,7 +93,7 @@ function Board({ rows }) {
           ))}
         </tbody>
       </table>
-    </div>
+    </TableScroll>
   )
 }
 

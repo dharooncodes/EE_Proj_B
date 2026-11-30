@@ -2,8 +2,9 @@
 // Description: Page frame shared by every route — header with logo,
 //              main nav, theme toggle and Staff/account menus (or
 //              sign-in when signed out); the moving ECG line behind
-//              the page; footer with the disclaimer and About; the
-//              sign-in modal.
+//              the page; footer with the disclaimer, About and the
+//              animation toggle; the sign-in modal. Also titles and
+//              focuses each new page.
 
 import { useEffect } from "react"
 import { Link, NavLink, Outlet, useLocation } from "react-router"
@@ -15,6 +16,9 @@ import { DisclaimerLink } from "../components/Disclaimer.jsx"
 import { LEGAL_LINKS } from "../content/legal.js"
 import { ThemeToggle } from "../components/ThemeToggle.jsx"
 import { applySettings } from "../theme/uiSettings.js"
+import { EcgToggle } from "./EcgToggle.jsx"
+import { useFocusRescue } from "./useFocusRescue.js"
+import { useRouteChange } from "./useRouteChange.js"
 
 // Logo mark + wordmark, linking home
 function Logo() {
@@ -160,6 +164,8 @@ function SettingsSync() {
 // Header, routed page, footer
 export function AppShell() {
   const { session } = useAuth()
+  useRouteChange()
+  useFocusRescue()
   return (
     <div className="grid-bg flex min-h-screen flex-col">
       <a
@@ -216,6 +222,7 @@ export function AppShell() {
           >
             About Us
           </NavLink>
+          <EcgToggle />
         </div>
         <span>&copy; 2026 EmberEngine.gg</span>
       </footer>

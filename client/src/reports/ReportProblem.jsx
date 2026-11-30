@@ -46,21 +46,17 @@ export function ReportProblem({ caseId }) {
         Report a problem with this case
       </button>
       <Modal open={open} onClose={close} title="Report a problem">
+        {/* On the page before it has text, so the text is announced */}
+        <p role="status" className={sent ? "text-sm" : "sr-only"}>
+          {sent &&
+            "Thank you. The team who look after this case will review " +
+              "your report. They won't see your name."}
+        </p>
         {sent ? (
-          <div className="space-y-6">
-            <p role="status" className="text-sm">
-              Thank you. The team who look after this case will review your
-              report. They won&apos;t see your name.
-            </p>
-            <div className="flex justify-end">
-              <button
-                type="button"
-                onClick={close}
-                className={SECONDARY_BUTTON}
-              >
-                Close
-              </button>
-            </div>
+          <div className="mt-6 flex justify-end">
+            <button type="button" onClick={close} className={SECONDARY_BUTTON}>
+              Close
+            </button>
           </div>
         ) : (
           <form onSubmit={submit} className="space-y-4">

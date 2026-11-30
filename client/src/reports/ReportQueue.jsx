@@ -5,6 +5,7 @@
 //              portal and the command centre; reporters stay anonymous.
 
 import { useId, useState } from "react"
+import { TableScroll } from "../components/TableScroll.jsx"
 import { SECONDARY_BUTTON } from "../components/buttonStyle.js"
 import { FIELD_CLASS } from "../components/fieldStyle.js"
 import { LoadError, Loading } from "../components/Loading.jsx"
@@ -196,7 +197,7 @@ export function ReportQueue({ showOrg = false }) {
         </p>
       )}
       {data?.reports.length > 0 && (
-        <div className="overflow-x-auto">
+        <TableScroll label="Reports table">
           <table className="w-full text-left text-sm">
             <thead className="text-xs uppercase tracking-wider text-muted">
               <tr className="border-b border-line">
@@ -222,7 +223,7 @@ export function ReportQueue({ showOrg = false }) {
               ))}
             </tbody>
           </table>
-        </div>
+        </TableScroll>
       )}
       {data && data.total > data.pageSize && (
         <nav

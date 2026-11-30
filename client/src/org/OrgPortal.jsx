@@ -5,6 +5,7 @@
 //              retention period. Staff only; loaded on demand.
 
 import { useState } from "react"
+import { TableScroll } from "../components/TableScroll.jsx"
 import { useProfile } from "../auth/profile.js"
 import { ConfirmDialog } from "../components/ConfirmDialog.jsx"
 import { FIELD_CLASS } from "../components/fieldStyle.js"
@@ -214,30 +215,32 @@ function Members() {
         </p>
       )}
       {members.data && (
-        <table className="w-full text-left text-sm">
-          <thead className="text-xs uppercase tracking-wider text-muted">
-            <tr className="border-b border-line">
-              <th scope="col" className="py-2">
-                Member
-              </th>
-              <th scope="col">Role</th>
-              <th scope="col">Joined</th>
-              <th scope="col">
-                <span className="sr-only">Actions</span>
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {members.data.map((member) => (
-              <MemberRow
-                key={member.id}
-                member={member}
-                isMe={member.id === profile.id}
-                onRemove={setRemoving}
-              />
-            ))}
-          </tbody>
-        </table>
+        <TableScroll label="Members table">
+          <table className="w-full text-left text-sm">
+            <thead className="text-xs uppercase tracking-wider text-muted">
+              <tr className="border-b border-line">
+                <th scope="col" className="py-2">
+                  Member
+                </th>
+                <th scope="col">Role</th>
+                <th scope="col">Joined</th>
+                <th scope="col">
+                  <span className="sr-only">Actions</span>
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {members.data.map((member) => (
+                <MemberRow
+                  key={member.id}
+                  member={member}
+                  isMe={member.id === profile.id}
+                  onRemove={setRemoving}
+                />
+              ))}
+            </tbody>
+          </table>
+        </TableScroll>
       )}
       <ConfirmDialog
         open={removing !== null}

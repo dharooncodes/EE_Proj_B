@@ -53,7 +53,7 @@ export function PronounsForm({ profile }) {
                 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-ring
                 ${
                   choice === value
-                    ? "border-accent-2 bg-accent-2-soft font-bold text-ink"
+                    ? "border-accent-2-ink bg-accent-2-soft font-bold text-ink"
                     : "border-line-strong text-ink-2 hover:border-accent"
                 }`}
             >

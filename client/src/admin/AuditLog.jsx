@@ -4,6 +4,7 @@
 //              and organisation, 50 to a page. Internal admins only.
 
 import { useId, useState } from "react"
+import { TableScroll } from "../components/TableScroll.jsx"
 import { FIELD_CLASS } from "../components/fieldStyle.js"
 import { LoadError, Loading } from "../components/Loading.jsx"
 import { counted } from "../lib/plural.js"
@@ -124,7 +125,7 @@ export function AuditLog({ orgs }) {
         <p className="text-muted">Nothing recorded for these filters.</p>
       )}
       {audit.data?.events.length > 0 && (
-        <div className="overflow-x-auto">
+        <TableScroll label="Audit log table">
           <table className="w-full text-left text-sm">
             <thead className="text-xs uppercase tracking-wider text-muted">
               <tr className="border-b border-line">
@@ -142,7 +143,7 @@ export function AuditLog({ orgs }) {
               ))}
             </tbody>
           </table>
-        </div>
+        </TableScroll>
       )}
       {audit.data && (
         <nav

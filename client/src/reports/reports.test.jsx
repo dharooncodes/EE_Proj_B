@@ -77,9 +77,9 @@ describe("Report a problem", () => {
     )
     const { container } = renderWithQuery(<ReportProblem caseId="c1" />)
     const dialog = await send()
-    expect(
-      await within(dialog).findByText(/won't see your name/),
-    ).toBeInTheDocument()
+    // Sending is still in flight: the empty region is already there
+    const region = within(dialog).getByRole("status")
+    expect(await within(dialog).findByText(/won't see your name/)).toBe(region)
     expect(bodies).toEqual([{ category: "wording", details: "Typo" }])
     expect(await a11yViolations(container)).toEqual([])
   })

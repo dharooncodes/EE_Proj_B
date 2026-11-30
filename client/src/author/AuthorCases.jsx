@@ -5,6 +5,7 @@
 
 import { useState } from "react"
 import { Link } from "react-router"
+import { TableScroll } from "../components/TableScroll.jsx"
 import { Chip } from "../components/Chip.jsx"
 import { LoadError, Loading } from "../components/Loading.jsx"
 import { PageHeader } from "../components/PageHeader.jsx"
@@ -57,55 +58,59 @@ function StatusFilter({ value, onChange }) {
 // The case table; admins also see which org owns each case
 function CaseTable({ cases, showOrg }) {
   return (
-    <table className="w-full text-left text-sm">
-      <thead className="text-xs uppercase tracking-wider text-muted">
-        <tr className="border-b border-line">
-          <th scope="col" className="py-2">
-            Case
-          </th>
-          <th scope="col">Status</th>
-          <th scope="col">Visibility</th>
-          <th scope="col">Clinical review</th>
-          {showOrg && <th scope="col">Organisation</th>}
-          <th scope="col">Author</th>
-          <th scope="col" className="text-right">
-            Last edited
-          </th>
-        </tr>
-      </thead>
-      <tbody>
-        {cases.map((row) => (
-          <tr key={row.id} className="border-b border-line">
-            <td className="py-3">
-              <Link
-                to={`/author/cases/${row.id}`}
-                className="text-accent hover:underline"
-              >
-                {row.title}
-              </Link>
-              <span className="block text-xs text-muted">
-                {row.discipline.name}
-                {row.hasAttempts && " · played"}
-              </span>
-            </td>
-            <td>
-              <CaseStatusChip status={row.status} />
-            </td>
-            <td>
-              <Chip>{row.visibility === "public" ? "Public" : "Org only"}</Chip>
-            </td>
-            <td>
-              <ReviewStateChip state={row.reviewState} />
-            </td>
-            {showOrg && <td>{row.organization.name}</td>}
-            <td className="text-muted">{row.authorName ?? DELETED_USER}</td>
-            <td className="text-right text-muted">
-              v{row.version} · {DATE.format(new Date(row.updatedAt))}
-            </td>
+    <TableScroll label="Cases table">
+      <table className="w-full text-left text-sm">
+        <thead className="text-xs uppercase tracking-wider text-muted">
+          <tr className="border-b border-line">
+            <th scope="col" className="py-2">
+              Case
+            </th>
+            <th scope="col">Status</th>
+            <th scope="col">Visibility</th>
+            <th scope="col">Clinical review</th>
+            {showOrg && <th scope="col">Organisation</th>}
+            <th scope="col">Author</th>
+            <th scope="col" className="text-right">
+              Last edited
+            </th>
           </tr>
-        ))}
-      </tbody>
-    </table>
+        </thead>
+        <tbody>
+          {cases.map((row) => (
+            <tr key={row.id} className="border-b border-line">
+              <td className="py-3">
+                <Link
+                  to={`/author/cases/${row.id}`}
+                  className="text-accent hover:underline"
+                >
+                  {row.title}
+                </Link>
+                <span className="block text-xs text-muted">
+                  {row.discipline.name}
+                  {row.hasAttempts && " · played"}
+                </span>
+              </td>
+              <td>
+                <CaseStatusChip status={row.status} />
+              </td>
+              <td>
+                <Chip>
+                  {row.visibility === "public" ? "Public" : "Org only"}
+                </Chip>
+              </td>
+              <td>
+                <ReviewStateChip state={row.reviewState} />
+              </td>
+              {showOrg && <td>{row.organization.name}</td>}
+              <td className="text-muted">{row.authorName ?? DELETED_USER}</td>
+              <td className="text-right text-muted">
+                v{row.version} · {DATE.format(new Date(row.updatedAt))}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </TableScroll>
   )
 }
 

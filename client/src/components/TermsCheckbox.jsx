@@ -34,7 +34,7 @@ export function TermsCheckbox({ checked, onChange }) {
         >
           privacy notice
         </a>
-        .
+        . (Both links open in a new tab.)
       </label>
     </div>
   )

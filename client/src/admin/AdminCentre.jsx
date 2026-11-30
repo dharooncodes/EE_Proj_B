@@ -5,6 +5,7 @@
 //              demand.
 
 import { useId, useState } from "react"
+import { TableScroll } from "../components/TableScroll.jsx"
 import { useProfile } from "../auth/profile.js"
 import { STATUS_LABELS } from "../author/editorShared.js"
 import { FIELD_CLASS } from "../components/fieldStyle.js"
@@ -202,46 +203,48 @@ function Organisations({ orgs }) {
         />
       )}
       {orgs.data && (
-        <table className="w-full text-left text-sm">
-          <thead className="text-xs uppercase tracking-wider text-muted">
-            <tr className="border-b border-line">
-              <th scope="col" className="py-2">
-                Name
-              </th>
-              <th scope="col">Type</th>
-              <th scope="col">Join code</th>
-              <th scope="col">Idle deletion</th>
-              <th scope="col" className="text-right">
-                Members
-              </th>
-              <th scope="col" className="text-right">
-                <span className="sr-only">Offboarding</span>
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {orgs.data.map((org) => (
-              <tr key={org.id} className="border-b border-line">
-                <td className="py-3">{org.name}</td>
-                <td className="capitalize">{org.type}</td>
-                <td className="font-mono">{org.joinCode ?? "—"}</td>
-                <td className="py-2">
-                  {org.type === "university" ? (
-                    <RetentionControl org={org} />
-                  ) : (
-                    periodText(org.effectiveIdleDays)
-                  )}
-                </td>
-                <td className="text-right">{org.memberCount}</td>
-                <td className="py-2 pl-3">
-                  {org.type === "university" && (
-                    <OrgActions org={org} onDeleted={setDeleted} />
-                  )}
-                </td>
+        <TableScroll label="Organisations table">
+          <table className="w-full text-left text-sm">
+            <thead className="text-xs uppercase tracking-wider text-muted">
+              <tr className="border-b border-line">
+                <th scope="col" className="py-2">
+                  Name
+                </th>
+                <th scope="col">Type</th>
+                <th scope="col">Join code</th>
+                <th scope="col">Idle deletion</th>
+                <th scope="col" className="text-right">
+                  Members
+                </th>
+                <th scope="col" className="text-right">
+                  <span className="sr-only">Offboarding</span>
+                </th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {orgs.data.map((org) => (
+                <tr key={org.id} className="border-b border-line">
+                  <td className="py-3">{org.name}</td>
+                  <td className="capitalize">{org.type}</td>
+                  <td className="font-mono">{org.joinCode ?? "—"}</td>
+                  <td className="py-2">
+                    {org.type === "university" ? (
+                      <RetentionControl org={org} />
+                    ) : (
+                      periodText(org.effectiveIdleDays)
+                    )}
+                  </td>
+                  <td className="text-right">{org.memberCount}</td>
+                  <td className="py-2 pl-3">
+                    {org.type === "university" && (
+                      <OrgActions org={org} onDeleted={setDeleted} />
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </TableScroll>
       )}
       <p role="status" className="text-sm text-muted">
         {deleted &&
@@ -393,31 +396,33 @@ function Users({ orgs }) {
         <p className="text-muted">Nobody matches that search.</p>
       )}
       {users.data?.users.length > 0 && (
-        <table className="w-full text-left text-sm">
-          <thead className="text-xs uppercase tracking-wider text-muted">
-            <tr className="border-b border-line">
-              <th scope="col" className="py-2">
-                User
-              </th>
-              <th scope="col">Role</th>
-              <th scope="col">Organisation</th>
-              <th scope="col">
-                <span className="sr-only">Save</span>
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {users.data.users.map((user) => (
-              <UserRow
-                // Re-key on the saved values so the selects reset
-                key={`${user.id}-${user.role}-${user.organization?.id}`}
-                user={user}
-                orgs={orgs}
-                isMe={user.id === profile.id}
-              />
-            ))}
-          </tbody>
-        </table>
+        <TableScroll label="Users table">
+          <table className="w-full text-left text-sm">
+            <thead className="text-xs uppercase tracking-wider text-muted">
+              <tr className="border-b border-line">
+                <th scope="col" className="py-2">
+                  User
+                </th>
+                <th scope="col">Role</th>
+                <th scope="col">Organisation</th>
+                <th scope="col">
+                  <span className="sr-only">Save</span>
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {users.data.users.map((user) => (
+                <UserRow
+                  // Re-key on the saved values so the selects reset
+                  key={`${user.id}-${user.role}-${user.organization?.id}`}
+                  user={user}
+                  orgs={orgs}
+                  isMe={user.id === profile.id}
+                />
+              ))}
+            </tbody>
+          </table>
+        </TableScroll>
       )}
       {users.data && (
         <nav

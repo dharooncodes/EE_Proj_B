@@ -40,23 +40,23 @@ function Field({ label, ...props }) {
   )
 }
 
-// Error or success line under a form, announced to screen readers
-function Status({ error, notice }) {
-  if (error) {
-    return (
-      <p role="alert" className="text-sm text-danger">
-        {error}
-      </p>
-    )
-  }
-  if (notice) {
-    return (
-      <p role="status" className="text-sm text-accent">
-        {notice}
-      </p>
-    )
-  }
-  return null
+// Error line under a form, announced to screen readers
+function Status({ error }) {
+  if (!error) return null
+  return (
+    <p role="alert" className="text-sm text-danger">
+      {error}
+    </p>
+  )
+}
+
+// Success line. Rendered before it has text, so the text is announced
+function Notice({ text }) {
+  return (
+    <p role="status" className={text ? "text-sm text-accent" : "sr-only"}>
+      {text}
+    </p>
+  )
 }
 
 // Run an auth call; returns the Supabase error, or a thrown one
@@ -185,39 +185,44 @@ function RegisterForm() {
     )
   }
 
-  if (form.notice) return <Status notice={form.notice} />
-
   return (
-    <form onSubmit={submit} className="space-y-4">
-      <Field label="Email" name="email" type="email" autoComplete="email" />
-      <Field
-        label="Password (at least 8 characters)"
-        name="password"
-        type="password"
-        minLength={MIN_PASSWORD}
-        autoComplete="new-password"
-      />
-      {/* Focusable so keyboard users can scroll the full text */}
-      <div
-        role="region"
-        aria-label="Disclaimer and terms"
-        tabIndex={0}
-        className="max-h-32 overflow-y-auto rounded border border-line p-3"
-      >
-        <DisclaimerText />
-      </div>
-      <TermsCheckbox checked={accepted} onChange={setAccepted} />
-      <AgeCheckbox checked={oldEnough} onChange={setOldEnough} />
-      {form.widget}
-      <Status error={form.error} />
-      <button
-        type="submit"
-        className={BUTTON}
-        disabled={form.busy || !form.captcha || !accepted || !oldEnough}
-      >
-        {form.busy ? "Creating account…" : "Create account"}
-      </button>
-    </form>
+    <>
+      <Notice text={form.notice} />
+      {!form.notice && (
+        <form onSubmit={submit} className="space-y-4">
+          <Field label="Email" name="email" type="email" autoComplete="email" />
+          <Field
+            label="Password (at least 8 characters)"
+            name="password"
+            type="password"
+            minLength={MIN_PASSWORD}
+            autoComplete="new-password"
+          />
+          {/* Focusable so keyboard users can scroll the full text */}
+          <div
+            role="region"
+            aria-label="Disclaimer and terms"
+            // eslint-disable-next-line jsx-a11y-x/no-noninteractive-tabindex
+            tabIndex={0}
+            className="max-h-32 overflow-y-auto rounded border border-line
+              p-3"
+          >
+            <DisclaimerText />
+          </div>
+          <TermsCheckbox checked={accepted} onChange={setAccepted} />
+          <AgeCheckbox checked={oldEnough} onChange={setOldEnough} />
+          {form.widget}
+          <Status error={form.error} />
+          <button
+            type="submit"
+            className={BUTTON}
+            disabled={form.busy || !form.captcha || !accepted || !oldEnough}
+          >
+            {form.busy ? "Creating account…" : "Create account"}
+          </button>
+        </form>
+      )}
+    </>
   )
 }
 
@@ -251,7 +256,8 @@ function ForgotForm({ onBack }) {
           {form.widget}
         </>
       )}
-      <Status error={form.error} notice={form.notice} />
+      <Status error={form.error} />
+      <Notice text={form.notice} />
       {!form.notice && (
         <button
           type="submit"
@@ -274,14 +280,38 @@ function ForgotForm({ onBack }) {
 
 // --- Modal ---
 
-// Tab button for Sign in / Register
+const TABS = ["login", "register"]
+// The element id of a view's tab
+const tabId = (view) => `auth-tab-${view}`
+
+// The tab an arrow, Home or End key moves to, else null
+function tabForKey(key, view) {
+  if (key === "Home") return TABS[0]
+  if (key === "End") return TABS.at(-1)
+  const step = { ArrowLeft: -1, ArrowRight: 1 }[key]
+  if (!step) return null
+  return TABS[(TABS.indexOf(view) + step + TABS.length) % TABS.length]
+}
+
+// Tab button for Sign in / Register; only the selected one is a tab
+// stop, and the arrow keys move between them
 function Tab({ view, current, onSelect }) {
   const selected = view === current
   return (
     <button
       type="button"
       role="tab"
+      id={tabId(view)}
       aria-selected={selected}
+      aria-controls={selected ? "auth-panel" : undefined}
+      tabIndex={selected ? 0 : -1}
+      onKeyDown={(event) => {
+        const next = tabForKey(event.key, view)
+        if (!next) return
+        event.preventDefault()
+        document.getElementById(tabId(next)).focus()
+        onSelect(next)
+      }}
       onClick={() => onSelect(view)}
       className={`w-1/2 border-b-2 py-2 font-semibold transition-colors ${
         selected
@@ -327,8 +357,12 @@ export function AuthModal() {
           <Tab view="register" current={view} onSelect={show} />
         </div>
       )}
-      {view === "login" && <LoginForm onForgot={() => show("forgot")} />}
-      {view === "register" && <RegisterForm />}
+      {TABS.includes(view) && (
+        <div id="auth-panel" role="tabpanel" aria-labelledby={tabId(view)}>
+          {view === "login" && <LoginForm onForgot={() => show("forgot")} />}
+          {view === "register" && <RegisterForm />}
+        </div>
+      )}
       {view === "forgot" && <ForgotForm onBack={() => show("login")} />}
     </Modal>
   )

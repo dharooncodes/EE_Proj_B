@@ -12,7 +12,9 @@
    quieter second one for progress and "solved" (purple dark, green
    light); everything else is grey. accent-2 fills bars and badges,
    accent-2-ink is its readable text shade. Every text/background pair
-   used together meets WCAG AA (4.5:1); theme.test.jsx checks them. */
+   used together meets WCAG AA (4.5:1). control-line edges text fields
+   and switches, so it needs 3:1 (1.4.11); line-strong is decoration.
+   theme.test.jsx checks them. */
 :root {
   --page: #0a101d;
   --panel: #151f30;
@@ -22,6 +24,7 @@
   --muted: #94a3b8;
   --line: #26354d;
   --line-strong: #334766;
+  --control-line: #5a709a;
   --accent: #10b981;
   --accent-hover: #34d399;
   --on-accent: #0a101d;
@@ -48,6 +51,7 @@
   --muted: #475569;
   --line: #dde1e7;
   --line-strong: #c3c9d2;
+  --control-line: #79818f;
   --accent: #b91c1c;
   --accent-hover: #991b1b;
   --on-accent: #ffffff;
@@ -90,6 +94,7 @@
   --color-muted: var(--muted);
   --color-line: var(--line);
   --color-line-strong: var(--line-strong);
+  --color-control-line: var(--control-line);
   --color-accent: var(--accent);
   --color-accent-hover: var(--accent-hover);
   --color-on-accent: var(--on-accent);
@@ -140,6 +145,13 @@ body {
 :focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: 2px;
+}
+
+/* A route change focuses the new heading so screen readers announce
+   it; it isn't a control, so it gets no ring */
+main:focus-visible,
+main h1[tabindex="-1"]:focus-visible {
+  outline: none;
 }
 
 /* --- Shared effects --- */

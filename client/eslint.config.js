@@ -1,9 +1,10 @@
 // Author:      Wajid Ali Saleem Chaudhry
 // Description: ESLint config for the React client — browser globals,
-//              React hooks and fast-refresh rules, and a ban on raw
-//              HTML (S16, S22).
+//              React hooks, fast-refresh and accessibility rules, and
+//              a ban on raw HTML (S16, S22).
 
 import js from "@eslint/js"
+import jsxA11y from "eslint-plugin-jsx-a11y-x"
 import globals from "globals"
 import reactHooks from "eslint-plugin-react-hooks"
 import reactRefresh from "eslint-plugin-react-refresh"
@@ -17,6 +18,7 @@ export default defineConfig([
       js.configs.recommended,
       reactHooks.configs.flat.recommended,
       reactRefresh.configs.vite,
+      jsxA11y.configs.recommended,
     ],
     languageOptions: {
       globals: globals.browser,
