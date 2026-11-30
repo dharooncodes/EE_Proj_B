@@ -44,6 +44,8 @@ export const fakeAuth = {
     fakeAuth.signUp.mockResolvedValue(ok)
     fakeAuth.resetPasswordForEmail.mockResolvedValue(ok)
     fakeAuth.updateUser.mockResolvedValue(ok)
+    fakeAuth.refreshSession.mockResolvedValue(ok)
+    resetMfa()
   },
 
   getSession: vi.fn(async () => ({
@@ -60,8 +62,9 @@ export const fakeAuth = {
     }
   }),
 
-  signOut: vi.fn(async () => {
-    fakeAuth.setSession(null)
+  // "others" ends other devices' sessions, never this one
+  signOut: vi.fn(async (options) => {
+    if (options?.scope !== "others") fakeAuth.setSession(null)
     return { error: null }
   }),
 
@@ -69,6 +72,68 @@ export const fakeAuth = {
   signUp: vi.fn(),
   resetPasswordForEmail: vi.fn(),
   updateUser: vi.fn(),
+  refreshSession: vi.fn(),
+
+  mfa: {
+    getAuthenticatorAssuranceLevel: vi.fn(),
+    listFactors: vi.fn(),
+    enroll: vi.fn(),
+    challengeAndVerify: vi.fn(),
+    unenroll: vi.fn(),
+  },
+}
+
+// A confirmed authenticator as listFactors returns it
+export function makeFactor(id = "factor-1", name = "Authenticator") {
+  return {
+    id,
+    friendly_name: name,
+    factor_type: "totp",
+    status: "verified",
+    created_at: "2026-11-30T10:00:00Z",
+  }
+}
+
+// Make listFactors report these (unfinished ones only in "all")
+export function setFactors(factors) {
+  fakeAuth.mfa.listFactors.mockResolvedValue({
+    data: {
+      all: factors,
+      totp: factors.filter((factor) => factor.status === "verified"),
+    },
+    error: null,
+  })
+}
+
+// Make the stored session owe a code, or not
+export function setOwesCode(owed) {
+  fakeAuth.mfa.getAuthenticatorAssuranceLevel.mockResolvedValue({
+    data: { currentLevel: "aal1", nextLevel: owed ? "aal2" : "aal1" },
+    error: null,
+  })
+}
+
+// Default MFA answers: no authenticators, nothing owed, calls succeed
+function resetMfa() {
+  setOwesCode(false)
+  setFactors([])
+  fakeAuth.mfa.enroll.mockResolvedValue({
+    data: {
+      id: "factor-new",
+      totp: {
+        qr_code: "data:image/svg+xml;utf-8,<svg></svg>",
+        secret: "JBSWY3DPEHPK3PXP",
+      },
+    },
+    error: null,
+  })
+  // Like Supabase: an accepted code settles the session and says so
+  fakeAuth.mfa.challengeAndVerify.mockImplementation(async () => {
+    setOwesCode(false)
+    fakeAuth.setSession(fakeAuth.session, "MFA_CHALLENGE_VERIFIED")
+    return ok
+  })
+  fakeAuth.mfa.unenroll.mockResolvedValue(ok)
 }
 
 // An Auth error result with this code, as auth-js resolves it

@@ -51,3 +51,13 @@ class TestIssuer:
     # Authorization header for user_id
     def auth(self, user_id, **options):
         return {"Authorization": f"Bearer {self.sign(user_id, **options)}"}
+
+
+# Signs sessions that have already passed two-step sign-in (M4), for
+# tests about something else: admins are refused without it. The rule
+# itself is tested with the plain issuer (tests_db/test_mfa.py).
+class SteppedUpIssuer(TestIssuer):
+    # As TestIssuer.sign, with aal2 unless claims say otherwise
+    def sign(self, user_id, *, claims=None, **options):
+        claims = {"aal": "aal2"} | (claims or {})
+        return super().sign(user_id, claims=claims, **options)

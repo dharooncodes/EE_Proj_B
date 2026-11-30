@@ -1,6 +1,7 @@
 // Author:      Wajid Ali Saleem Chaudhry
 // Description: The "enter your password again" step (password plus
-//              CAPTCHA) shown before a destructive action whose API
+//              CAPTCHA, then the authenticator code if the account
+//              uses one) shown before a destructive action whose API
 //              answered 403 REAUTH_REQUIRED.
 
 import { useId, useState } from "react"
@@ -8,6 +9,9 @@ import { FIELD_CLASS } from "../components/fieldStyle.js"
 import { Turnstile } from "../components/Turnstile.jsx"
 import { authClient } from "../lib/authClient.js"
 import { authErrorMessage } from "./auth.js"
+import { useRecheckOnLeave } from "./codeGate.js"
+import { CodeForm } from "./CodeForm.jsx"
+import { needsCode } from "./mfa.js"
 
 const DANGER_BUTTON =
   "rounded-lg border border-danger px-4 py-2 text-sm font-bold " +
@@ -34,6 +38,8 @@ export function Reauthenticate({
   const [captchaKey, setCaptchaKey] = useState(0)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(null)
+  const [codeStep, setCodeStep] = useState(false)
+  useRecheckOnLeave(codeStep)
 
   // A token, or null when the check expired (it must be redone)
   const onToken = (token) => {
@@ -65,7 +71,19 @@ export function Reauthenticate({
     setCaptcha(null)
     setCaptchaKey((key) => key + 1)
     if (failure) setError(authErrorMessage(failure))
+    // A new password sign-in starts one step down (M4)
+    else if (await needsCode()) setCodeStep(true)
     else onConfirmed()
+  }
+
+  if (codeStep) {
+    return (
+      <CodeForm onVerified={onConfirmed}>
+        <button type="button" onClick={onCancel} className={PLAIN_BUTTON}>
+          Cancel
+        </button>
+      </CodeForm>
+    )
   }
 
   return (

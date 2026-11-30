@@ -13,6 +13,7 @@ from app.api.deps import (
     get_pool,
     limited,
     recent_password,
+    require_second_step,
 )
 from app.api.errors import HttpError
 from app.api.export_schemas import DataExport
@@ -30,7 +31,7 @@ from app.api.ratelimit import (
 )
 from app.api.schemas import CreateProfile, Profile, Stats
 from app.auth.tokens import Identity
-from app.db.users import create_player, find_stats
+from app.db.users import create_player, find_stats, find_user
 from app.domain.age import check_age_confirmed
 from app.domain.models import Actor
 from app.domain.terms import check_terms_version
@@ -58,6 +59,10 @@ def create_profile(
     check_age_confirmed(body.confirmed_min_age, request.app.state.min_age)
     user_id = identity.id
     with pool.connection() as conn:
+        # A repeat call returns the profile, so it needs the code too
+        existing = find_user(conn, user_id)
+        if existing is not None:
+            require_second_step(identity, existing)
         try:
             created = create_player(
                 conn,

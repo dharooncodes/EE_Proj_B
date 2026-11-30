@@ -14,7 +14,7 @@ from app.domain.errors import DomainError
 from app.domain.models import Actor
 from app.main import create_app
 from app.services import leaderboard
-from tests.helpers import TestIssuer
+from tests.helpers import SteppedUpIssuer
 from tests_db.helpers import API_URL, email_for, error_code
 
 ADMIN_ID = "11111111-1111-4111-8111-000000000001"
@@ -45,7 +45,7 @@ def pool():
 # One throwaway signing key for this file
 @pytest.fixture(scope="module")
 def issuer():
-    return TestIssuer()
+    return SteppedUpIssuer()
 
 
 # The app under test, rate limits off

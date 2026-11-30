@@ -10,12 +10,13 @@ from psycopg import Connection
 USER_NAME = "coalesce(u.display_name, u.email)"
 
 
-# Profile with role and org (S3), or None if not yet created
+# Profile with role and org (S3), or None if not yet created.
+# mfa_enrolled: the account has a verified authenticator (M4)
 def find_user(conn: Connection, user_id: UUID) -> dict | None:
     return conn.execute(
         """
         select id, role, organization_id, email, accepted_terms_at,
-               last_active_at
+               last_active_at, app_private.mfa_enrolled(id) as mfa_enrolled
           from users
          where id = %(user_id)s
         """,

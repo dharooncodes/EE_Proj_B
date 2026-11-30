@@ -20,7 +20,7 @@ from psycopg.rows import dict_row
 from app.db.pool import create_pool
 from app.domain.terms import TERMS_VERSION
 from app.main import create_app
-from tests.helpers import TestIssuer
+from tests.helpers import SteppedUpIssuer
 from tests_db.helpers import ADMIN_URL, API_URL, email_for, make_account
 
 TERMS = TERMS_VERSION  # current terms, sent by sign-up
@@ -108,7 +108,7 @@ def db():
 # One throwaway signing key for this file
 @pytest.fixture(scope="module")
 def issuer():
-    return TestIssuer()
+    return SteppedUpIssuer()
 
 
 # The API's real pool, as the least-privilege role; limits off

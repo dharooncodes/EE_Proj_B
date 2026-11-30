@@ -35,11 +35,13 @@ class InvalidTokenError(Exception):
 # Supabase only changes after the user confirms it; None if absent.
 # password_at is when the user last typed their password (Unix
 # seconds, from the amr claim, kept across token refreshes); None if
-# the session didn't start with a password.
+# the session didn't start with a password. aal is how strongly this
+# session signed in: "aal2" once an authenticator code was accepted.
 class Identity(NamedTuple):
     id: UUID
     email: str | None
     password_at: int | None = None
+    aal: str = "aal1"
 
 
 # Latest password sign-in time in Supabase's amr claim, a list of
@@ -77,9 +79,10 @@ class TokenVerifier:
     def verify(self, token: str) -> UUID:
         return self.verify_identity(token).id
 
-    # Id and email from a valid token; raises InvalidTokenError
-    # otherwise. Only these are trusted — role and org come from our
-    # users table (S3), never from the user-editable user_metadata.
+    # The caller from a valid token; raises InvalidTokenError
+    # otherwise. Only what Supabase itself sets is trusted — role and
+    # org come from our users table (S3), never from the
+    # user-editable user_metadata.
     def verify_identity(self, token: str) -> Identity:
         try:
             claims = jwt.decode(
@@ -99,6 +102,8 @@ class TokenVerifier:
                 UUID(claims["sub"]),
                 email if isinstance(email, str) and email else None,
                 _password_at(claims),
+                # Anything but an exact "aal2" counts as the weaker level
+                "aal2" if claims.get("aal") == "aal2" else "aal1",
             )
         except (jwt.PyJWTError, ValueError, TypeError) as error:
             raise InvalidTokenError(str(error)) from error

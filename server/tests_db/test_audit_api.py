@@ -15,7 +15,7 @@ from psycopg.rows import dict_row
 from app.db.pool import create_pool
 from app.main import create_app
 from app.services.audit import AUDIT_PAGE_SIZE
-from tests.helpers import TestIssuer
+from tests.helpers import SteppedUpIssuer
 from tests_db.helpers import ADMIN_URL, API_URL, error_code
 
 ADMIN = "11111111-1111-4111-8111-000000000001"
@@ -75,7 +75,7 @@ def since(admin_db):
 # The real app over the least-privilege pool
 @pytest.fixture(scope="module")
 def client():
-    issuer = TestIssuer()
+    issuer = SteppedUpIssuer()
     pool = create_pool(API_URL)
     with TestClient(create_app(pool, issuer.verifier)) as client:
         client.issuer = issuer

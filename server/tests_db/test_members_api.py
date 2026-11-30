@@ -11,7 +11,7 @@ from psycopg.rows import dict_row
 
 from app.db.pool import create_pool
 from app.main import create_app
-from tests.helpers import TestIssuer
+from tests.helpers import SteppedUpIssuer
 from tests_db.helpers import ADMIN_URL, API_URL
 
 # --- Seed accounts and orgs (supabase/seed.sql) ---
@@ -99,7 +99,7 @@ def clean(admin_db):
 # One throwaway signing key for this file
 @pytest.fixture(scope="module")
 def issuer():
-    return TestIssuer()
+    return SteppedUpIssuer()
 
 
 # The real app over the least-privilege pool

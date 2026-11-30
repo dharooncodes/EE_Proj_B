@@ -1,7 +1,7 @@
 // Author:      Wajid Ali Saleem Chaudhry
 // Description: The caller's profile — picture, display name, pronouns,
-//              password, role, joining or leaving a university with its
-//              join code, and deleting the account.
+//              password, two-step sign-in, role, joining or leaving a
+//              university with its join code, and deleting the account.
 
 import { useId, useState } from "react"
 import {
@@ -15,6 +15,7 @@ import { DeleteAccount } from "../auth/DeleteAccount.jsx"
 import { DownloadData } from "../auth/DownloadData.jsx"
 import { ProfilePicture } from "../auth/ProfilePicture.jsx"
 import { PronounsForm } from "../auth/PronounsForm.jsx"
+import { TwoStepSection } from "../auth/TwoStepSection.jsx"
 import { ConfirmDialog } from "../components/ConfirmDialog.jsx"
 import { FIELD_CLASS } from "../components/fieldStyle.js"
 import { PageHeader } from "../components/PageHeader.jsx"
@@ -192,6 +193,7 @@ export function Profile() {
       <DisplayNameForm profile={profile} />
       <PronounsForm profile={profile} />
       <ChangePassword profile={profile} />
+      <TwoStepSection profile={profile} />
       <section className={PANEL} aria-labelledby="org-heading">
         <h2 id="org-heading" className="font-serif text-2xl font-bold">
           University

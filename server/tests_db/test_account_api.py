@@ -15,7 +15,7 @@ from app.domain.models import Actor
 from app.domain.terms import TERMS_VERSION
 from app.main import create_app
 from app.services import members
-from tests.helpers import TestIssuer
+from tests.helpers import SteppedUpIssuer
 from tests_db.helpers import API_URL, email_for
 
 TERMS = TERMS_VERSION  # current terms, sent by sign-up
@@ -40,7 +40,7 @@ def pool():
 # One throwaway signing key for this file
 @pytest.fixture(scope="module")
 def issuer():
-    return TestIssuer()
+    return SteppedUpIssuer()
 
 
 # The app under test, verifying tokens with the test key

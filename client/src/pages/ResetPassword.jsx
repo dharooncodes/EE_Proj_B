@@ -2,9 +2,11 @@
 // Description: Choose a new password after following the reset email
 //              link (the link signs the player in for this one step).
 
-import { useId, useState } from "react"
+import { useEffect, useId, useState } from "react"
 import { Link, useNavigate } from "react-router"
 import { MIN_PASSWORD, authErrorMessage, useAuth } from "../auth/auth.js"
+import { CodeForm } from "../auth/CodeForm.jsx"
+import { needsCode } from "../auth/mfa.js"
 import { FIELD_CLASS } from "../components/fieldStyle.js"
 import { Loading } from "../components/Loading.jsx"
 import { authClient } from "../lib/authClient.js"
@@ -15,7 +17,19 @@ export function ResetPassword() {
   const navigate = useNavigate()
   const [error, setError] = useState(null)
   const [busy, setBusy] = useState(false)
+  const [codeStep, setCodeStep] = useState(null) // null = not known yet
   const id = useId()
+  const userId = session?.user.id
+
+  // With two-step sign-in, the emailed link alone can't change the
+  // password: ask for the code first (M4)
+  useEffect(() => {
+    let live = true
+    if (userId) needsCode().then((owed) => live && setCodeStep(owed))
+    return () => {
+      live = false
+    }
+  }, [userId])
 
   if (!ready) return <Loading />
   if (!session) {
@@ -34,6 +48,20 @@ export function ResetPassword() {
         >
           Send a new link
         </Link>
+      </section>
+    )
+  }
+
+  // No form until we know, or a quick submit would be refused
+  if (codeStep === null) return <Loading />
+
+  if (codeStep) {
+    return (
+      <section className="m-auto w-full max-w-md space-y-4 p-6">
+        <h1 className="font-serif text-2xl uppercase tracking-wide">
+          Choose a new password
+        </h1>
+        <CodeForm onVerified={() => setCodeStep(false)} />
       </section>
     )
   }

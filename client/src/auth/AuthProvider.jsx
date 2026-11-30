@@ -34,6 +34,9 @@ export function AuthProvider({ children }) {
     const { data } = authClient.onAuthStateChange((event, session) => {
       setState({ ready: true, session })
       if (event === "SIGNED_IN") setEnded(null)
+      // The API now accepts calls it was refusing (M4). Cached data
+      // stays, so open pages and dialogs are not torn down.
+      if (event === "MFA_CHALLENGE_VERIFIED") queryClient.invalidateQueries()
       // Never show one player's cached data to the next
       if (event === "SIGNED_OUT") queryClient.clear()
     })

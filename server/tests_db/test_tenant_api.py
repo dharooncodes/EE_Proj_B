@@ -16,7 +16,7 @@ from psycopg.rows import dict_row
 from app.api.ratelimit import ORG_EXPORTS, RateLimiter
 from app.db.pool import create_pool
 from app.main import create_app
-from tests.helpers import TestIssuer
+from tests.helpers import SteppedUpIssuer
 from tests_db.helpers import (
     ADMIN_URL,
     API_URL,
@@ -53,7 +53,7 @@ def pool():
 # One throwaway signing key for this file
 @pytest.fixture(scope="module")
 def issuer():
-    return TestIssuer()
+    return SteppedUpIssuer()
 
 
 # The app under test, rate limits off

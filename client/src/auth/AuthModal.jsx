@@ -2,7 +2,7 @@
 // Description: Sign-in / register / forgot-password modal from the
 //              landing mockup, opened by ?auth= in the URL (S1, S4).
 
-import { useId, useState } from "react"
+import { useEffect, useId, useState } from "react"
 import { useNavigate, useSearchParams } from "react-router"
 import { AgeCheckbox, MIN_AGE } from "../components/AgeCheckbox.jsx"
 import { DisclaimerText } from "../components/Disclaimer.jsx"
@@ -11,8 +11,17 @@ import { TERMS_VERSION } from "../content/legal.js"
 import { Modal } from "../components/Modal.jsx"
 import { TermsCheckbox } from "../components/TermsCheckbox.jsx"
 import { Turnstile } from "../components/Turnstile.jsx"
+import { api } from "../lib/api.js"
 import { authClient } from "../lib/authClient.js"
-import { AUTH_VIEWS, MIN_PASSWORD, authErrorMessage, safeNext } from "./auth.js"
+import {
+  AUTH_VIEWS,
+  MIN_PASSWORD,
+  authErrorMessage,
+  safeNext,
+  useAuth,
+} from "./auth.js"
+import { CodeForm } from "./CodeForm.jsx"
+import { needsCode } from "./mfa.js"
 
 const TITLES = {
   login: "Sign in",
@@ -83,11 +92,12 @@ function useAuthForm() {
     setBusy(true)
     setError(null)
     const failure = await attempt(() => call(captcha))
-    setBusy(false)
     setCaptcha(null)
     setCaptchaKey((key) => key + 1)
     if (failure) setError(authErrorMessage(failure))
-    else onDone()
+    // Still busy while onDone asks what comes next
+    else await onDone()
+    setBusy(false)
   }
 
   const widget = (
@@ -102,11 +112,34 @@ function useAuthForm() {
 
 // --- Views ---
 
-// Email + password sign-in; goes to ?next= on success
-function LoginForm({ onForgot }) {
+// True for an admin who has yet to add an authenticator (M4). Any other
+// answer, or none, leaves the destination to the page itself
+const owesSetup = () =>
+  api("/me").then(
+    () => false,
+    (error) => error.code === "MFA_SETUP_REQUIRED",
+  )
+
+// Email + password sign-in, then a code if the account uses two-step
+// sign-in (M4); goes to ?next= on success, except that an admin still
+// to set it up goes to /admin, as public pages would not say so
+function LoginForm({ onForgot, codeStep, setCodeStep }) {
   const navigate = useNavigate()
   const [params] = useSearchParams()
+  const { signOut } = useAuth()
   const form = useAuthForm()
+
+  // Leave the modal for the requested page
+  const finish = () => {
+    setCodeStep(false)
+    navigate(safeNext(params.get("next")), { replace: true })
+  }
+
+  // Drop the half-finished sign-in and show the form again
+  const startOver = async () => {
+    await signOut()
+    setCodeStep(false)
+  }
 
   // Sign in, then leave the modal for the requested page
   const submit = (event) => {
@@ -119,7 +152,30 @@ function LoginForm({ onForgot }) {
           password: data.get("password"),
           options: { captchaToken },
         }),
-      () => navigate(safeNext(params.get("next")), { replace: true }),
+      async () => {
+        if (await needsCode()) setCodeStep(true)
+        else if (await owesSetup()) navigate("/admin", { replace: true })
+        else finish()
+      },
+    )
+  }
+
+  if (codeStep) {
+    return (
+      <div className="space-y-4">
+        <p className="text-sm text-muted">
+          This account uses two-step sign-in. Enter a code to finish.
+        </p>
+        <CodeForm onVerified={finish}>
+          <button
+            type="button"
+            onClick={startOver}
+            className="w-full text-sm text-muted hover:text-accent"
+          >
+            Use a different account
+          </button>
+        </CodeForm>
+      </div>
     )
   }
 
@@ -329,6 +385,12 @@ export function AuthModal() {
   const [params, setParams] = useSearchParams()
   const view = params.get("auth")
   const open = AUTH_VIEWS.includes(view)
+  const { session, signOut } = useAuth()
+  // Held here so the modal knows a sign-in is half finished (M4).
+  // Forgotten once that session ends
+  const [codeStep, setCodeStep] = useState(false)
+  if (codeStep && !session) setCodeStep(false)
+  const tabbed = view !== "forgot" && !codeStep
 
   // Switch view (or close with null), keeping ?next=
   const show = (next) =>
@@ -345,21 +407,37 @@ export function AuthModal() {
       { replace: true },
     )
 
+  // Leaving during the code step, by closing, Back or the address bar,
+  // drops the half-finished sign-in
+  useEffect(() => {
+    if (!open && codeStep) signOut()
+  }, [open, codeStep, signOut])
+
   return (
     <Modal
       open={open}
       onClose={() => show(null)}
       title={open ? TITLES[view] : ""}
     >
-      {view !== "forgot" && (
+      {tabbed && (
         <div role="tablist" className="mb-6 flex border-b border-line">
           <Tab view="login" current={view} onSelect={show} />
           <Tab view="register" current={view} onSelect={show} />
         </div>
       )}
       {TABS.includes(view) && (
-        <div id="auth-panel" role="tabpanel" aria-labelledby={tabId(view)}>
-          {view === "login" && <LoginForm onForgot={() => show("forgot")} />}
+        <div
+          id="auth-panel"
+          role={tabbed ? "tabpanel" : undefined}
+          aria-labelledby={tabbed ? tabId(view) : undefined}
+        >
+          {view === "login" && (
+            <LoginForm
+              onForgot={() => show("forgot")}
+              codeStep={codeStep}
+              setCodeStep={setCodeStep}
+            />
+          )}
           {view === "register" && <RegisterForm />}
         </div>
       )}

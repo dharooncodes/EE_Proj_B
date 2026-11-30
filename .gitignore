@@ -29,6 +29,8 @@ supabase/.temp/
 # --- Test output ---
 test-results/
 playwright-report/
+# The local seed admin's authenticator key, written by the browser tests
+e2e/.auth/
 
 # --- Logs ---
 *.log

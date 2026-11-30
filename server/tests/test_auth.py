@@ -206,3 +206,21 @@ def test_scheme_is_case_insensitive(client, issuer):
 def test_token_checked_before_ids(client):
     res = client.get("/sessions/not-a-uuid")
     assert res.status_code == 401
+
+
+# How strongly the session signed in (M4); only an exact "aal2" counts
+@pytest.mark.parametrize(
+    ("claim", "expected"),
+    [
+        ("aal2", "aal2"),
+        ("aal1", "aal1"),
+        ("AAL2", "aal1"),
+        (2, "aal1"),
+        (["aal2"], "aal1"),
+        (None, "aal1"),
+    ],
+    ids=["aal2", "aal1", "wrong-case", "number", "list", "missing"],
+)
+def test_identity_aal(issuer, claim, expected):
+    token = issuer.sign(USER_ID, claims={"aal": claim})
+    assert issuer.verifier.verify_identity(token).aal == expected
