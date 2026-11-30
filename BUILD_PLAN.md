@@ -354,9 +354,9 @@ unfamiliar, see the glossary at the end of this section.
   necessary.
 - *We:* store email, role, org and game progress only. Users can
   delete their account themselves (password re-entered). Accounts
-  unused for 2 years are deleted after an email warning 30 days
-  before; sign-ups that never made a profile go after 30 days, and
-  Supabase's sign-in audit rows after 90 days.
+  unused for 2 years (a university may set 1 to 6) are deleted after
+  an email warning 30 days before; sign-ups that never made a profile
+  go after 30 days, and Supabase's sign-in audit rows after 90 days.
 - *Phase:* 6
 
 **S22 · Disclaimer accepted at sign-up**
@@ -613,7 +613,7 @@ the build gives no bundle-size warning.
 | Review of org-only cases | **Decided 2026-11-02:** a university's org admin approves its own org-only cases; publishing to the public library needs an internal admin, who can also review anything (§6) | Phase 5 |
 | Styling approach | **Decided 2026-10-14:** Tailwind for both, installed through npm/Vite (not the prototype's CDN script) | Phase 0 |
 | Disclaimer & terms wording | Draft in-house, ideally checked by a university partner or legal advisor before any external launch | Phase 4 |
-| Account deletion & retention | **Decided 2026-11-03:** hard delete (cases stay as "Deleted user"); 2 years unused → deleted after a 30-day email warning; deleting needs the password typed in the last 10 minutes. Done through narrow database functions, never a service-role key in the API (S18) | Phase 6 |
+| Account deletion & retention | **Decided 2026-11-03:** hard delete (cases stay as "Deleted user"); 2 years unused (since H7 a university may set 1–6) → deleted after a 30-day email warning; deleting needs the password typed in the last 10 minutes. Done through narrow database functions, never a service-role key in the API (S18) | Phase 6 |
 | Production origins | **Decided 2026-11-03:** app and API on one origin (`/api` via the host's proxy), so the API has no CORS at all | Phase 7 |
 
 ## 10. Out of scope (for now)

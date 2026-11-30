@@ -21,6 +21,8 @@ const UNI = {
   type: "university",
   joinCode: "NRTH-FD26",
   memberCount: 3,
+  retentionIdleDays: null,
+  effectiveIdleDays: 730,
 }
 const SAVE = {
   id: "e1",
@@ -199,6 +201,11 @@ describe("describe", () => {
     ],
     [{ action: "org.create", summary: { name: "Uni" } }, "Provisioned Uni", ""],
     [{ action: "org.rotate_code", summary: {} }, "Rotated the join code", ""],
+    [
+      { action: "org.retention_change", summary: { from: null, to: 1095 } },
+      "Changed the idle-account deletion period",
+      "From the platform default to 3 years",
+    ],
     [
       {
         action: "org.delete",

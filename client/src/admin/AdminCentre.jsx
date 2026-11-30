@@ -13,6 +13,7 @@ import { Modal } from "../components/Modal.jsx"
 import { PageHeader } from "../components/PageHeader.jsx"
 import { errorText } from "../lib/errors.js"
 import { counted } from "../lib/plural.js"
+import { periodText } from "../lib/retention.js"
 import { ROLE_LABELS } from "../lib/roles.js"
 import {
   useCreateOrg,
@@ -24,6 +25,7 @@ import {
 import { ReportQueue } from "../reports/ReportQueue.jsx"
 import { AuditLog } from "./AuditLog.jsx"
 import { OrgActions } from "./Offboarding.jsx"
+import { RetentionControl } from "./RetentionControl.jsx"
 
 const PANEL = "space-y-4 rounded-xl border border-line bg-panel p-6"
 const BUTTON =
@@ -208,6 +210,7 @@ function Organisations({ orgs }) {
               </th>
               <th scope="col">Type</th>
               <th scope="col">Join code</th>
+              <th scope="col">Idle deletion</th>
               <th scope="col" className="text-right">
                 Members
               </th>
@@ -222,6 +225,13 @@ function Organisations({ orgs }) {
                 <td className="py-3">{org.name}</td>
                 <td className="capitalize">{org.type}</td>
                 <td className="font-mono">{org.joinCode ?? "—"}</td>
+                <td className="py-2">
+                  {org.type === "university" ? (
+                    <RetentionControl org={org} />
+                  ) : (
+                    periodText(org.effectiveIdleDays)
+                  )}
+                </td>
                 <td className="text-right">{org.memberCount}</td>
                 <td className="py-2 pl-3">
                   {org.type === "university" && (

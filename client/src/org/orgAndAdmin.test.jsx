@@ -29,6 +29,8 @@ const OWN_ORG = {
   joinCodeRotatedAt: null,
   memberCount: 4,
   roleCounts: { org_admin: 2, author: 1, player: 1 },
+  retentionIdleDays: null,
+  effectiveIdleDays: 730,
 }
 
 // Members as GET /org/members returns them; "u1" is the caller
@@ -163,8 +165,17 @@ const ORGS = [
     type: "internal",
     joinCode: null,
     memberCount: 1,
+    retentionIdleDays: null,
+    effectiveIdleDays: 730,
   },
-  { ...ORG, type: "university", joinCode: "NRTH-FD26", memberCount: 3 },
+  {
+    ...ORG,
+    type: "university",
+    joinCode: "NRTH-FD26",
+    memberCount: 3,
+    retentionIdleDays: null,
+    effectiveIdleDays: 730,
+  },
 ]
 
 // A page of GET /admin/users

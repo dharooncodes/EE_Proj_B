@@ -1,8 +1,8 @@
 # Author:      Wajid Ali Saleem Chaudhry
-# Description: The daily retention job (S21): warn accounts idle for
-#              almost two years, delete those whose notice has run out,
-#              purge abandoned sign-ups, old auth audit rows and
-#              audit_events past a year, then log the run's counts.
+# Description: The daily retention job (S21): warn accounts nearing
+#              the end of their idle period, delete those whose notice
+#              has run out, purge abandoned sign-ups and old audit rows
+#              and reports, then log the run's counts.
 #              Run with `python -m app.jobs.retention [--dry-run]`.
 
 import argparse
@@ -52,6 +52,17 @@ def _exempt(row: dict, admins: int) -> bool:
     return row["role"] == "admin" and admins == 1
 
 
+# Next step for one candidate row, under that account's own periods
+def _step(now: datetime, row: dict) -> RetentionStep:
+    return retention_step(
+        now,
+        row["last_active_at"],
+        row["retention_warned_at"],
+        row["idle_days"],
+        row["warn_days"],
+    )
+
+
 # Send warnings, then mark them; a failed send leaves the account
 # unmarked so the next run tries again. Returns (sent, failed, exempt).
 def _warn(
@@ -68,18 +79,17 @@ def _warn(
         if _exempt(row, admins):
             exempt += 1
             continue
-        step = retention_step(
-            now, row["last_active_at"], row["retention_warned_at"]
-        )
+        step = _step(now, row)
         if step is not RetentionStep.WARN:
             continue
         if dry_run:
             sent += 1
             continue
+        deletion = deletion_date(
+            now, row["last_active_at"], row["idle_days"], row["warn_days"]
+        )
         subject, body = warning_email(
-            row["display_name"],
-            deletion_date(now, row["last_active_at"]),
-            site_url,
+            row["display_name"], deletion, site_url, row["idle_days"]
         )
         try:
             mailer.send(row["email"], subject, body)
@@ -96,7 +106,7 @@ def _warn(
             failed += 1
             continue
         down = 0
-        if db.mark_warned(conn, row["id"]):
+        if db.mark_warned(conn, row["id"], row["idle_days"]):
             sent += 1
     return sent, failed, exempt
 
@@ -112,9 +122,7 @@ def _delete(
         if _exempt(row, admins):
             exempt += 1
             continue
-        step = retention_step(
-            now, row["last_active_at"], row["retention_warned_at"]
-        )
+        step = _step(now, row)
         if step is not RetentionStep.DELETE:
             continue
         if dry_run or db.delete_inactive(conn, row["id"]):

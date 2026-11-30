@@ -182,9 +182,21 @@ reach `auth.users` without either role being able to read it.
 | `account_exists` | API | Tells "no profile yet" apart from "account deleted" without reading `auth` |
 | `lock_admins` | API (role and member changes) | Serialises anything that could remove the last internal admin |
 | `is_last_admin`, `remove_account` | Only the functions above | Internal helpers; no role can call them directly |
-| `delete_inactive_account` | Retention job | Deletes an account only if it's still inactive after 730 days and was warned at least 30 days ago. The periods are fixed in the function, so the job can't widen them |
-| `purge_orphan_auth_users` | Retention job | Removes sign-ups older than 30 days that never created a profile (at most 500 per run) |
-| `trim_auth_audit` | Retention job | Deletes Supabase Auth audit rows (emails, IPs) older than 90 days |
+| `delete_inactive_account` | Retention job | Deletes an account only if it's still inactive after its idle period and the warning notice has run out. The periods are read inside the function, so the job can't widen them |
+| `purge_orphan_auth_users` | Retention job | Removes old sign-ups that never created a profile (at most 500 per run) |
+| `trim_auth_audit` | Retention job | Deletes old Supabase Auth audit rows (emails, IPs) |
+| `idle_days`, `warn_days` | API and retention job | The idle period for an organisation (its own, else the default) and the warning notice |
+| `mark_warned` | Retention job | Records a sent warning, waiting for any change to the university's period so no warning is saved with an out-of-date date |
+| `set_org_retention` | API (`PUT /admin/orgs/{id}/retention`) | Sets or clears a university's idle period, cancels its pending warnings and audits the change; internal admins only |
+
+All periods live in the one-row `retention_policy` table, which no app
+role can read or change; only a migration does. One that changes the
+idle or notice days must also clear `users.retention_warned_at` for
+the accounts affected. A university's own
+idle period (365 to 2190 days) is
+`organizations.retention_idle_days`. Defaults: 730 days idle, 30 days'
+notice, 30 days for sign-ups with no profile, 90 days for auth audit
+rows, 365 days for `audit_events` and resolved case reports.
 
 The rules behind the job (when to warn, when to delete) are in
 [`server/app/domain/retention.py`](../server/app/domain/retention.py).

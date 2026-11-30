@@ -1,7 +1,8 @@
 // Author:      Wajid Ali Saleem Chaudhry
 // Description: The university admin's portal — member counts, the
-//              join code (copy, rotate) and the member list (author or
-//              player, remove). Staff only; loaded on demand.
+//              join code (copy, rotate), the member list (author or
+//              player, remove) and its retention period. Staff only;
+//              loaded on demand.
 
 import { useState } from "react"
 import { useProfile } from "../auth/profile.js"
@@ -10,6 +11,7 @@ import { FIELD_CLASS } from "../components/fieldStyle.js"
 import { LoadError, Loading } from "../components/Loading.jsx"
 import { PageHeader } from "../components/PageHeader.jsx"
 import { errorText } from "../lib/errors.js"
+import { periodText } from "../lib/retention.js"
 import { ROLE_LABELS } from "../lib/roles.js"
 import { ReportQueue } from "../reports/ReportQueue.jsx"
 import {
@@ -252,6 +254,25 @@ function Members() {
   )
 }
 
+// The university's idle-account deletion period, read-only (H7)
+function Retention({ org }) {
+  return (
+    <section aria-labelledby="retention-heading" className={PANEL}>
+      <h2 id="retention-heading" className="font-serif text-xl">
+        Data retention
+      </h2>
+      <p className="text-sm">
+        Members&apos; accounts are deleted after{" "}
+        {periodText(org.effectiveIdleDays)} without activity, with an email
+        warning first.
+      </p>
+      <p className="text-xs text-muted">
+        To change this period, contact the Diagnosis Unknown team.
+      </p>
+    </section>
+  )
+}
+
 // The partner portal
 export function OrgPortal() {
   const org = useOwnOrg()
@@ -274,6 +295,7 @@ export function OrgPortal() {
           <Counts org={org.data} />
           <JoinCode org={org.data} />
           <Members />
+          <Retention org={org.data} />
           <ReportQueue />
         </>
       )}

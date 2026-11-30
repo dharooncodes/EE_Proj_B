@@ -21,6 +21,12 @@ JOB_URL = os.environ.get(
 )
 
 
+# What retention_policy holds (set by the H7 migration)
+IDLE_DAYS = 730
+WARN_DAYS = 30
+AUTH_AUDIT_DAYS = 90
+
+
 # The address make_account gives user_id (the whole id, so random ids
 # never collide on auth.users' unique email)
 def email_for(user_id: str) -> str:

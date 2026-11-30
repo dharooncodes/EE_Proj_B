@@ -22,6 +22,8 @@ const UNI = {
   type: "university",
   joinCode: "NRTH-FD26",
   memberCount: 3,
+  retentionIdleDays: null,
+  effectiveIdleDays: 730,
 }
 const ORGS = [
   {
@@ -30,6 +32,8 @@ const ORGS = [
     type: "internal",
     joinCode: null,
     memberCount: 1,
+    retentionIdleDays: null,
+    effectiveIdleDays: 730,
   },
   UNI,
 ]

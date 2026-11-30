@@ -1,7 +1,8 @@
 # Author:      Wajid Ali Saleem Chaudhry
 # Description: /admin — the internal team's command centre: platform
 #              counts, provisioning universities, and every user's
-#              role and org, and the audit log. Internal admins only.
+#              role and org, retention periods, and the audit log.
+#              Internal admins only.
 
 from uuid import UUID
 
@@ -24,6 +25,7 @@ from app.api.member_schemas import (
     PageNumber,
     PlaceUser,
     PlatformStats,
+    SetRetention,
     UserPage,
 )
 from app.api.ratelimit import ORG_EXPORTS
@@ -68,6 +70,18 @@ def read_org(
     pool: ConnectionPool = Pool,
 ):
     return members.org_detail(pool, org_id)
+
+
+# Set or reset a university's idle-account deletion period (H7,
+# decision 33); the internal org gets 409 PROTECTED_ORG
+@router.put("/orgs/{org_id}/retention", response_model=OrgDetail)
+def set_retention(
+    body: SetRetention,
+    user: Actor = Admin,
+    org_id: UUID = Depends(org_id_param),
+    pool: ConnectionPool = Pool,
+):
+    return members.set_retention(pool, user, org_id, body.idle_days)
 
 
 # Everything held for a university as a JSON download, to hand back

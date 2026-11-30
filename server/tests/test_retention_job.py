@@ -10,7 +10,7 @@ import pytest
 
 from app.config import MailSettings, load_job_settings
 from app.jobs import mailer as mailer_module
-from app.jobs.emails import format_date, warning_email
+from app.jobs.emails import format_date, format_period, warning_email
 from app.jobs.mailer import MailUnavailableError, SmtpMailer
 
 DELETION = datetime(2026, 12, 4, 9, tzinfo=UTC)
@@ -24,9 +24,25 @@ def test_format_date_has_no_leading_zero():
     assert format_date(DELETION) == "4 December 2026"
 
 
+# Whole years read as years; anything else in days
+@pytest.mark.parametrize(
+    ("days", "text"),
+    [(365, "1 year"), (730, "2 years"), (400, "400 days")],
+)
+def test_format_period(days, text):
+    assert format_period(days) == text
+
+
+# The email names the account's own period, not a fixed one (H7)
+def test_warning_email_states_the_accounts_period():
+    _subject, body = warning_email("Sam", DELETION, SITE, 1095)
+    assert "haven't been used for\n3 years." in body
+    assert "two years" not in body
+
+
 # The email gives the date, the way to keep the account and the site
 def test_warning_email_says_when_and_how_to_keep_the_account():
-    subject, body = warning_email("Sam", DELETION, SITE)
+    subject, body = warning_email("Sam", DELETION, SITE, 730)
     assert subject == (
         "Your Diagnosis Unknown account will be deleted on 4 December 2026"
     )
@@ -41,13 +57,13 @@ def test_warning_email_says_when_and_how_to_keep_the_account():
 
 # No display name: a plain greeting
 def test_warning_email_without_a_name():
-    _subject, body = warning_email(None, DELETION, SITE)
+    _subject, body = warning_email(None, DELETION, SITE, 730)
     assert body.startswith("Hello,\n")
 
 
 # Nothing phishing-like: no password asks, no pressure
 def test_warning_email_never_asks_for_a_password_or_rushes():
-    _subject, body = warning_email("Sam", DELETION, SITE)
+    _subject, body = warning_email("Sam", DELETION, SITE, 730)
     lowered = body.lower()
     assert "never ask for your password" in lowered
     for pushy in ("urgent", "immediately", "act now", "click here", "?"):
@@ -56,7 +72,7 @@ def test_warning_email_never_asks_for_a_password_or_rushes():
 
 # Lines short enough for plain-text mail clients
 def test_warning_email_lines_fit_plain_text_clients():
-    _subject, body = warning_email("Sam", DELETION, SITE)
+    _subject, body = warning_email("Sam", DELETION, SITE, 730)
     assert max(len(line) for line in body.splitlines()) <= 72
 
 

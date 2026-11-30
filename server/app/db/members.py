@@ -219,6 +219,8 @@ def find_org(conn: Connection, org_id: UUID) -> dict | None:
     return conn.execute(
         """
         select o.id, o.name, o.type, o.join_code, o.join_code_rotated_at,
+               o.retention_idle_days,
+               app_private.idle_days(o.id) as effective_idle_days,
                (select count(*)::int from users u
                  where u.organization_id = o.id) as member_count,
                coalesce(
@@ -252,7 +254,8 @@ def find_org_by_code(conn: Connection, code: str) -> dict | None:
 def list_orgs(conn: Connection) -> list[dict]:
     return conn.execute(
         """
-        select o.id, o.name, o.type, o.join_code,
+        select o.id, o.name, o.type, o.join_code, o.retention_idle_days,
+               app_private.idle_days(o.id) as effective_idle_days,
                count(u.id)::int as member_count
           from organizations o
           left join users u on u.organization_id = o.id
@@ -283,6 +286,18 @@ def set_join_code(conn: Connection, org_id: UUID, code: str) -> None:
          where id = %s
         """,
         [code, org_id],
+    )
+
+
+# Set a university's idle period (None = platform default) through
+# app_private.set_org_retention, which audits it and cancels pending
+# warnings. Raises psycopg errors with the DU00x states.
+def set_org_retention(
+    conn: Connection, org_id: UUID, actor_id: UUID, days: int | None
+) -> None:
+    conn.execute(
+        "select app_private.set_org_retention(%s, %s, %s::integer)",
+        [org_id, actor_id, days],
     )
 
 

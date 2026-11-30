@@ -14,6 +14,11 @@ from app.api.errors import HttpError, not_found
 from app.db import audit
 from app.db import members as db
 from app.db.pool import transaction
+from app.db.tenants import (
+    MISSING_ORG_STATE,
+    NOT_ADMIN_STATE,
+    PROTECTED_ORG_STATE,
+)
 from app.db.users import delete_account as delete_account_rows
 from app.domain.audit import role_change_summary
 from app.domain.avatars import check_avatar
@@ -358,6 +363,29 @@ def place_user(
             )
         _apply(conn, change)
         return db.find_profile(conn, target_id)
+
+
+# Set or clear a university's idle period (H7, decision 33); returns
+# the org's detail
+def set_retention(
+    pool: ConnectionPool, user: Actor, org_id: UUID, days: int | None
+) -> dict:
+    try:
+        with transaction(pool) as conn:
+            db.set_org_retention(conn, org_id, user.id, days)
+    except pg_errors.Error as error:
+        # The function re-checks everything; map its refusals
+        if error.sqlstate == PROTECTED_ORG_STATE:
+            raise DomainError(
+                "PROTECTED_ORG",
+                "The internal organisation uses the platform default",
+            ) from None
+        if error.sqlstate == MISSING_ORG_STATE:
+            raise not_found("Organisation") from None
+        if error.sqlstate == NOT_ADMIN_STATE:
+            raise HttpError(403, "FORBIDDEN", "Internal admins only") from None
+        raise
+    return org_detail(pool, org_id)
 
 
 # --- Account deletion (S21) ---

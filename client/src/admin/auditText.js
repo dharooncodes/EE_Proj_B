@@ -4,6 +4,7 @@
 
 import { STATUS_LABELS } from "../author/editorShared.js"
 import { counted } from "../lib/plural.js"
+import { periodText } from "../lib/retention.js"
 import { ROLE_LABELS } from "../lib/roles.js"
 
 // Row counts of one changed list, e.g. "history +1 ~2 −1"
@@ -20,6 +21,10 @@ const sectionText = (name, { added, changed, removed }) =>
 // A status or role by its label, falling back to the raw value
 const statusLabel = (status) => STATUS_LABELS[status] ?? status
 const roleLabel = (role) => ROLE_LABELS[role] ?? role
+
+// An idle period from a summary; null means no override
+const retentionText = (days) =>
+  days === null ? "the platform default" : periodText(days)
 
 // What happened, in words, and any details (names and counts only)
 export function describe({ action, summary }) {
@@ -67,6 +72,11 @@ export function describe({ action, summary }) {
       return [`Provisioned ${summary.name}`, ""]
     case "org.rotate_code":
       return ["Rotated the join code", ""]
+    case "org.retention_change":
+      return [
+        "Changed the idle-account deletion period",
+        `From ${retentionText(summary.from)} to ` + retentionText(summary.to),
+      ]
     case "org.delete":
       return [
         `Deleted ${summary.name}`,
