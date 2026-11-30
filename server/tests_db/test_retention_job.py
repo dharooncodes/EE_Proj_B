@@ -15,10 +15,9 @@ import pytest
 from psycopg.rows import dict_row
 
 from app.config import MailSettings
-from app.domain.retention import INACTIVE_DAYS, WARN_DAYS
 from app.jobs.mailer import MailUnavailableError, SmtpMailer
 from app.jobs.retention import RunReport, run
-from tests_db.helpers import JOB_URL, email_for
+from tests_db.helpers import IDLE_DAYS, JOB_URL, WARN_DAYS, email_for
 
 ADMIN_ID = "11111111-1111-4111-8111-000000000001"
 INTERNAL_ORG_ID = "00000000-0000-4000-8000-000000000001"
@@ -97,8 +96,8 @@ def email_of(user_id: str) -> str:
     return email_for(user_id)
 
 
-WARN_AT = INACTIVE_DAYS - WARN_DAYS + 1  # just past the warning point
-DUE = INACTIVE_DAYS + 1  # just past two years
+WARN_AT = IDLE_DAYS - WARN_DAYS + 1  # just past the warning point
+DUE = IDLE_DAYS + 1  # just past two years
 
 # --- Warnings ---
 

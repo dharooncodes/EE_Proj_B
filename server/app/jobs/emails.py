@@ -11,19 +11,29 @@ def format_date(moment: datetime) -> str:
     return f"{moment.day} {moment:%B %Y}"
 
 
+# "1 year", "3 years", or in days when not a whole number of years
+def format_period(days: int) -> str:
+    years, rest = divmod(days, 365)
+    if rest:
+        return f"{days} days"
+    return "1 year" if years == 1 else f"{years} years"
+
+
 # Subject and body warning that the account will be deleted on
-# `deletion`; name may be None (no display name set)
+# `deletion`, being unused for `idle_days`; name may be None (no
+# display name set)
 def warning_email(
-    name: str | None, deletion: datetime, site_url: str
+    name: str | None, deletion: datetime, site_url: str, idle_days: int
 ) -> tuple[str, str]:
     date = format_date(deletion)
+    period = format_period(idle_days)
     subject = f"Your Diagnosis Unknown account will be deleted on {date}"
     greeting = f"Hello {name}," if name else "Hello,"
     body = f"""{greeting}
 
-You haven't used your Diagnosis Unknown account for almost two years.
-To protect your data, we delete accounts that haven't been used for two
-years.
+You haven't used your Diagnosis Unknown account for a long time. To
+protect your data, we delete accounts that haven't been used for
+{period}.
 
 Your account will be deleted on {date}.
 

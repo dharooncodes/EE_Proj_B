@@ -29,7 +29,7 @@ users the basis is the university's instructions (Article 28).
 
 | Where | Field(s) | Why | Basis (public) | Retention |
 |---|---|---|---|---|
-| `auth.users` (Supabase) | email, password hash, sign-in times, `user_metadata.accepted_terms` | Login, email verification, password reset | Contract | Until deletion, or 730 days idle |
+| `auth.users` (Supabase) | email, password hash, sign-in times, `user_metadata.accepted_terms` | Login, email verification, password reset | Contract | Until deletion, or the idle period (default 730 days) |
 | `auth.audit_log_entries` | actor id and email, IP, event | Security of sign-in | Legitimate interest | 90 days |
 | `auth.users` without a profile | email | Sign-ups that never finished | Contract | 30 days |
 | `users` | id, email, role, organization_id | Account and access control | Contract | Account life |
@@ -73,12 +73,17 @@ trackers. Adding one needs consent first (M6) and an update here.
 
 ## Retention periods
 
-Fixed in SQL today (`20261104120000_account_deletion.sql`), mirrored in
-`server/app/domain/retention.py`. H7 makes them per tenant.
+Held in the one-row `retention_policy` table and enforced by the
+database functions that read it (H7). Only a migration changes it. A
+university can have its own idle period, 365 to 2190 days (1 to 6
+years), set by an internal admin on the university's instruction;
+each change is an `audit_events` row. Changing it, or moving a user
+between organisations, cancels pending warnings, so no account is
+deleted on a date its email didn't give. **NEEDS LEGAL REVIEW.**
 
 | Rule | Period |
 |---|---|
-| Delete an idle account | 730 days without activity |
+| Delete an idle account | 730 days without activity (default; per university) |
 | Warning before that deletion | at least 30 days |
 | Delete a sign-up with no profile | 30 days |
 | Trim auth audit rows | 90 days |

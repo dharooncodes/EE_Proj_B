@@ -761,6 +761,13 @@ ROWS = [
     Row("org detail", "GET", "/admin/orgs/{org_id}", ADMIN_ONLY, u1_org),
     Row("org export", "GET", "/admin/orgs/{org_id}/export", ADMIN_ONLY, u1_org),
     Row("delete org", "DELETE", "/admin/orgs/{org_id}", ADMIN_ONLY, doomed_org),
+    Row(
+        "org retention",
+        "PUT",
+        "/admin/orgs/{org_id}/retention",
+        ADMIN_ONLY,
+        with_body(u1_org, {"idleDays": None}),
+    ),
     Row("user search", "GET", "/admin/users", ADMIN_ONLY),
     Row("audit log", "GET", "/admin/audit", ADMIN_ONLY),
     Row(

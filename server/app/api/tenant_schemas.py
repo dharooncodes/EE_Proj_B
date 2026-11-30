@@ -46,6 +46,7 @@ class ExportOrg(ApiModel):
     name: str
     type: str
     created_at: datetime
+    retention_idle_days: int | None  # null = platform default
 
 
 class ExportMember(ApiModel):

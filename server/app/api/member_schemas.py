@@ -9,6 +9,7 @@ from uuid import UUID
 from pydantic import Field, StringConstraints
 
 from app.api.schemas import ApiModel, OrgRef
+from app.domain.retention import IDLE_DAYS_MAX, IDLE_DAYS_MIN
 
 DisplayName = Annotated[
     str, StringConstraints(strip_whitespace=True, max_length=80)
@@ -73,6 +74,12 @@ class PlaceUser(ApiModel):
     organization_id: UUID | None
 
 
+# A university's idle period in days; null goes back to the platform
+# default. The field itself is required, so {} can't clear it.
+class SetRetention(ApiModel):
+    idle_days: int | None = Field(ge=IDLE_DAYS_MIN, le=IDLE_DAYS_MAX)
+
+
 # --- Responses ---
 
 
@@ -93,6 +100,8 @@ class OrgView(ApiModel):
     join_code_rotated_at: datetime | None
     member_count: int
     role_counts: dict[str, int]
+    retention_idle_days: int | None  # the override; null = default
+    effective_idle_days: int
 
 
 class OrgDetail(OrgView):
@@ -105,6 +114,8 @@ class OrgListItem(ApiModel):
     type: str
     join_code: str | None
     member_count: int
+    retention_idle_days: int | None
+    effective_idle_days: int
 
 
 class UserListItem(ApiModel):

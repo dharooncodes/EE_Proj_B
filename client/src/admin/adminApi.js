@@ -1,7 +1,7 @@
 // Author:      Wajid Ali Saleem Chaudhry
 // Description: Server data for the admin command centre — platform
-//              counts, organisations, every user's role and org, and
-//              the audit log.
+//              counts, organisations and their retention periods, every
+//              user's role and org, and the audit log.
 
 import {
   keepPreviousData,
@@ -66,6 +66,15 @@ export const usePlaceUser = () =>
     api(`/admin/users/${userId}`, {
       method: "PATCH",
       body: { role, organizationId },
+    }),
+  )
+
+// Set university orgId's idle period in days (null = platform default)
+export const useSetRetention = () =>
+  useAdminWrite(({ orgId, idleDays }) =>
+    api(`/admin/orgs/${orgId}/retention`, {
+      method: "PUT",
+      body: { idleDays },
     }),
   )
 

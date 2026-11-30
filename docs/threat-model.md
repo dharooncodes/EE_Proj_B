@@ -98,7 +98,7 @@ shouldn't), **D**enial of service (stopping others using it),
 
 | | Threat | What stops it | Proved by |
 |---|---|---|---|
-| I | Keeping personal data forever | Self-service delete; accounts idle 2 years deleted after a 30-day warning; abandoned sign-ups after 30 days; auth audit rows after 90 days (S21) | `test_retention_job.py`, `test_account_deletion.py` |
+| I | Keeping personal data forever | Self-service delete; accounts idle 2 years (a university may set 1 to 6) deleted after a 30-day warning; abandoned sign-ups after 30 days; auth audit rows after 90 days (S21) | `test_retention_job.py`, `test_account_deletion.py`, `test_retention_policy.py` |
 | I | Deleted users' email/IP left in Supabase's audit log | Purged with the account | `test_account_deletion.py::test_delete_account_removes_personal_data` |
 | I | Tokens, emails or passwords in logs | Access log drops query strings and IPs; 500s log type + stack; job logs counts only (S20) | matrix log check, `test_security.py`, `test_retention_job.py::test_logs_hold_counts_but_no_personal_data` |
 | I | Secrets committed to git | `.env` ignored; gitleaks on every PR and over the full history (S17) | CI `secrets` job; full-history scan 2026-11-04: 99 commits, no leaks |
@@ -126,7 +126,7 @@ a point at which it should be revisited.
    API process. Fine at pilot scale; revisit before running more than
    one instance (they would need shared counters).
 6. **Warning emails go to the stored address**, which may be out of
-   date for someone who hasn't signed in for two years.
+   date for someone who hasn't signed in for their idle period.
 7. **No outside penetration test** before a limited pilot. Revisit
    before a wide launch.
 8. **We rely on Supabase and Cloudflare** for sign-in, tokens and the

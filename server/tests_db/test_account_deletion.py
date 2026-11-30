@@ -9,8 +9,14 @@ import psycopg
 import pytest
 from psycopg.rows import dict_row
 
-from app.domain.retention import AUDIT_DAYS, INACTIVE_DAYS, WARN_DAYS
-from tests_db.helpers import API_URL, JOB_URL, error_code
+from tests_db.helpers import (
+    API_URL,
+    AUTH_AUDIT_DAYS,
+    IDLE_DAYS,
+    JOB_URL,
+    WARN_DAYS,
+    error_code,
+)
 
 # --- IDs ---
 
@@ -34,11 +40,13 @@ API_FUNCTIONS = [
     "app_private.account_exists(uuid)",
     "app_private.delete_account(uuid)",
     "app_private.lock_admins()",
+    "app_private.set_org_retention(uuid,uuid,integer)",
 ]
 JOB_FUNCTIONS = [
     "app_private.delete_inactive_account(uuid)",
     "app_private.purge_orphan_auth_users(integer)",
     "app_private.trim_auth_audit()",
+    "app_private.mark_warned(uuid,integer)",
 ]
 
 # --- Helpers ---
@@ -357,10 +365,10 @@ def job_delete(user_id: str) -> bool:
 @pytest.mark.parametrize(
     ("idle", "warned", "deleted"),
     [
-        (INACTIVE_DAYS + 1, WARN_DAYS + 1, True),
-        (INACTIVE_DAYS + 1, WARN_DAYS - 1, False),  # warned too recently
-        (INACTIVE_DAYS + 1, None, False),  # never warned
-        (INACTIVE_DAYS - 1, WARN_DAYS + 1, False),  # came back since
+        (IDLE_DAYS + 1, WARN_DAYS + 1, True),
+        (IDLE_DAYS + 1, WARN_DAYS - 1, False),  # warned too recently
+        (IDLE_DAYS + 1, None, False),  # never warned
+        (IDLE_DAYS - 1, WARN_DAYS + 1, False),  # came back since
     ],
 )
 def test_delete_inactive_rechecks_the_rule(committed, idle, warned, deleted):
@@ -390,7 +398,7 @@ def test_delete_inactive_skips_last_internal_admin(committed):
 
 # A user coming back mid-run is not deleted
 def test_delete_inactive_waits_for_a_concurrent_touch(committed):
-    idle_account(committed, GONE, INACTIVE_DAYS + 1, WARN_DAYS + 1)
+    idle_account(committed, GONE, IDLE_DAYS + 1, WARN_DAYS + 1)
     result = {}
     with live(API_URL) as api:
         api.autocommit = False
@@ -451,8 +459,8 @@ def test_purge_respects_its_cap(committed):
 # Audit rows older than 90 days go; newer ones stay
 def test_trim_audit_keeps_the_last_90_days(committed):
     committed.account(GONE)
-    audit_row(committed.conn, GONE, days_ago=AUDIT_DAYS + 1)
-    audit_row(committed.conn, GONE, days_ago=AUDIT_DAYS - 1)
+    audit_row(committed.conn, GONE, days_ago=AUTH_AUDIT_DAYS + 1)
+    audit_row(committed.conn, GONE, days_ago=AUTH_AUDIT_DAYS - 1)
     with live(JOB_URL) as job:
         job.execute("select app_private.trim_auth_audit()")
     assert account_rows(committed.conn, GONE)["audit"] == 1

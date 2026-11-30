@@ -69,8 +69,8 @@ export const LEGAL_PAGES = {
         items: [
           "Your account and play history: until you delete your account.",
           "Idle accounts: deleted after 2 years without activity, with an " +
-            "email warning at least 30 days before. Universities may set " +
-            "their own period for their students.",
+            "email warning at least 30 days before. For a university's " +
+            "members we set the period it asks for, from 1 to 6 years.",
           "Sign-ups never completed: 30 days. Sign-in security logs: 90 " +
             "days.",
         ],
@@ -239,8 +239,9 @@ export const LEGAL_PAGES = {
           "Subjects: the university's students and staff.",
           "Data: account, profile, play history and scores, staff case " +
             "authoring records.",
-          "Retention: as set by the university for its students; by " +
-            "default, deletion after 2 years idle.",
+          "Retention: idle member accounts are deleted after the period " +
+            "the university instructs, from 1 to 6 years; by default " +
+            "2 years.",
           "Location: London, UK, for all tenants.",
         ],
       },
