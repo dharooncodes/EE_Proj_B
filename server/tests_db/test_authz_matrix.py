@@ -768,6 +768,30 @@ ROWS = [
         ADMIN_ONLY,
         with_body(u1_org, {"idleDays": None}),
     ),
+    # Leaderboards (M1): the u1 board stays off, so its members get
+    # LEADERBOARD_OFF; people with no university see the public one
+    Row("board", "GET", "/leaderboard", expect(409, noorg=OK, admin=OK)),
+    Row("board settings", "GET", "/me/leaderboard", EVERYONE),
+    Row(
+        "roll nickname",
+        "POST",
+        "/me/leaderboard/nickname",
+        expect(403, noorg=OK, player=OK),
+    ),
+    Row(
+        "hide from board",
+        "PUT",
+        "/me/leaderboard",
+        expect(403, noorg=OK, player=OK),
+        body({"listed": False, "boardOrgId": None}),
+    ),
+    Row(
+        "org leaderboard",
+        "PUT",
+        "/org/leaderboard",
+        ORG_ADMIN_ONLY,
+        body({"enabled": False}),
+    ),
     Row("user search", "GET", "/admin/users", ADMIN_ONLY),
     Row("audit log", "GET", "/admin/audit", ADMIN_ONLY),
     Row(

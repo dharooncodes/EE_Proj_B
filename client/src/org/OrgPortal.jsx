@@ -1,8 +1,8 @@
 // Author:      Wajid Ali Saleem Chaudhry
 // Description: The university admin's portal — member counts, the
 //              join code (copy, rotate), the member list (author or
-//              player, remove) and its retention period. Staff only;
-//              loaded on demand.
+//              player, remove), its class leaderboard switch and its
+//              retention period. Staff only; loaded on demand.
 
 import { useState } from "react"
 import { useProfile } from "../auth/profile.js"
@@ -10,6 +10,7 @@ import { ConfirmDialog } from "../components/ConfirmDialog.jsx"
 import { FIELD_CLASS } from "../components/fieldStyle.js"
 import { LoadError, Loading } from "../components/Loading.jsx"
 import { PageHeader } from "../components/PageHeader.jsx"
+import { Switch } from "../components/Switch.jsx"
 import { errorText } from "../lib/errors.js"
 import { periodText } from "../lib/retention.js"
 import { ROLE_LABELS } from "../lib/roles.js"
@@ -19,6 +20,7 @@ import {
   useOwnOrg,
   useRemoveMember,
   useRotateCode,
+  useSetLeaderboard,
   useSetMemberRole,
 } from "./orgApi.js"
 
@@ -254,6 +256,34 @@ function Members() {
   )
 }
 
+// The university's own leaderboard, off until its admin turns it on
+function ClassLeaderboard({ org }) {
+  const save = useSetLeaderboard()
+  return (
+    <section aria-labelledby="board-heading" className={PANEL}>
+      <h2 id="board-heading" className="font-serif text-xl">
+        Leaderboard
+      </h2>
+      <Switch
+        id="class-board"
+        label="Class leaderboard"
+        help={
+          "Students who choose to appear are ranked by points under " +
+          "generated names. Only your university's members can see it."
+        }
+        on={org.leaderboardEnabled}
+        onChange={(enabled) => save.mutate(enabled)}
+        busy={save.isPending}
+      />
+      {save.isError && (
+        <p role="alert" className="text-sm text-danger">
+          Not saved: {errorText(save.error)}
+        </p>
+      )}
+    </section>
+  )
+}
+
 // The university's idle-account deletion period, read-only (H7)
 function Retention({ org }) {
   return (
@@ -295,6 +325,7 @@ export function OrgPortal() {
           <Counts org={org.data} />
           <JoinCode org={org.data} />
           <Members />
+          <ClassLeaderboard org={org.data} />
           <Retention org={org.data} />
           <ReportQueue />
         </>

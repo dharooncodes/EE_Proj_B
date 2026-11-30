@@ -10,7 +10,7 @@ from uuid import UUID
 from app.api.schemas import ApiModel, OrgRef
 
 # Lets a reader of an old file know which shape it has
-EXPORT_VERSION = 2
+EXPORT_VERSION = 3
 
 
 class ExportSettings(ApiModel):
@@ -34,6 +34,9 @@ class ExportProfile(ApiModel):
     last_active_at: datetime
     # Set while an idle-account deletion warning is pending
     retention_warned_at: datetime | None
+    # The generated name, and since when it has been shown (M1)
+    leaderboard_nickname: str | None
+    leaderboard_opt_in_at: datetime | None
     settings: ExportSettings
 
 

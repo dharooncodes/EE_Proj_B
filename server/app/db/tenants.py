@@ -19,7 +19,8 @@ MEMBER_IDS = "select id from users where organization_id = %(org_id)s"
 def find_org(conn: Connection, org_id: UUID, lock: bool = False) -> dict:
     return conn.execute(
         f"""
-        select id, name, type, created_at, retention_idle_days
+        select id, name, type, created_at, retention_idle_days,
+               leaderboard_enabled
           from organizations
          where id = %(org_id)s {"for update" if lock else ""}
         """,

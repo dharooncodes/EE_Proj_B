@@ -130,6 +130,9 @@ function useOrgChange(request) {
       queryClient.setQueryData(PROFILE_KEY, profile)
       queryClient.invalidateQueries({ queryKey: keys.disciplines })
       queryClient.invalidateQueries({ queryKey: ["cases"] })
+      // A move also changes which board they see and unlists them
+      queryClient.invalidateQueries({ queryKey: keys.leaderboardSettings })
+      queryClient.removeQueries({ queryKey: keys.leaderboards })
     },
   })
 }

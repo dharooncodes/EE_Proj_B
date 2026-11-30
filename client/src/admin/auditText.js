@@ -72,6 +72,8 @@ export function describe({ action, summary }) {
       return [`Provisioned ${summary.name}`, ""]
     case "org.rotate_code":
       return ["Rotated the join code", ""]
+    case "org.leaderboard_change":
+      return [`Turned the class leaderboard ${summary.to ? "on" : "off"}`, ""]
     case "org.retention_change":
       return [
         "Changed the idle-account deletion period",

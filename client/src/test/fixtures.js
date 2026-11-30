@@ -101,6 +101,16 @@ export function servePlayerApi({
     http.get(apiUrl("/disciplines"), () => HttpResponse.json(disciplines)),
     http.get(apiUrl("/cases"), () => HttpResponse.json(cases)),
     http.get(apiUrl("/sessions"), () => HttpResponse.json(sessions)),
+    // Settings and the leaderboard page read the player's choice
+    http.get(apiUrl("/me/leaderboard"), () =>
+      HttpResponse.json({
+        nickname: null,
+        listed: false,
+        board: "public",
+        boardOrgId: null,
+        enabled: true,
+      }),
+    ),
     // Handler pages show a report queue (H5); empty unless a test says
     http.get(apiUrl("/reports"), () =>
       HttpResponse.json({ reports: [], total: 0, page: 1, pageSize: 50 }),

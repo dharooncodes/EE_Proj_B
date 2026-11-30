@@ -1,7 +1,7 @@
 # Author:      Wajid Ali Saleem Chaudhry
 # Description: /org — a university's admin managing their own org:
-#              its join code and its members. Members of other orgs
-#              are the same 404 as missing ones (S5).
+#              its join code, leaderboard switch and members. Members
+#              of other orgs are the same 404 as missing ones (S5).
 
 from uuid import UUID
 
@@ -9,9 +9,10 @@ from fastapi import APIRouter, Depends, Response
 from psycopg_pool import ConnectionPool
 
 from app.api.deps import get_pool, org_admin_user, user_id_param
+from app.api.leaderboard_schemas import SetLeaderboard
 from app.api.member_schemas import Member, OrgView, SetMemberRole
 from app.domain.models import Actor
-from app.services import members
+from app.services import leaderboard, members
 
 router = APIRouter(prefix="/org")
 
@@ -30,6 +31,16 @@ def read_org(user: Actor = OrgAdmin, pool: ConnectionPool = Pool):
 @router.post("/join-code", response_model=OrgView)
 def rotate_join_code(user: Actor = OrgAdmin, pool: ConnectionPool = Pool):
     return members.rotate_code(pool, user)
+
+
+# Turn the university's class leaderboard on or off (audited)
+@router.put("/leaderboard", response_model=OrgView)
+def set_leaderboard(
+    body: SetLeaderboard,
+    user: Actor = OrgAdmin,
+    pool: ConnectionPool = Pool,
+):
+    return leaderboard.set_org_enabled(pool, user, body.enabled)
 
 
 # Everyone in the org, by name
