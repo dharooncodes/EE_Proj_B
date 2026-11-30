@@ -59,6 +59,8 @@ shouldn't), **D**enial of service (stopping others using it),
 |---|---|---|---|
 | S | Calling the API as another user | Token signature, expiry, issuer, audience checked on every request (S2) | `tests/test_auth.py` |
 | S | Using a token after the account is deleted | Any request → 401 `ACCOUNT_DELETED` (the API asks the database whether the sign-in account still exists), so every device signs out; the profile can't be recreated (S21) | `test_account_api.py::test_leftover_token_after_deletion` |
+| S | A stolen or guessed password, above all an admin's | Two-step sign-in (M4): admins must enrol an authenticator app, and any enrolled account needs an `aal2` session, checked by the API from the verified token. Code attempts are limited by Supabase Auth only | `test_mfa.py` |
+| S | The password of an admin with no authenticator (new, newly promoted, or removed their last one) | **Open:** first setup trusts the password alone, so whoever has it can enrol their own app. Only the page stops an admin removing their last one. Every admin must enrol before launch | none yet |
 | S | A stolen or idle session deleting an account | `DELETE /me` needs the password typed in the last 10 min (amr), plus CAPTCHA to re-enter it | `test_account_api.py::test_delete_me_needs_a_recent_password` |
 | T | Editing moves or score in the request | Server computes both; client values ignored (S10) | `tests/domain/*`, `test_api.py` |
 | T | Submitting twice to keep the best score | One submission per session in the database (S11) | `test_schema.py`, `test_api.py` |

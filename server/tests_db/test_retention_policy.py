@@ -16,7 +16,7 @@ from app.db import retention as job_db
 from app.db.pool import create_pool
 from app.jobs.retention import run
 from app.main import create_app
-from tests.helpers import TestIssuer
+from tests.helpers import SteppedUpIssuer
 from tests_db.helpers import (
     ADMIN_URL,
     API_URL,
@@ -517,7 +517,7 @@ def test_mark_waits_for_an_uncommitted_change(committed, live_org):
 @pytest.fixture(scope="module")
 def api_app():
     pool = create_pool(API_URL)
-    issuer = TestIssuer()
+    issuer = SteppedUpIssuer()
     with TestClient(create_app(pool, issuer.verifier)) as client:
         yield client, issuer
     pool.close()

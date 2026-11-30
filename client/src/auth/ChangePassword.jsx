@@ -4,10 +4,14 @@
 //              then signs out every other device.
 
 import { useId, useState } from "react"
+import { SECONDARY_BUTTON } from "../components/buttonStyle.js"
 import { FIELD_CLASS } from "../components/fieldStyle.js"
 import { Turnstile } from "../components/Turnstile.jsx"
 import { authClient } from "../lib/authClient.js"
 import { MIN_PASSWORD, authErrorMessage } from "./auth.js"
+import { useRecheckOnLeave } from "./codeGate.js"
+import { CodeForm } from "./CodeForm.jsx"
+import { needsCode } from "./mfa.js"
 
 const PANEL = "space-y-4 rounded-2xl border border-line bg-panel p-6"
 
@@ -51,6 +55,8 @@ export function ChangePassword({ profile }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(null)
   const [done, setDone] = useState(false)
+  const [codeStep, setCodeStep] = useState(false)
+  useRecheckOnLeave(codeStep)
 
   // Field setter for one of the three boxes
   const set = (name) => (value) => {
@@ -58,35 +64,28 @@ export function ChangePassword({ profile }) {
     setDone(false)
   }
 
-  // Check the old password, set the new one, end other sessions
-  const submit = async (event) => {
-    event.preventDefault()
-    const problem = problemWith(fields)
-    if (problem) {
-      setError(problem)
-      return
-    }
+  // Set the new password, then end the other sessions
+  const change = async () => {
+    const update = await authClient.updateUser({ password: fields.next })
+    if (!update.error) await authClient.signOut({ scope: "others" })
+    return update.error
+  }
+
+  // Run an Auth step; resolves to its error, thrown ones included
+  const attempt = async (step) => {
     setBusy(true)
     setError(null)
-    let failure
     try {
-      const signIn = await authClient.signInWithPassword({
-        email: profile.email,
-        password: fields.current,
-        options: { captchaToken: captcha },
-      })
-      failure = signIn.error
-      if (!failure) {
-        const update = await authClient.updateUser({ password: fields.next })
-        failure = update.error
-      }
-      if (!failure) await authClient.signOut({ scope: "others" })
+      return await step()
     } catch (thrown) {
-      failure = thrown
+      return thrown
+    } finally {
+      setBusy(false)
     }
-    setBusy(false)
-    setCaptcha(null)
-    setCaptchaKey((key) => key + 1) // tokens are single-use
+  }
+
+  // Show why it failed, or clear the boxes and say it worked
+  const settle = (failure) => {
     if (failure) {
       setError(
         failure.code === "invalid_credentials"
@@ -97,6 +96,60 @@ export function ChangePassword({ profile }) {
       setFields(empty)
       setDone(true)
     }
+  }
+
+  // Check the old password first. With two-step sign-in that new
+  // session owes a code before Supabase changes the password (M4).
+  const submit = async (event) => {
+    event.preventDefault()
+    const problem = problemWith(fields)
+    if (problem) {
+      setError(problem)
+      return
+    }
+    let owed = false
+    const failure = await attempt(async () => {
+      const signIn = await authClient.signInWithPassword({
+        email: profile.email,
+        password: fields.current,
+        options: { captchaToken: captcha },
+      })
+      if (signIn.error) return signIn.error
+      owed = await needsCode()
+      return owed ? null : change()
+    })
+    setCaptcha(null)
+    setCaptchaKey((key) => key + 1) // tokens are single-use
+    if (owed) setCodeStep(true)
+    else settle(failure)
+  }
+
+  // The code was accepted: carry on with the change
+  const afterCode = async () => {
+    setCodeStep(false)
+    settle(await attempt(change))
+  }
+
+  if (codeStep) {
+    return (
+      <section className={PANEL} aria-labelledby="pw-heading">
+        <h2 id="pw-heading" className="font-serif text-2xl font-bold">
+          Change password
+        </h2>
+        <p className="text-sm text-muted">
+          Enter your authenticator code to finish changing your password.
+        </p>
+        <CodeForm onVerified={afterCode}>
+          <button
+            type="button"
+            onClick={() => setCodeStep(false)}
+            className={SECONDARY_BUTTON}
+          >
+            Cancel
+          </button>
+        </CodeForm>
+      </section>
+    )
   }
 
   return (

@@ -1,8 +1,9 @@
 // Author:      Wajid Ali Saleem Chaudhry
-// Description: Guard for player pages — needs a session and a
-//              profile; creates the profile on first login.
+// Description: Guard for player pages — needs a session, the second
+//              sign-in step where it applies, and a profile; creates
+//              the profile on first login.
 
-import { useEffect, useState } from "react"
+import { useCallback, useEffect, useState } from "react"
 import { Navigate, Outlet, useLocation } from "react-router"
 import { AgeCheckbox, MIN_AGE } from "../components/AgeCheckbox.jsx"
 import { DisclaimerText } from "../components/Disclaimer.jsx"
@@ -10,6 +11,9 @@ import { TERMS_VERSION } from "../content/legal.js"
 import { TermsCheckbox } from "../components/TermsCheckbox.jsx"
 import { LoadError, Loading } from "../components/Loading.jsx"
 import { useAuth } from "./auth.js"
+import { CodeGateContext } from "./codeGate.js"
+import { needsCode } from "./mfa.js"
+import { MfaChallenge, MfaSetupRequired } from "./MfaScreens.jsx"
 import { useCreateProfile, useProfile } from "./profile.js"
 
 // Accept-the-terms screen, for accounts whose sign-up did not record
@@ -47,6 +51,33 @@ function AcceptTerms({ onAccept, busy, error }) {
   )
 }
 
+// The API's refusals that mean the second step is still to do
+const MFA_CODES = ["MFA_REQUIRED", "MFA_SETUP_REQUIRED"]
+
+// Holds the page back while the session still owes a code, such as
+// after a reload part-way through signing in. Checked when the page
+// changes or a code step on it closes, not on every new session:
+// re-typing a password on a page must not unmount it.
+function CodeGate({ children }) {
+  const { pathname } = useLocation()
+  const [owed, setOwed] = useState(null)
+  const [asked, setAsked] = useState(0)
+  // Ask again whether a code is owed (a code step on the page closed)
+  const recheck = useCallback(() => setAsked((count) => count + 1), [])
+
+  useEffect(() => {
+    let live = true
+    needsCode().then((answer) => live && setOwed(answer))
+    return () => {
+      live = false
+    }
+  }, [pathname, asked])
+
+  if (owed === null) return <Loading />
+  if (owed) return <MfaChallenge onVerified={() => setOwed(false)} />
+  return <CodeGateContext value={recheck}>{children}</CodeGateContext>
+}
+
 // Profile gate: the page once a profile exists, else create one
 function ProfileGate({ session }) {
   const profile = useProfile()
@@ -70,7 +101,22 @@ function ProfileGate({ session }) {
     if (autoCreate && isIdle) mutate()
   }, [autoCreate, isIdle, mutate])
 
+  // The API's second-step refusal (M4) is remembered: a refetch blanks
+  // the error for a moment, which would restart the setup screen
+  const [owed, setOwed] = useState(null)
+  const refusal = profile.error?.code
+  if (MFA_CODES.includes(refusal) && refusal !== owed) setOwed(refusal)
+
+  // Any other failure (say, offline) falls through to "try again"
+  const waiting = !profile.error || MFA_CODES.includes(refusal)
+
   if (profile.data) return <Outlet />
+  if (waiting && owed === "MFA_REQUIRED") {
+    return <MfaChallenge onVerified={() => profile.refetch()} />
+  }
+  if (waiting && owed === "MFA_SETUP_REQUIRED") {
+    return <MfaSetupRequired onDone={() => profile.refetch()} />
+  }
   if (missing && !autoCreate) {
     return (
       <AcceptTerms
@@ -102,5 +148,9 @@ export function RequireAuth() {
     const to = `/?auth=login&next=${encodeURIComponent(next)}`
     return <Navigate to={to} replace />
   }
-  return <ProfileGate session={session} />
+  return (
+    <CodeGate>
+      <ProfileGate session={session} />
+    </CodeGate>
+  )
 }

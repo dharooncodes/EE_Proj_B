@@ -5,8 +5,10 @@
 //              hidden behind a sticky bar, and a title on every page.
 //              Local seed accounts only; skipped against BASE_URL.
 
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import AxeBuilder from "@axe-core/playwright"
 import { expect, test } from "@playwright/test"
+import { totp } from "./totp.js"
 
 // --- Settings ---
 
@@ -16,6 +18,9 @@ const DESKTOP = { width: 1280, height: 720 }
 // 320 CSS px is also a 1280 px window zoomed to 400% (1.4.10)
 const NARROW = { width: 320, height: 640 }
 const MAX_TABS = 80
+// The key the run enrolled the seed admin with, kept for the next run
+const AUTH_DIR = new URL("./.auth/", import.meta.url)
+const ADMIN_KEY = new URL("admin-totp", AUTH_DIR)
 
 // --- Pages ---
 
@@ -175,6 +180,43 @@ async function audit(page, { name, open }, titles) {
   })
 }
 
+// Two-step sign-in for the admin (M4): set up an authenticator the
+// first time, enter its code after that. Both screens are checked.
+async function secondStep(page) {
+  const field = page.getByLabel(/6-digit code/)
+  await expect(field).toBeVisible()
+  const shown = page.getByTestId("totp-secret")
+  const settingUp = await shown.isVisible()
+  let secret
+  if (settingUp) {
+    secret = (await shown.textContent()).replace(/\s/g, "")
+    await expect(
+      page.getByRole("img", { name: /QR code/ }),
+    ).not.toHaveJSProperty("naturalWidth", 0)
+  } else {
+    expect(
+      existsSync(ADMIN_KEY),
+      "admin has an authenticator this run didn't make: run " +
+        "reset-admin-mfa.sql",
+    ).toBe(true)
+    secret = readFileSync(ADMIN_KEY, "utf8").trim()
+  }
+  expect.soft(await violations(page), "second step axe").toEqual([])
+  await page.setViewportSize(NARROW)
+  expect.soft(await overflow(page), "second step reflow").toBeLessThanOrEqual(0)
+  await page.setViewportSize(DESKTOP)
+
+  await field.fill(totp(secret))
+  await page
+    .getByRole("button", { name: /^(Verify code|Turn on two-step)/ })
+    .click()
+  await expect(field).toHaveCount(0)
+  if (settingUp) {
+    mkdirSync(AUTH_DIR, { recursive: true })
+    writeFileSync(ADMIN_KEY, secret)
+  }
+}
+
 // Sign in through the form and return the saved browser storage
 async function signIn(browser, baseURL, account) {
   const context = await browser.newContext({ baseURL })
@@ -183,6 +225,7 @@ async function signIn(browser, baseURL, account) {
   await page.getByLabel("Email").fill(`${account}@example.com`)
   await page.getByLabel("Password", { exact: true }).fill(PASSWORD)
   await page.getByRole("button", { name: "Sign in", exact: true }).click()
+  if (account === "admin") await secondStep(page)
   await expect(page.getByRole("button", { name: "Account menu" })).toBeVisible()
   const state = await context.storageState()
   await context.close()

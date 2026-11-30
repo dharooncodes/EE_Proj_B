@@ -15,7 +15,7 @@ from psycopg.rows import dict_row
 
 from app.db.pool import create_pool
 from app.main import create_app
-from tests.helpers import TestIssuer
+from tests.helpers import SteppedUpIssuer
 from tests_db.helpers import ADMIN_URL, API_URL, error_code, make_account
 
 ADMIN = "11111111-1111-4111-8111-000000000001"
@@ -82,7 +82,7 @@ def since(admin_db):
 # The real app over the least-privilege pool
 @pytest.fixture(scope="module")
 def issuer():
-    return TestIssuer()
+    return SteppedUpIssuer()
 
 
 @pytest.fixture(scope="module")

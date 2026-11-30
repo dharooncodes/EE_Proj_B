@@ -189,6 +189,11 @@ reach `auth.users` without either role being able to read it.
 | `mark_warned` | Retention job | Records a sent warning, waiting for any change to the university's period so no warning is saved with an out-of-date date |
 | `set_org_retention` | API (`PUT /admin/orgs/{id}/retention`) | Sets or clears a university's idle period, cancels its pending warnings and audits the change; internal admins only |
 
+One more definer function there has nothing to do with deletion:
+`mfa_enrolled` lets the API ask whether an account has a verified
+authenticator (two-step sign-in) without reading `auth.mfa_factors`.
+Only the API role can call it.
+
 All periods live in the one-row `retention_policy` table, which no app
 role can read or change; only a migration does. One that changes the
 idle or notice days must also clear `users.retention_warned_at` for

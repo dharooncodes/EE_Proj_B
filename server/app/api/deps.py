@@ -53,6 +53,13 @@ def _check(limiter: RateLimiter, limit: Limit, key: str) -> None:
         raise rate_limited(retry_after)
 
 
+# The caller's key for per-user limits. Password-only (aal1) calls
+# count apart from aal2 ones, so someone who has just the password of an
+# enrolled account cannot use up its owner's allowance (M4)
+def _bucket(identity: Identity) -> str:
+    return f"{identity.id}:{identity.aal}"
+
+
 # The caller's id and email from a valid bearer token, else 401 (S2).
 # The token was verified once, by the rate-limit middleware, which
 # also counted a missing or bad one against the IP; a valid one counts
@@ -65,7 +72,7 @@ def current_identity(request: Request) -> Identity:
         message = "Invalid or expired token" if has_bearer else "Log in first"
         raise HttpError(401, "UNAUTHENTICATED", message)
     limiter = get_limiter(request)
-    user = str(identity.id)
+    user = _bucket(identity)
     _check(limiter, SIGNED_IN, user)
     if request.method in WRITE_METHODS:
         _check(limiter, WRITES, user)
@@ -79,7 +86,7 @@ def limited(limit: Limit):
         request: Request,
         identity: Identity = Depends(current_identity),
     ) -> None:
-        _check(get_limiter(request), limit, str(identity.id))
+        _check(get_limiter(request), limit, _bucket(identity))
 
     return check
 
@@ -89,6 +96,24 @@ def current_user_id(
     identity: Identity = Depends(current_identity),
 ) -> UUID:
     return identity.id
+
+
+# Second step for the account in row (M4). An account with a verified
+# authenticator, and every admin, needs an aal2 session. 403 rather
+# than 401, so the client asks for the code instead of signing out.
+def require_second_step(identity: Identity, row: dict) -> None:
+    if identity.aal == "aal2":
+        return
+    if row["mfa_enrolled"]:
+        raise HttpError(
+            403, "MFA_REQUIRED", "Enter your authenticator code to continue"
+        )
+    if row["role"] == "admin":
+        raise HttpError(
+            403,
+            "MFA_SETUP_REQUIRED",
+            "Admins must set up two-step sign-in",
+        )
 
 
 # The caller's profile (an Actor); 403 until POST /me created it. A
@@ -109,6 +134,7 @@ def current_user(
                     401, "ACCOUNT_DELETED", "This account has been deleted"
                 )
             raise HttpError(403, "PROFILE_REQUIRED", "Create a profile")
+        require_second_step(identity, row)
         if identity.email and identity.email != row["email"]:
             refresh_email(conn, identity.id, identity.email)
         if row["last_active_at"] < utc_now() - ACTIVITY_GRANULARITY:

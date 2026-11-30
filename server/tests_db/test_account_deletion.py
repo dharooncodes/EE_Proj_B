@@ -40,6 +40,7 @@ API_FUNCTIONS = [
     "app_private.account_exists(uuid)",
     "app_private.delete_account(uuid)",
     "app_private.lock_admins()",
+    "app_private.mfa_enrolled(uuid)",
     "app_private.set_org_retention(uuid,uuid,integer)",
 ]
 JOB_FUNCTIONS = [

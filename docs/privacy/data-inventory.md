@@ -30,6 +30,7 @@ users the basis is the university's instructions (Article 28).
 | Where | Field(s) | Why | Basis (public) | Retention |
 |---|---|---|---|---|
 | `auth.users` (Supabase) | email, password hash, sign-in times, `user_metadata.accepted_terms` | Login, email verification, password reset | Contract | Until deletion, or the idle period (default 730 days) |
+| `auth.mfa_factors` (Supabase) | authenticator name, TOTP secret, dates | Two-step sign-in (M4) | Legitimate interest (security) | Until removed, or deleted with the account |
 | `auth.audit_log_entries` | actor id and email, IP, event | Security of sign-in | Legitimate interest | 90 days |
 | `auth.users` without a profile | email | Sign-ups that never finished | Contract | 30 days |
 | `users` | id, email, role, organization_id | Account and access control | Contract | Account life |
