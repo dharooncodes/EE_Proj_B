@@ -71,6 +71,17 @@ describe("layout", () => {
     )
   })
 
+  // The not-medical-advice strip, with the full text one click away
+  it("shows the disclaimer strip on the case", async () => {
+    await openPlay()
+    screen.getByText(/Educational simulation, not medical advice/)
+    await user.click(
+      screen.getByRole("button", { name: "Read full disclaimer" }),
+    )
+    const dialog = screen.getByRole("dialog", { name: "Disclaimer" })
+    within(dialog).getByText(/Nothing here is medical advice/)
+  })
+
   it("is accessible", async () => {
     const { container } = await openPlay()
     expect(await a11yViolations(container)).toEqual([])
@@ -419,6 +430,7 @@ describe("review fixes", () => {
     renderRoute("/play/s1", { session: makeSession() })
     await screen.findByRole("heading", { name: "Case no longer available" })
     screen.getByRole("heading", { name: "Not quite" })
+    screen.getByText(/Educational simulation, not medical advice/)
     // Nothing more can be played on a hidden case
     expect(screen.queryByRole("button", { name: "Try again" })).toBeNull()
   })

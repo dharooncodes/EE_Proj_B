@@ -308,6 +308,10 @@ describe("Case preview", () => {
       await screen.findByText("Preview — not playable"),
     ).toBeInTheDocument()
     expect(screen.getByText("Pulmonary Embolism")).toBeInTheDocument()
+    // The same disclaimer strip players see (S22)
+    expect(
+      screen.getByText(/Educational simulation, not medical advice/),
+    ).toBeInTheDocument()
     expect(screen.getByText("Filling defect")).toBeInTheDocument()
     expect(screen.getByText("Think about her surgery")).toBeInTheDocument()
     // The credit line players will see (H6)

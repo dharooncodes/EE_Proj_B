@@ -158,6 +158,9 @@ the kind of user, e.g. `GET /org/members as player: expected 403, got
   Run: `cd client && npx vitest run src/auth/AuthModal.test.jsx -t
   terms`. **Pass:** "needs CAPTCHA and terms" passes: sign-up can't
   finish without ticking the terms.
+  Also run `npx vitest run src/play/Play.test.jsx -t "disclaimer
+  strip"`. **Pass:** every case screen carries the "not medical
+  advice" strip, and it opens the full text.
 
 ## Threat model
 

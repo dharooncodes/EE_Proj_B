@@ -5,6 +5,7 @@
 
 import { useState } from "react"
 import { Link, useParams } from "react-router"
+import { DisclaimerStrip } from "../components/Disclaimer.jsx"
 import { LoadError, Loading } from "../components/Loading.jsx"
 import { ApiError } from "../lib/api.js"
 import { useStartSession } from "../lib/queries.js"
@@ -121,33 +122,36 @@ function SectionTabs({ current, onChange, evidenceCount }) {
 function HiddenCase({ session, categories }) {
   const ended = session.status !== "in_progress"
   return (
-    <div className="mx-auto w-full max-w-3xl space-y-6 p-6">
-      <div>
-        <h1 className="font-serif text-4xl font-black">
-          Case no longer available
-        </h1>
-        <p className="mt-2 text-sm text-muted">
-          This case has been withdrawn or is no longer shared with you, so its
-          details can&apos;t be shown.
-        </p>
+    <>
+      <DisclaimerStrip />
+      <div className="mx-auto w-full max-w-3xl space-y-6 p-6">
+        <div>
+          <h1 className="font-serif text-4xl font-black">
+            Case no longer available
+          </h1>
+          <p className="mt-2 text-sm text-muted">
+            This case has been withdrawn or is no longer shared with you, so its
+            details can&apos;t be shown.
+          </p>
+        </div>
+        {ended && (
+          <ResultView
+            session={{
+              ...session,
+              canRetry: false,
+              canReveal: false,
+              canPractice: false,
+            }}
+            categories={categories}
+            retry={{ start: () => {}, isPending: false }}
+            reveal={{ mutate: () => {}, isPending: false }}
+          />
+        )}
+        <Link to="/history" className="text-accent hover:underline">
+          &larr; Back to your history
+        </Link>
       </div>
-      {ended && (
-        <ResultView
-          session={{
-            ...session,
-            canRetry: false,
-            canReveal: false,
-            canPractice: false,
-          }}
-          categories={categories}
-          retry={{ start: () => {}, isPending: false }}
-          reveal={{ mutate: () => {}, isPending: false }}
-        />
-      )}
-      <Link to="/history" className="text-accent hover:underline">
-        &larr; Back to your history
-      </Link>
-    </div>
+    </>
   )
 }
 
