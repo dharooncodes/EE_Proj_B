@@ -31,6 +31,7 @@ const OWN_ORG = {
   roleCounts: { org_admin: 2, author: 1, player: 1 },
   retentionIdleDays: null,
   effectiveIdleDays: 730,
+  leaderboardEnabled: false,
 }
 
 // Members as GET /org/members returns them; "u1" is the caller
@@ -146,6 +147,26 @@ describe("Partner portal", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "Only an admin can change this role",
     )
+  })
+
+  // Off until the admin switches it on
+  it("turns the class leaderboard on", async () => {
+    servePortal()
+    const sent = []
+    server.use(
+      http.put(apiUrl("/org/leaderboard"), async ({ request }) => {
+        sent.push(await request.json())
+        return HttpResponse.json({ ...OWN_ORG, leaderboardEnabled: true })
+      }),
+    )
+    renderRoute("/org", signedIn)
+    const board = await screen.findByRole("switch", {
+      name: "Class leaderboard",
+    })
+    expect(board).not.toBeChecked()
+    await user.click(board)
+    await waitFor(() => expect(board).toBeChecked())
+    expect(sent).toEqual([{ enabled: true }])
   })
 
   it("is accessible", async () => {

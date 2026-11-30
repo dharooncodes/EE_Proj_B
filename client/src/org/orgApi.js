@@ -1,6 +1,6 @@
 // Author:      Wajid Ali Saleem Chaudhry
 // Description: Server data for the org admin's portal — their org,
-//              its join code and its members.
+//              its join code, leaderboard switch and members.
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { api } from "../lib/api.js"
@@ -29,6 +29,20 @@ export function useRotateCode() {
   return useMutation({
     mutationFn: () => api("/org/join-code", { method: "POST" }),
     onSuccess: (org) => queryClient.setQueryData(keys.org, org),
+  })
+}
+
+// Turn the class leaderboard on or off (the reply is the org)
+export function useSetLeaderboard() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (enabled) =>
+      api("/org/leaderboard", { method: "PUT", body: { enabled } }),
+    onSuccess: (org) => {
+      queryClient.setQueryData(keys.org, org)
+      queryClient.invalidateQueries({ queryKey: keys.leaderboards })
+      queryClient.invalidateQueries({ queryKey: keys.leaderboardSettings })
+    },
   })
 }
 

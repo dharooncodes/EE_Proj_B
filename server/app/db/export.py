@@ -16,7 +16,8 @@ def find_profile(conn: Connection, user_id: UUID) -> dict | None:
                u.created_at, u.accepted_terms_at, u.terms_version,
                u.age_confirmed_at, u.confirmed_min_age,
                u.last_active_at, u.retention_warned_at,
-               u.ecg_enabled, u.font
+               u.ecg_enabled, u.font,
+               u.leaderboard_nickname, u.leaderboard_opt_in_at
           from users u
           left join organizations o on o.id = u.organization_id
          where u.id = %(user_id)s

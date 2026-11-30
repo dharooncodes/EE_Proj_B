@@ -102,6 +102,7 @@ class OrgView(ApiModel):
     role_counts: dict[str, int]
     retention_idle_days: int | None  # the override; null = default
     effective_idle_days: int
+    leaderboard_enabled: bool
 
 
 class OrgDetail(OrgView):

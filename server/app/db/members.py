@@ -221,6 +221,7 @@ def find_org(conn: Connection, org_id: UUID) -> dict | None:
         select o.id, o.name, o.type, o.join_code, o.join_code_rotated_at,
                o.retention_idle_days,
                app_private.idle_days(o.id) as effective_idle_days,
+               o.leaderboard_enabled,
                (select count(*)::int from users u
                  where u.organization_id = o.id) as member_count,
                coalesce(

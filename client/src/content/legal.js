@@ -8,7 +8,7 @@
 
 // Must equal server/app/domain/terms.py TERMS_VERSION; bump both when
 // any of these pages or the disclaimer change
-export const TERMS_VERSION = "2026-11-28-draft"
+export const TERMS_VERSION = "2026-11-30-draft"
 
 // Shown in square brackets wherever a lawyer or the company must fill
 // something in
@@ -45,6 +45,11 @@ export const LEGAL_PAGES = {
             "picture, display settings.",
           "Play: the cases you play, the moves you make, your notes and " +
             "questions, your answers, confidence and scores.",
+          "Leaderboard, if you use it: a generated nickname once you " +
+            "ask for one and, while you choose to appear, when you " +
+            "switched it on and your points. Others who can see your " +
+            "board are shown the nickname and points and nothing else; " +
+            "a university's board is seen only by its own members.",
           "Records: when you accepted these terms and which version, and " +
             "that you confirmed you are 16 or over. We never ask for your " +
             "date of birth.",
@@ -56,6 +61,8 @@ export const LEGAL_PAGES = {
         heading: "Why, and our legal basis",
         items: [
           "To provide the game you signed up for (contract).",
+          "Showing you on a leaderboard: because you switched it on " +
+            "(consent; switch it off in Settings at any time).",
           "To keep the service secure and stop abuse (legitimate " +
             "interests).",
           "To keep proof of what you agreed to and delete idle accounts " +

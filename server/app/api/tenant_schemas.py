@@ -20,7 +20,7 @@ from app.api.author_schemas import (
 from app.api.schemas import ApiModel
 
 # Lets a reader of an old file know which shape it has
-ORG_EXPORT_VERSION = 1
+ORG_EXPORT_VERSION = 2
 
 # --- Requests ---
 
@@ -47,6 +47,7 @@ class ExportOrg(ApiModel):
     type: str
     created_at: datetime
     retention_idle_days: int | None  # null = platform default
+    leaderboard_enabled: bool
 
 
 class ExportMember(ApiModel):

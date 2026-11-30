@@ -1,51 +1,20 @@
 // Author:      Wajid Ali Saleem Chaudhry
 // Description: Settings — the moving ECG line and the font set (saved
-//              on the account, each change straight away) and the
-//              starting theme (saved on this device, like the header
-//              toggle).
+//              on the account, each change straight away), a player's
+//              leaderboard choice and the starting theme (saved on
+//              this device, like the header toggle).
 
 import { useProfile, useUpdateSettings } from "../auth/profile.js"
 import { LoadError, Loading } from "../components/Loading.jsx"
 import { PageHeader } from "../components/PageHeader.jsx"
+import { Switch } from "../components/Switch.jsx"
 import { errorText } from "../lib/errors.js"
+import { LeaderboardSettings } from "../settings/LeaderboardSettings.jsx"
 import { useTheme } from "../theme/theme.js"
 import { DEFAULT_SETTINGS, FONTS } from "../theme/uiSettings.js"
 
 const PANEL = "rounded-2xl border border-line bg-panel p-6"
 const HEADING = "font-serif text-2xl font-bold"
-
-// On/off switch for the ECG line behind the page
-function EcgSwitch({ on, onChange }) {
-  return (
-    <div className="flex items-center justify-between gap-5">
-      <div className="min-w-0">
-        <p id="ecg-label" className="font-bold">
-          Moving ECG line
-        </p>
-        <p id="ecg-help" className="mt-1 text-sm text-muted">
-          A heartbeat trace drifts slowly behind the page. It stays still if
-          your device asks for reduced motion.
-        </p>
-      </div>
-      <button
-        type="button"
-        role="switch"
-        aria-checked={on}
-        aria-labelledby="ecg-label"
-        aria-describedby="ecg-help"
-        onClick={() => onChange(!on)}
-        className={`relative h-8 w-14 shrink-0 rounded-full border transition
-          ${on ? "border-accent bg-accent" : "border-line-strong bg-field"}`}
-      >
-        <span
-          aria-hidden="true"
-          className={`absolute top-0.5 h-6 w-6 rounded-full bg-ink
-            transition-[left] ${on ? "left-7" : "left-0.5"}`}
-        />
-      </button>
-    </div>
-  )
-}
 
 // One radio card per font set, each previewed in its own heading face
 function FontPicker({ value, onChange }) {
@@ -128,7 +97,7 @@ function ThemeChoice() {
   )
 }
 
-// The page: background, font and theme sections
+// The page: background, font, leaderboard and theme sections
 export function Settings() {
   const profile = useProfile()
   const update = useUpdateSettings()
@@ -163,7 +132,13 @@ export function Settings() {
         <h2 id="bg-heading" className={`${HEADING} mb-4`}>
           Background
         </h2>
-        <EcgSwitch
+        <Switch
+          id="ecg"
+          label="Moving ECG line"
+          help={
+            "A heartbeat trace drifts slowly behind the page. It stays " +
+            "still if your device asks for reduced motion."
+          }
           on={settings.ecgEnabled}
           onChange={(ecgEnabled) => update.mutate({ ecgEnabled })}
         />
@@ -180,6 +155,14 @@ export function Settings() {
           onChange={(font) => update.mutate({ font })}
         />
       </section>
+      {profile.data.role === "player" && (
+        <section aria-labelledby="board-heading" className={PANEL}>
+          <h2 id="board-heading" className={HEADING}>
+            Leaderboard
+          </h2>
+          <LeaderboardSettings />
+        </section>
+      )}
       <section aria-labelledby="theme-heading" className={PANEL}>
         <h2 id="theme-heading" className={HEADING}>
           Theme

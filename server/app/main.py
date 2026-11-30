@@ -15,7 +15,16 @@ from app.api.errors import (
     register_error_handlers,
 )
 from app.api.ratelimit import RateLimiter
-from app.api.routes import admin, author, cases, me, org, reports, sessions
+from app.api.routes import (
+    admin,
+    author,
+    cases,
+    leaderboard,
+    me,
+    org,
+    reports,
+    sessions,
+)
 from app.api.security import (
     AnonymousRateLimit,
     SecurityHeaders,
@@ -64,6 +73,7 @@ def create_app(
         app.include_router(org.router)
         app.include_router(admin.router)
         app.include_router(reports.router)
+        app.include_router(leaderboard.router)
 
     register_error_handlers(app)
     # The last one added runs first, so requests pass through, in order:
