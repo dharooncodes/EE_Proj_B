@@ -5,8 +5,8 @@
 from app.domain.errors import DomainError
 
 # Bump with client/src/content/legal.js TERMS_VERSION whenever the
-# terms, privacy notice or disclaimer change (L1 will ask existing
-# users to accept again)
+# privacy, terms, cookie or DPA page or the disclaimer changes, not
+# the accessibility statement (L1 will ask users to accept again)
 TERMS_VERSION = "2026-11-30-draft"
 
 

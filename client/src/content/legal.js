@@ -1,19 +1,22 @@
 // Author:      Wajid Ali Saleem Chaudhry
-// Description: Placeholder legal pages (compliance C1): privacy
-//              notice, terms of use, cookie and storage notice and the
-//              university DPA template. NOT final: every page carries
-//              a "needs legal review" banner until a lawyer signs off.
+// Description: Placeholder legal pages: privacy notice, terms of
+//              use, cookie and storage notice, university DPA template
+//              (compliance C1) and accessibility statement (M3). NOT
+//              final: every page carries a "needs legal review" banner
+//              until a lawyer signs off.
 
 // TODO: legal review of every page before any real user signs up
 
 // Must equal server/app/domain/terms.py TERMS_VERSION; bump both when
-// any of these pages or the disclaimer change
+// the privacy, terms, cookie or DPA page or the disclaimer changes. The
+// accessibility statement is not something users accept: no bump.
 export const TERMS_VERSION = "2026-11-30-draft"
 
 // Shown in square brackets wherever a lawyer or the company must fill
 // something in
 const COMPANY = "[Company legal name]"
 const CONTACT = "[privacy contact email]"
+const ACCESS_CONTACT = "[accessibility contact email]"
 
 // Each page: title, a one-line summary and sections of paragraphs or
 // bullet lists ({ heading, paragraphs?, items? })
@@ -284,6 +287,110 @@ export const LEGAL_PAGES = {
       },
     ],
   },
+
+  // Claim only what has been tested; update after each new round
+  accessibility: {
+    title: "Accessibility statement",
+    summary:
+      "How accessible Diagnosis Unknown is, what we have and have not " +
+      "tested, and how to report a problem.",
+    sections: [
+      {
+        heading: "About this statement",
+        paragraphs: [
+          `This statement covers the Diagnosis Unknown website, run by ` +
+            `${COMPANY}.`,
+        ],
+      },
+      {
+        heading: "What you can do",
+        items: [
+          "Switch between a dark and a light theme.",
+          'Turn off the moving background line with the "Pause ' +
+            'animation" button at the foot of the page. The line also ' +
+            "stays still if your device is set to reduce motion.",
+          "When signed in, choose another font in Settings, including " +
+            "Atkinson Hyperlegible (made for low vision) and Lexend.",
+          'Use the "Skip to content" link to move past the page header ' +
+            "with a keyboard.",
+        ],
+      },
+      {
+        heading: "How accessible it is",
+        paragraphs: [
+          "We aim to meet level AA of the Web Content Accessibility " +
+            "Guidelines (WCAG) 2.2. We have not yet confirmed that the " +
+            "website fully meets it, because parts of it have not been " +
+            "tested. We fixed the faults found in our latest checks.",
+          "[Formal compliance status and list of content that is not " +
+            "accessible: to be confirmed by a lawyer.]",
+        ],
+      },
+      {
+        heading: "What we have tested",
+        paragraphs: [
+          "These were our own checks, not an independent audit. We ran " +
+            "them on a test copy of the website. Automated tools find only " +
+            "some accessibility problems.",
+        ],
+        items: [
+          "Automated checks of the main pages in a Chromium browser, in " +
+            "both themes, including colour contrast and target size.",
+          "The same pages at a width of 320 pixels, checking that the " +
+            "page itself does not scroll sideways. Wide tables scroll " +
+            "inside their own box.",
+          "That the item with keyboard focus is not completely hidden " +
+            "behind another part of the page.",
+          "Using the student pages and case editor with a keyboard, and " +
+            "zoomed to 200%.",
+        ],
+      },
+      {
+        heading: "What we have not tested",
+        items: [
+          "Screen readers. The website has not been tested with a screen " +
+            "reader, including NVDA or VoiceOver, so we do not know how " +
+            "well it works with them.",
+          "The live version of the bot check shown when you sign up or " +
+            "sign in.",
+          "Using the review queue, university portal and admin centre " +
+            "with a keyboard or zoomed in. These had automated checks only.",
+          "Parts of the admin centre, used only by our own staff, have had " +
+            "no checks.",
+          "Phones and other touch devices, high contrast modes, custom " +
+            "text spacing and fonts other than the default.",
+          "Speech recognition software, screen magnifiers and browsers " +
+            "that are not based on Chromium.",
+        ],
+      },
+      {
+        heading: "Report a problem or ask for another format",
+        paragraphs: [
+          "If something does not work for you, or you need information in " +
+            `another format, email ${ACCESS_CONTACT}. Tell us the page, ` +
+            "what went wrong and any assistive technology you use. We aim " +
+            "to reply within [number] working days.",
+          "If you joined through your university, you can also ask its " +
+            "disability or accessibility team.",
+        ],
+      },
+      {
+        heading: "If you are unhappy with our reply",
+        paragraphs: [
+          "[Complaints and enforcement route, including whether the Public " +
+            "Sector Bodies Accessibility Regulations 2018 apply: to be " +
+            "confirmed by a lawyer.]",
+        ],
+      },
+      {
+        heading: "When this was prepared",
+        paragraphs: [
+          "This statement was prepared on 30 November 2026. The checks " +
+            "above were last carried out on 30 November 2026.",
+        ],
+      },
+    ],
+  },
 }
 
 // Footer and sign-up links, in display order
@@ -291,4 +398,5 @@ export const LEGAL_LINKS = [
   { doc: "privacy", label: "Privacy" },
   { doc: "terms", label: "Terms" },
   { doc: "cookies", label: "Cookies" },
+  { doc: "accessibility", label: "Accessibility" },
 ]

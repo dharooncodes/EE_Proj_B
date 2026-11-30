@@ -1,7 +1,8 @@
 // Author:      Wajid Ali Saleem Chaudhry
 // Description: /legal/:doc — the placeholder privacy notice, terms,
-//              cookie notice and university DPA (compliance C1), each
-//              under a "needs legal review" banner.
+//              cookie notice, university DPA (compliance C1) and
+//              accessibility statement (M3), each under a "needs legal
+//              review" banner.
 
 import { Link, useParams } from "react-router"
 import { PageHeader } from "../components/PageHeader.jsx"
@@ -45,7 +46,9 @@ export function Legal() {
         </section>
       ))}
       <p className="text-xs text-muted">
-        Version {TERMS_VERSION}. See also the{" "}
+        {/* The statement is not part of the accepted terms */}
+        {doc !== "accessibility" && `Version ${TERMS_VERSION}. `}
+        See also the{" "}
         <Link to="/legal/privacy" className="underline hover:text-accent">
           privacy notice
         </Link>
@@ -56,10 +59,14 @@ export function Legal() {
         ,{" "}
         <Link to="/legal/cookies" className="underline hover:text-accent">
           cookie notice
-        </Link>{" "}
-        and{" "}
+        </Link>
+        ,{" "}
         <Link to="/legal/dpa" className="underline hover:text-accent">
           university DPA
+        </Link>{" "}
+        and{" "}
+        <Link to="/legal/accessibility" className="underline hover:text-accent">
+          accessibility statement
         </Link>
         .
       </p>
