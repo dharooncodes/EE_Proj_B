@@ -23,6 +23,7 @@ describe("tab titles", () => {
     ["/about", "About us"],
     ["/nowhere", "Page not found"],
     ["/legal/privacy", "Privacy notice"],
+    ["/legal/accessibility", "Accessibility statement"],
   ])("names %s", async (path, name) => {
     renderRoute(path)
     await waitFor(() => expect(document.title).toBe(`${name} · ${SITE}`))

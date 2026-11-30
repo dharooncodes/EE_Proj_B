@@ -55,6 +55,7 @@ const SIGNED_OUT = [
   "/legal/terms",
   "/legal/cookies",
   "/legal/dpa",
+  "/legal/accessibility",
   "/reset-password",
   "/no-such-page",
   "/?auth=login",
