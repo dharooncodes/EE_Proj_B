@@ -5,6 +5,11 @@
 // TODO: clinical/legal sign-off before anyone outside the team signs up
 export const DISCLAIMER_TITLE = "Disclaimer"
 
+// One-line version shown on every case screen
+export const DISCLAIMER_SHORT =
+  "Educational simulation, not medical advice. Do not use it to make " +
+  "decisions about real patients."
+
 export const DISCLAIMER_PARAGRAPHS = [
   "Diagnosis Unknown is an educational simulation for medical " +
     "trainees. Cases are fictional or anonymised and simplified for " +
