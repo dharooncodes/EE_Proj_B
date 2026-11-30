@@ -266,7 +266,9 @@ def test_export_is_admin_only(client, issuer, world):
 
 # Each export reads a whole university, so an admin gets 10 an hour
 def test_export_is_rate_limited(pool, issuer, world):
-    app = create_app(pool, issuer.verifier, limiter=RateLimiter())
+    # Frozen clock: the window can't roll over partway through
+    limiter = RateLimiter(clock=lambda: 0.0)
+    app = create_app(pool, issuer.verifier, limiter=limiter)
     path = f"/admin/orgs/{world.kept}/export"
     with TestClient(app) as limited:
         codes = [
