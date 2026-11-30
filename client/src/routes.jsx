@@ -25,11 +25,16 @@ import {
   REVIEW_ROLES,
 } from "./lib/roles.js"
 
+// The tab title a route starts with; pages named by their data
+// replace it with usePageTitle
+const titled = (title) => ({ title })
+
 // A route whose page loads only when first visited, so players never
 // download the staff pages. load() imports the module; name is the
 // component it exports.
-const lazyPage = (path, load, name) => ({
+const lazyPage = (path, title, load, name) => ({
   path,
+  handle: titled(title),
   lazy: async () => ({ Component: (await load())[name] }),
 })
 
@@ -45,41 +50,94 @@ export const routes = [
     // Any page that throws while rendering lands here
     errorElement: <CrashPage />,
     children: [
-      { path: "/", element: <Landing /> },
-      { path: "/about", element: <About /> },
+      {
+        path: "/",
+        element: <Landing />,
+        handle: titled("Home"),
+      },
+      {
+        path: "/about",
+        element: <About />,
+        handle: titled("About us"),
+      },
       // Placeholder legal pages (C1), loaded on first visit
-      lazyPage("/legal/:doc", () => import("./pages/Legal.jsx"), "Legal"),
-      { path: "/auth/callback", element: <AuthCallback /> },
-      { path: "/reset-password", element: <ResetPassword /> },
+      lazyPage(
+        "/legal/:doc",
+        "Legal",
+        () => import("./pages/Legal.jsx"),
+        "Legal",
+      ),
+      {
+        path: "/auth/callback",
+        element: <AuthCallback />,
+        handle: titled("Email verification"),
+      },
+      {
+        path: "/reset-password",
+        element: <ResetPassword />,
+        handle: titled("Reset password"),
+      },
       {
         // Player pages: signed in with a profile
         element: <RequireAuth />,
         children: [
-          { path: "/disciplines", element: <Disciplines /> },
-          { path: "/disciplines/:slug", element: <CaseList /> },
-          { path: "/history", element: <History /> },
-          { path: "/leaderboard", element: <Leaderboard /> },
-          { path: "/play/:sessionId", element: <PlayRoute /> },
-          { path: "/profile", element: <Profile /> },
-          { path: "/settings", element: <Settings /> },
+          {
+            path: "/disciplines",
+            element: <Disciplines />,
+            handle: titled("Cases"),
+          },
+          {
+            path: "/disciplines/:slug",
+            element: <CaseList />,
+            handle: titled("Cases in this specialty"),
+          },
+          {
+            path: "/history",
+            element: <History />,
+            handle: titled("History"),
+          },
+          {
+            path: "/leaderboard",
+            element: <Leaderboard />,
+            handle: titled("Leaderboard"),
+          },
+          {
+            path: "/play/:sessionId",
+            element: <PlayRoute />,
+            handle: titled("Case"),
+          },
+          {
+            path: "/profile",
+            element: <Profile />,
+            handle: titled("Your profile"),
+          },
+          {
+            path: "/settings",
+            element: <Settings />,
+            handle: titled("Settings"),
+          },
           staffArea(AUTHOR_ROLES, [
             lazyPage(
               "/author",
+              "Your cases",
               () => import("./author/AuthorCases.jsx"),
               "AuthorCases",
             ),
             lazyPage(
               "/author/cases/new",
+              "New case",
               () => import("./author/CaseEditor.jsx"),
               "CaseEditor",
             ),
             lazyPage(
               "/author/cases/:caseId/preview",
+              "Case preview",
               () => import("./author/CasePreview.jsx"),
               "CasePreview",
             ),
             lazyPage(
               "/author/cases/:caseId",
+              "Case editor",
               () => import("./author/CaseEditor.jsx"),
               "CaseEditor",
             ),
@@ -87,23 +145,34 @@ export const routes = [
           staffArea(REVIEW_ROLES, [
             lazyPage(
               "/review",
+              "Review queue",
               () => import("./review/ReviewQueue.jsx"),
               "ReviewQueue",
             ),
           ]),
           staffArea(ORG_ADMIN_ROLES, [
-            lazyPage("/org", () => import("./org/OrgPortal.jsx"), "OrgPortal"),
+            lazyPage(
+              "/org",
+              "University",
+              () => import("./org/OrgPortal.jsx"),
+              "OrgPortal",
+            ),
           ]),
           staffArea(ADMIN_ROLES, [
             lazyPage(
               "/admin",
+              "Admin centre",
               () => import("./admin/AdminCentre.jsx"),
               "AdminCentre",
             ),
           ]),
         ],
       },
-      { path: "*", element: <NotFound /> },
+      {
+        path: "*",
+        element: <NotFound />,
+        handle: titled("Page not found"),
+      },
     ],
   },
 ]

@@ -90,10 +90,19 @@ const PAIRS = [
   ["on-accent", "accent-hover"],
 ]
 
+// Control edges, focus ring and selected-card borders (1.4.11)
+const UI_PAIRS = ["control-line", "ring", "accent-2-ink"].flatMap((edge) =>
+  ["page", "panel", "field"].map((bg) => [edge, bg]),
+)
+
 describe.each([":root", ":root.light"])("%s contrast", (selector) => {
   const theme = tokens(selector)
 
   it.each(PAIRS)("%s on %s is at least 4.5:1", (text, bg) => {
     expect(contrast(theme[text], theme[bg])).toBeGreaterThanOrEqual(4.5)
+  })
+
+  it.each(UI_PAIRS)("%s against %s is at least 3:1", (edge, bg) => {
+    expect(contrast(theme[edge], theme[bg])).toBeGreaterThanOrEqual(3)
   })
 })

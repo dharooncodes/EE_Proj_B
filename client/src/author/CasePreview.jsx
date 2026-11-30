@@ -6,6 +6,7 @@
 
 import { Link, useParams } from "react-router"
 import { LoadError, Loading } from "../components/Loading.jsx"
+import { usePageTitle } from "../lib/usePageTitle.js"
 import { PanelHeading } from "../components/PanelHeading.jsx"
 import { CaseBrief } from "../play/CaseBrief.jsx"
 import { EvidenceBoard } from "../play/EvidenceBoard.jsx"
@@ -65,6 +66,7 @@ function HowItPlays({ preview }) {
 
 // The preview: banners, the play view's board and file, how it plays
 function Preview({ preview }) {
+  usePageTitle(`Preview: ${preview.title}`)
   // The board shows a session's unlocked results: here, all of them
   const everything = { actions: preview.actions, symptoms: preview.symptoms }
 

@@ -23,6 +23,9 @@ if (!HTMLDialogElement.prototype.showModal) {
   }
 }
 
+// jsdom logs "not implemented" for every scroll
+window.scrollTo = () => {}
+
 // --- Fakes for Supabase Auth and Turnstile ---
 
 vi.mock("../lib/authClient.js", async () => ({

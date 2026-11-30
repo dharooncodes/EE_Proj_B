@@ -146,6 +146,7 @@ describe("investigating", () => {
     expect(posts).toEqual([{ actionId: BLOODS.id }])
     await screen.findByText("Review blood results result")
     expect(movesBadge()).toHaveTextContent("9 of 10 moves left")
+    screen.getByText("Review blood results: added to your evidence")
     // One fewer locked card, and the action is marked used
     expect(screen.getAllByText("Not yet reviewed")).toHaveLength(1)
     expect(
@@ -237,6 +238,9 @@ describe("diagnosis", () => {
   // Pick a category and confidence, confirm, then see the result
   it("submits and shows a correct result", async () => {
     await openPlay()
+    // Submit from another tab; the result must still be shown
+    const tabs = screen.getByRole("group", { name: "Case sections" })
+    await user.click(within(tabs).getByRole("button", { name: "Actions" }))
     const posts = capturePost("/sessions/s1/submission", () => ({
       isCorrect: true,
       score: 1080,
@@ -273,7 +277,13 @@ describe("diagnosis", () => {
     expect(posts).toEqual([
       { hypothesisCategoryId: "h1", confidence: "certain" },
     ])
-    await screen.findByRole("heading", { name: "Correct diagnosis" })
+    const result = await screen.findByRole("heading", {
+      name: "Correct diagnosis",
+    })
+    await waitFor(() => expect(result).toHaveFocus())
+    expect(
+      within(tabs).getByRole("button", { name: /^Evidence/ }),
+    ).toHaveAttribute("aria-pressed", "true")
     screen.getByText("You scored 1080 points.")
     screen.getByRole("link", { name: "Back to cases" })
     // The form is gone once the attempt has ended

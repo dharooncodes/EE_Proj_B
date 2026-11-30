@@ -25,6 +25,8 @@ export function Dropdown({ label, buttonClassName, panelLabel, children }) {
     // Escape closes and returns focus to the toggle
     const onKey = (event) => {
       if (event.key !== "Escape") return
+      // Claimed, so nothing else also acts on it
+      event.preventDefault()
       setOpen(false)
       buttonRef.current?.focus()
     }

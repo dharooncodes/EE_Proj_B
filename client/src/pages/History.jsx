@@ -3,6 +3,7 @@
 //              its result and score.
 
 import { Link } from "react-router"
+import { TableScroll } from "../components/TableScroll.jsx"
 import { LoadError, Loading } from "../components/Loading.jsx"
 import { PageHeader } from "../components/PageHeader.jsx"
 import { StatsStrip } from "../components/StatsStrip.jsx"
@@ -43,9 +44,9 @@ export function History() {
         </p>
       )}
       {sessions.data?.length > 0 && (
-        <div
-          className="overflow-x-auto rounded-2xl border border-line
-            bg-panel"
+        <TableScroll
+          label="Attempts table"
+          className="rounded-2xl border border-line bg-panel"
         >
           <table className="w-full min-w-[36rem] text-left text-sm">
             <thead
@@ -93,7 +94,7 @@ export function History() {
               ))}
             </tbody>
           </table>
-        </div>
+        </TableScroll>
       )}
     </section>
   )

@@ -4,10 +4,12 @@
 
 import { useEffect } from "react"
 import { useRouteError } from "react-router"
+import { usePageTitle } from "../lib/usePageTitle.js"
 
 // Apology with a way back; logs the error for developers
 export function CrashPage() {
   const error = useRouteError()
+  usePageTitle("Something went wrong")
 
   useEffect(() => {
     console.error(error)

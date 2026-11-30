@@ -72,6 +72,7 @@ describe("register", () => {
     await user.click(
       within(dialog).getByRole("button", { name: "Complete CAPTCHA" }),
     )
+    const region = within(dialog).getByRole("status")
     await user.click(
       within(dialog).getByRole("button", { name: "Create account" }),
     )
@@ -89,7 +90,7 @@ describe("register", () => {
         },
       },
     })
-    await within(dialog).findByText(/Check your email/)
+    expect(await within(dialog).findByText(/Check your email/)).toBe(region)
   })
 })
 
@@ -167,6 +168,7 @@ describe("forgot password", () => {
     await user.click(
       within(dialog).getByRole("button", { name: "Complete CAPTCHA" }),
     )
+    const region = within(dialog).getByRole("status")
     await user.click(
       within(dialog).getByRole("button", { name: "Send reset link" }),
     )
@@ -175,7 +177,9 @@ describe("forgot password", () => {
       captchaToken: "captcha-ok",
       redirectTo: `${location.origin}/reset-password`,
     })
-    await within(dialog).findByText(/reset link is on its way/)
+    expect(await within(dialog).findByText(/reset link is on its way/)).toBe(
+      region,
+    )
   })
 })
 

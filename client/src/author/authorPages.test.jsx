@@ -260,7 +260,8 @@ describe("Case editor: new case", () => {
       await screen.findByRole("button", { name: "Create draft" }),
     )
     const problems = await screen.findByRole("alert")
-    expect(problems).toHaveTextContent("patientAge: Enter a whole number")
+    expect(problems).toHaveTextContent("Age: Enter a whole number")
+    expect(problems).not.toHaveTextContent("patientAge")
     expect(sent.post).toEqual([])
     // The sidebar counts it against its section
     const sections = screen.getByRole("navigation", { name: "Sections" })
@@ -428,7 +429,7 @@ describe("Case editor: saving", () => {
     const list = await screen.findByRole("alert")
     expect(list).toHaveTextContent("Please fix these first")
     await user.click(
-      within(list).getByRole("link", { name: "actions[0].label" }),
+      within(list).getByRole("link", { name: "Action 1: Label" }),
     )
     const label = within(
       screen.getByRole("group", { name: "Action 1" }),

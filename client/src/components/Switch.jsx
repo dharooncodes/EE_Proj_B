@@ -34,7 +34,7 @@ export function Switch({
         onClick={() => !busy && onChange(!on)}
         className={`relative h-8 w-14 shrink-0 rounded-full border transition
           disabled:opacity-50 aria-disabled:opacity-50
-          ${on ? "border-accent bg-accent" : "border-line-strong bg-field"}`}
+          ${on ? "border-accent bg-accent" : "border-control-line bg-field"}`}
       >
         <span
           aria-hidden="true"

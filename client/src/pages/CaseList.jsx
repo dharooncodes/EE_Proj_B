@@ -9,6 +9,7 @@ import { Link, useNavigate, useParams } from "react-router"
 import { Chip } from "../components/Chip.jsx"
 import { FIELD_CLASS } from "../components/fieldStyle.js"
 import { LoadError, Loading } from "../components/Loading.jsx"
+import { usePageTitle } from "../lib/usePageTitle.js"
 import { PageHeader } from "../components/PageHeader.jsx"
 import {
   CASE_FILTERS,
@@ -211,6 +212,7 @@ export function CaseList() {
   const start = useStartSession()
 
   const discipline = disciplines.data?.find((d) => d.slug === slug)
+  usePageTitle(discipline?.name)
   const progress = progressByCase(sessions.data)
   const loading = cases.isPending || sessions.isPending
   const failed = cases.isError || sessions.isError
@@ -287,25 +289,28 @@ export function CaseList() {
 
 // The filtered rows, or a note that nothing matched
 function CaseRows({ cases, query, progress, start }) {
-  if (cases.length === 0) {
-    return (
-      <p role="status" className="text-muted">
-        {query.trim()
-          ? `No cases match \u201c${query.trim()}\u201d.`
-          : "No cases match this filter."}
-      </p>
-    )
-  }
+  const none = cases.length === 0
+  const reason = query.trim()
+    ? `No cases match \u201c${query.trim()}\u201d.`
+    : "No cases match this filter."
   return (
-    <ul className="space-y-3">
-      {cases.map((item) => (
-        <CaseRow
-          key={item.id}
-          item={item}
-          progress={progress.get(item.id)}
-          start={start}
-        />
-      ))}
-    </ul>
+    <>
+      {/* On the page before it has text, so the text is announced */}
+      <p role="status" className={none ? "text-muted" : "sr-only"}>
+        {none && reason}
+      </p>
+      {!none && (
+        <ul className="space-y-3">
+          {cases.map((item) => (
+            <CaseRow
+              key={item.id}
+              item={item}
+              progress={progress.get(item.id)}
+              start={start}
+            />
+          ))}
+        </ul>
+      )}
+    </>
   )
 }

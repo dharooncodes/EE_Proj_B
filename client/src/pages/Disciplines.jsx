@@ -182,6 +182,7 @@ export function Disciplines() {
   const playable = allPlayable.filter((d) => matches(d, filter))
   const upcoming = all.filter((d) => d.caseCount === 0 && matches(d, filter))
   const nothingFound = filter.trim() !== "" && !playable.length
+  const noMatch = nothingFound && allPlayable.length > 0
 
   return (
     <section className="page-wrap px-6 py-10 sm:px-10">
@@ -219,11 +220,10 @@ export function Disciplines() {
           {allPlayable.length === 0 && (
             <p className="text-muted">No cases are published yet.</p>
           )}
-          {nothingFound && allPlayable.length > 0 && (
-            <p role="status" className="text-muted">
-              No specialties with cases match &ldquo;{filter.trim()}&rdquo;.
-            </p>
-          )}
+          {/* On the page before it has text, so the text is announced */}
+          <p role="status" className={noMatch ? "text-muted" : "sr-only"}>
+            {noMatch && `No specialties with cases match “${filter.trim()}”.`}
+          </p>
           <ul
             className={`grid ${
               compact

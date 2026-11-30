@@ -3,11 +3,13 @@
 //              then actions, evidence + verdict and the patient file as
 //              three columns (one section at a time on phones).
 
-import { useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { Link, useParams } from "react-router"
 import { DisclaimerStrip } from "../components/Disclaimer.jsx"
 import { LoadError, Loading } from "../components/Loading.jsx"
 import { ApiError } from "../lib/api.js"
+import { usePageTitle } from "../lib/usePageTitle.js"
+import { useScrollClearance } from "../lib/useScrollClearance.js"
 import { useStartSession } from "../lib/queries.js"
 import { Accusation } from "../play/Accusation.jsx"
 import { ActionsPanel } from "../play/ActionsPanel.jsx"
@@ -173,6 +175,29 @@ function Play({ sessionId }) {
   const start = useStartSession()
   const [popup, setPopup] = useState(null) // consultant advice shown
   const [section, setSection] = useState(null) // phone tab; null = auto
+  usePageTitle(briefing.data?.title)
+  const status = session.data?.status
+  const verdictBar = useScrollClearance("bottom")
+  const wasPlayable = useRef(false)
+  const [seenStatus, setSeenStatus] = useState(status)
+
+  // Phones show one tab at a time, and the result is on Evidence
+  if (status !== seenStatus) {
+    setSeenStatus(status)
+    if (seenStatus === "in_progress") setSection("evidence")
+  }
+
+  // When the attempt ends here, take focus to how it ended
+  useEffect(() => {
+    if (status === "in_progress") wasPlayable.current = true
+    else if (status && wasPlayable.current) {
+      const heading = document.getElementById("result-title")
+      if (!heading) return
+      wasPlayable.current = false
+      heading.setAttribute("tabindex", "-1")
+      heading.focus()
+    }
+  })
 
   if (session.isError) {
     return (
@@ -321,6 +346,7 @@ function Play({ sessionId }) {
       </div>
       {playable && shown !== "evidence" && (
         <div
+          ref={verdictBar}
           className="sticky bottom-0 border-t border-line
             bg-header px-4 py-3.5 backdrop-blur-md lg:hidden"
         >

@@ -31,7 +31,7 @@ function FontPicker({ value, onChange }) {
                 border p-4 transition has-[:focus-visible]:outline-2
                 has-[:focus-visible]:outline-ring ${
                   checked
-                    ? "border-accent-2 bg-accent-2-soft"
+                    ? "border-accent-2-ink bg-accent-2-soft"
                     : "border-line-strong bg-field hover:border-accent"
                 }`}
             >
