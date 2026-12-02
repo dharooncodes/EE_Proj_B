@@ -94,6 +94,8 @@ class Profile(ApiModel):
     # Display settings (moving ECG line, font set)
     ecg_enabled: bool
     font: str
+    # Has a verified authenticator (two-step sign-in, M4)
+    mfa_enrolled: bool
 
 
 class Stats(ApiModel):

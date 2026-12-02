@@ -187,9 +187,10 @@ reach `auth.users` without either role being able to read it.
 | `trim_auth_audit` | Retention job | Deletes old Supabase Auth audit rows (emails, IPs) |
 | `idle_days`, `warn_days` | API and retention job | The idle period for an organisation (its own, else the default) and the warning notice |
 | `mark_warned` | Retention job | Records a sent warning, waiting for any change to the university's period so no warning is saved with an out-of-date date |
+| `reset_mfa` | API (`POST /admin/users/{id}/mfa-reset`) | Removes another user's authenticators, ends their sessions and audits it; internal admins only. On a hosted project, check the function owner can delete from `auth.mfa_factors` and `auth.sessions` |
 | `set_org_retention` | API (`PUT /admin/orgs/{id}/retention`) | Sets or clears a university's idle period, cancels its pending warnings and audits the change; internal admins only |
 
-One more definer function there has nothing to do with deletion:
+One more definer function there deletes nothing:
 `mfa_enrolled` lets the API ask whether an account has a verified
 authenticator (two-step sign-in) without reading `auth.mfa_factors`.
 Only the API role can call it.

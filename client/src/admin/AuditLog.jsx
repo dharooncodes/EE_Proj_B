@@ -27,6 +27,7 @@ const GROUPS = [
   ["case", "Cases"],
   ["case_report", "Case reports"],
   ["member", "Members"],
+  ["mfa", "Two-step sign-in"],
   ["org", "Organisations"],
   ["retention", "Retention"],
 ]

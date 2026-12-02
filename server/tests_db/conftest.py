@@ -9,7 +9,15 @@ import psycopg
 import pytest
 from psycopg.rows import dict_row
 
-from tests_db.helpers import ADMIN_URL, API_URL, JOB_URL, make_account
+from tests_db.helpers import (
+    ADMIN_URL,
+    API_URL,
+    JOB_URL,
+    enrol,
+    make_account,
+)
+
+SEED_ADMIN_ID = "11111111-1111-4111-8111-000000000001"
 
 
 # Connection whose whole test runs in one transaction, always rolled
@@ -90,6 +98,25 @@ def committed():
             yield rows
         finally:
             rows.clean()
+
+
+# The seed admin needs an authenticator for the API to serve it. A
+# fresh database has none, so add one for the run; a developer's own
+# is left alone.
+@pytest.fixture(scope="session", autouse=True)
+def enrolled_seed_admin():
+    with psycopg.connect(ADMIN_URL, autocommit=True) as conn:
+        enrolled = conn.execute(
+            "select app_private.mfa_enrolled(%s)", [SEED_ADMIN_ID]
+        ).fetchone()[0]
+        added = None if enrolled else enrol(conn, SEED_ADMIN_ID)
+        try:
+            yield
+        finally:
+            if added:
+                conn.execute(
+                    "delete from auth.mfa_factors where id = %s", [added]
+                )
 
 
 # Audit rows any test writes through the API are removed after the

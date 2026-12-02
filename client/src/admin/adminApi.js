@@ -69,6 +69,13 @@ export const usePlaceUser = () =>
     }),
   )
 
+// Remove user userId's authenticators and end their sessions (M4).
+// Fails with REAUTH_REQUIRED (403) without a recent password.
+export const useResetMfa = () =>
+  useAdminWrite((userId) =>
+    api(`/admin/users/${userId}/mfa-reset`, { method: "POST" }),
+  )
+
 // Set university orgId's idle period in days (null = platform default)
 export const useSetRetention = () =>
   useAdminWrite(({ orgId, idleDays }) =>

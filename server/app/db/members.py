@@ -27,6 +27,7 @@ def find_profile(conn: Connection, user_id: UUID) -> dict | None:
                u.pronouns, u.accepted_terms_at, u.terms_version,
                u.ecg_enabled, u.font,
                a.updated_at as avatar_updated_at,
+               app_private.mfa_enrolled(u.id) as mfa_enrolled,
                {ORG_REF} as organization
           from users u
           left join organizations o on o.id = u.organization_id
@@ -197,6 +198,7 @@ def search_users(
     rows = conn.execute(
         f"""
         select u.id, u.email, u.display_name, u.role,
+               app_private.mfa_enrolled(u.id) as mfa_enrolled,
                {ORG_REF} as organization
           from users u left join organizations o on o.id = u.organization_id
           {where}

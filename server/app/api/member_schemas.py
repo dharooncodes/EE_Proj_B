@@ -125,6 +125,7 @@ class UserListItem(ApiModel):
     display_name: str | None
     role: Role
     organization: OrgRef | None
+    mfa_enrolled: bool
 
 
 class UserPage(ApiModel):
@@ -132,6 +133,12 @@ class UserPage(ApiModel):
     total: int
     page: int
     page_size: int
+
+
+# What an authenticator reset removed (M4)
+class MfaReset(ApiModel):
+    factors: int
+    sessions: int
 
 
 class PlatformStats(ApiModel):

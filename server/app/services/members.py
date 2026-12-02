@@ -19,7 +19,14 @@ from app.db.tenants import (
     NOT_ADMIN_STATE,
     PROTECTED_ORG_STATE,
 )
+from app.db.users import (
+    MFA_NOT_SET_UP_STATE,
+    MISSING_USER_STATE,
+    SELF_RESET_STATE,
+    mfa_enrolled,
+)
 from app.db.users import delete_account as delete_account_rows
+from app.db.users import reset_mfa as reset_mfa_rows
 from app.domain.audit import role_change_summary
 from app.domain.avatars import check_avatar
 from app.domain.errors import DomainError
@@ -361,8 +368,44 @@ def place_user(
             raise DomainError(
                 "LAST_ADMIN", "The platform needs at least one internal admin"
             )
+        # Otherwise their password alone could set up the first
+        # authenticator on an admin account (M4)
+        if (
+            role == "admin"
+            and target.role != "admin"
+            and not mfa_enrolled(conn, target_id)
+        ):
+            raise DomainError(
+                "MFA_SETUP_FIRST",
+                "They must set up two-step sign-in before they can be an admin",
+            )
         _apply(conn, change)
         return db.find_profile(conn, target_id)
+
+
+# Remove someone's authenticators and sign them out so they can set up
+# again (M4); returns what was removed
+def reset_mfa(pool: ConnectionPool, user: Actor, target_id: UUID) -> dict:
+    try:
+        with transaction(pool) as conn:
+            return reset_mfa_rows(conn, target_id, user.id)
+    except pg_errors.Error as error:
+        # The function checks everything; map its refusals
+        if error.sqlstate == SELF_RESET_STATE:
+            raise DomainError(
+                "CANT_RESET_SELF",
+                "You can't reset your own two-step sign-in",
+            ) from None
+        if error.sqlstate == MFA_NOT_SET_UP_STATE:
+            raise DomainError(
+                "MFA_NOT_SET_UP",
+                "They don't have two-step sign-in set up",
+            ) from None
+        if error.sqlstate == MISSING_USER_STATE:
+            raise not_found("User") from None
+        if error.sqlstate == NOT_ADMIN_STATE:
+            raise HttpError(403, "FORBIDDEN", "Internal admins only") from None
+        raise
 
 
 # Set or clear a university's idle period (H7, decision 33); returns

@@ -4,7 +4,7 @@
 //              role and org, and the audit log. Staff only; loaded on
 //              demand.
 
-import { useId, useState } from "react"
+import { useEffect, useId, useRef, useState } from "react"
 import { TableScroll } from "../components/TableScroll.jsx"
 import { useProfile } from "../auth/profile.js"
 import { STATUS_LABELS } from "../author/editorShared.js"
@@ -26,6 +26,7 @@ import {
 import { ReportQueue } from "../reports/ReportQueue.jsx"
 import { AuditLog } from "./AuditLog.jsx"
 import { OrgActions } from "./Offboarding.jsx"
+import { ResetTwoStep } from "./ResetTwoStep.jsx"
 import { RetentionControl } from "./RetentionControl.jsx"
 
 const PANEL = "space-y-4 rounded-xl border border-line bg-panel p-6"
@@ -263,7 +264,7 @@ function Organisations({ orgs }) {
 // --- Users ---
 
 // One user with role and org selects and their own Save button
-function UserRow({ user, orgs, isMe }) {
+function UserRow({ user, orgs, isMe, onReset }) {
   const place = usePlaceUser()
   const [role, setRole] = useState(user.role)
   const [orgId, setOrgId] = useState(user.organization?.id ?? "")
@@ -321,6 +322,14 @@ function UserRow({ user, orgs, isMe }) {
           </p>
         )}
       </td>
+      <td className="py-3 pr-3">
+        <div className="flex items-center gap-2">
+          <span>{user.mfaEnrolled ? "On" : "Off"}</span>
+          {user.mfaEnrolled && !isMe && (
+            <ResetTwoStep user={user} label={label} onReset={onReset} />
+          )}
+        </div>
+      </td>
       <td className="py-3 text-right">
         {!isMe && (
           <button
@@ -350,17 +359,25 @@ function Users({ orgs }) {
   const [typed, setTyped] = useState("")
   const [query, setQuery] = useState("")
   const [page, setPage] = useState(1)
+  const [resetFor, setResetFor] = useState(null)
+  const resetStatus = useRef(null)
   const users = useUsers(query, page)
   const searchId = useId()
   const pages = users.data
     ? Math.max(1, Math.ceil(users.data.total / users.data.pageSize))
     : 1
 
+  // A reset removes the button that had focus, so move to the result
+  useEffect(() => {
+    if (resetFor) resetStatus.current.focus()
+  }, [resetFor])
+
   // Search from page 1 for what was typed
   const search = (event) => {
     event.preventDefault()
     setQuery(typed.trim())
     setPage(1)
+    setResetFor(null)
   }
 
   return (
@@ -385,6 +402,14 @@ function Users({ orgs }) {
           Search
         </button>
       </form>
+      <p
+        ref={resetStatus}
+        tabIndex={-1}
+        role="status"
+        className="text-sm text-muted"
+      >
+        {resetFor && `Two-step sign-in was reset for ${resetFor}.`}
+      </p>
       {users.isPending && <Loading />}
       {users.isError && (
         <LoadError
@@ -405,6 +430,7 @@ function Users({ orgs }) {
                 </th>
                 <th scope="col">Role</th>
                 <th scope="col">Organisation</th>
+                <th scope="col">Two-step</th>
                 <th scope="col">
                   <span className="sr-only">Save</span>
                 </th>
@@ -418,6 +444,7 @@ function Users({ orgs }) {
                   user={user}
                   orgs={orgs}
                   isMe={user.id === profile.id}
+                  onReset={setResetFor}
                 />
               ))}
             </tbody>

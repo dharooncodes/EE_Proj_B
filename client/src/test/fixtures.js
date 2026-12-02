@@ -17,6 +17,7 @@ export const PROFILE = {
   acceptedTermsAt: "2026-10-30T09:00:00Z",
   ecgEnabled: true,
   font: "classic",
+  mfaEnrolled: false,
 }
 
 export const NORTHFIELD = { id: "o1", name: "Northfield University" }
