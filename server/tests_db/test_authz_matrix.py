@@ -880,7 +880,8 @@ def meets(status: int, expected) -> bool:
     [(row, persona) for row in ROWS for persona in ALL],
     ids=[f"{row.name}-{persona}" for row in ROWS for persona in ALL],
 )
-def test_matrix(db, client, issuer, world, row, persona):
+def test_matrix(db, client, issuer, world, captured_logs, row, persona):
+    captured_logs.cells += 1
     cell = make_cell(db, world, persona)
     setup = row.setup or nothing
     params, payload = setup(
@@ -905,37 +906,48 @@ def test_matrix(db, client, issuer, world, row, persona):
 
 # Every log line written while this file runs, from any logger
 class Captured(logging.Handler):
-    lines: list[str] = []
+    # Lines and matrix cells belong to this handler, not the class
+    def __init__(self) -> None:
+        super().__init__(level=logging.DEBUG)
+        self.lines: list[str] = []
+        self.cells = 0
 
     # Keep the message and any attached traceback text
     def emit(self, record: logging.LogRecord) -> None:
         text = record.getMessage()
         if record.exc_info:
             text += logging.Formatter().formatException(record.exc_info)
-        Captured.lines.append(text)
+        self.lines.append(text)
 
 
-# Collect every log line written while this file runs
+# Nothing logged carries a token, an email or a password
+def assert_no_secrets(lines: list[str]) -> None:
+    for line in lines:
+        message = f"S20: secret in logs: {line}"
+        assert "eyJ" not in line, message  # a JWT
+        assert "@example.com" not in line, message
+        assert "password" not in line.lower(), message
+
+
+# Collect every log line written while this file runs, and check them
+# once it ends (S20). Checking at teardown, not in a test of its own,
+# means it runs whichever cells were selected; a failure shows as an
+# error at teardown of the file's last test.
 @pytest.fixture(scope="module", autouse=True)
 def captured_logs():
-    handler = Captured(level=logging.DEBUG)
+    handler = Captured()
     root = logging.getLogger()
     old_level = root.level
     root.setLevel(logging.DEBUG)
     root.addHandler(handler)
-    yield Captured.lines
-    root.removeHandler(handler)
-    root.setLevel(old_level)
-
-
-# Runs after every cell above: across ~360 requests by every kind of
-# caller, nothing logged carries a token, an email or a password
-def test_logs_hold_no_tokens_or_personal_data(captured_logs):
-    assert captured_logs, "expected some log lines to inspect"
-    for line in captured_logs:
-        assert "eyJ" not in line, line  # a JWT
-        assert "@example.com" not in line, line
-        assert "password" not in line.lower(), line
+    try:
+        yield handler
+    finally:
+        root.removeHandler(handler)
+        root.setLevel(old_level)
+    if handler.cells:
+        assert handler.lines, "expected some log lines to inspect"
+    assert_no_secrets(handler.lines)
 
 
 # --- Completeness guard ---

@@ -18,6 +18,7 @@ from tests.helpers import TestIssuer
 from tests.test_auth import USER_ID, NoProfilePool
 
 OTHER_USER = "11111111-1111-4111-8111-000000000099"
+ORG_ID = "00000000-0000-4000-8000-000000000099"
 
 
 # One throwaway signing key for this file
@@ -191,14 +192,25 @@ def test_writes_have_a_tighter_limit(issuer):
     assert codes[60] == 429
 
 
-# Join codes and account deletes have hourly caps
+# Join codes, account deletes, avatar uploads and data exports have
+# hourly caps; the limit counts the verified caller before the route
+# runs, so the stub pool's refusals still count
 @pytest.mark.parametrize(
     ("method", "path", "body", "allowed"),
     [
         ("POST", "/me/org", {"code": "ABCD-EFGH"}, 10),
         ("DELETE", "/me", None, 5),
+        ("PUT", "/me/avatar", None, 20),
+        ("GET", "/me/export", None, 5),
+        ("GET", f"/admin/orgs/{ORG_ID}/export", None, 10),
     ],
-    ids=["join-codes", "account-deletes"],
+    ids=[
+        "join-codes",
+        "account-deletes",
+        "avatar-uploads",
+        "data-exports",
+        "org-exports",
+    ],
 )
 def test_route_limits_per_hour(issuer, method, path, body, allowed):
     client = TestClient(limited_app(issuer))

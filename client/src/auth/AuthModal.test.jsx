@@ -4,11 +4,10 @@
 
 import { screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
-import { HttpResponse, http } from "msw"
 import { beforeEach, describe, expect, it } from "vitest"
 import { authFailure, fakeAuth } from "../test/fakeAuth.js"
+import { servePlayerApi } from "../test/fixtures.js"
 import { a11yViolations, renderRoute } from "../test/render.jsx"
-import { apiUrl, server } from "../test/server.js"
 import { safeNext } from "./auth.js"
 import { TERMS_VERSION } from "../content/legal.js"
 
@@ -23,14 +22,8 @@ async function fillCredentials(dialog) {
   await user.type(within(dialog).getByLabelText(/^Password/), "long-enough-pw")
 }
 
-// Signed-in pages need a profile; give them one
-beforeEach(() => {
-  server.use(
-    http.get(apiUrl("/me"), () =>
-      HttpResponse.json({ id: "u1", role: "player" }),
-    ),
-  )
-})
+// Signing in leads on to player pages; serve their profile and data
+beforeEach(() => servePlayerApi())
 
 describe("register", () => {
   // Submit stays disabled until the CAPTCHA, terms and age are done

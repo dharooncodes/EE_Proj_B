@@ -8,7 +8,7 @@ import { HttpResponse, http } from "msw"
 import { describe, expect, it } from "vitest"
 import { makeSession } from "../test/fakeAuth.js"
 import { CASE, DISCIPLINES, servePlayerApi, summary } from "../test/fixtures.js"
-import { BRIEFING } from "../test/playFixtures.js"
+import { BRIEFING, servePlay, sessionView } from "../test/playFixtures.js"
 import { a11yViolations, renderRoute } from "../test/render.jsx"
 import { apiUrl, server } from "../test/server.js"
 
@@ -183,6 +183,8 @@ describe("CaseList", () => {
   // Starting posts the case id and opens the new attempt
   it("starts a case", async () => {
     servePlayerApi()
+    // The attempt the button opens
+    servePlay(sessionView({ id: "s9" }))
     let posted
     server.use(
       http.post(apiUrl("/sessions"), async ({ request }) => {
@@ -212,6 +214,7 @@ describe("CaseList", () => {
         }),
       ],
     })
+    servePlay(sessionView({ id: "s3", attempt: 2, status: "submitted" }))
     const { router } = renderRoute("/disciplines/internal-medicine", signedIn)
     const row = (
       await screen.findByText("Solved", { selector: "span" })
@@ -252,6 +255,7 @@ describe("CaseList", () => {
         return HttpResponse.json({ id: "p2", caseId: "c1" }, { status: 201 })
       }),
     )
+    servePlay(sessionView({ id: "p2", isPractice: true }))
     const { router } = renderRoute("/disciplines/internal-medicine", signedIn)
     const row = (
       await screen.findByText("Solved", { selector: "span" })

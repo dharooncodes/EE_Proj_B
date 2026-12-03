@@ -47,6 +47,7 @@ describe("AppShell", () => {
       // A malformed body makes the grid throw while rendering
       http.get(apiUrl("/disciplines"), () => HttpResponse.json({})),
       http.get(apiUrl("/me/stats"), () => HttpResponse.json({})),
+      http.get(apiUrl("/sessions"), () => HttpResponse.json([])),
     )
     renderRoute("/disciplines", { session: makeSession() })
     await screen.findByRole("heading", { name: "Something went wrong" })

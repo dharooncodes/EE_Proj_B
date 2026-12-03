@@ -16,7 +16,7 @@ permissions:
   contents: read
 
 jobs:
-  # --- Client: format, lint, build ---
+  # --- Client: format, lint, tests + coverage, build ---
   checks:
     runs-on: ubuntu-latest
     steps:
@@ -28,7 +28,8 @@ jobs:
       - run: npm ci
       - run: npm run format:check
       - run: npm run lint -w client
-      - run: npm test -w client
+      # Coverage floors are in client/vite.config.js
+      - run: npm test -w client -- --coverage
       - run: npm run build
 
   # --- Server (Python): lint, format, unit tests + domain coverage ---
@@ -66,8 +67,14 @@ jobs:
       # Fresh local Supabase in Docker: applies every migration, then
       # supabase/seed.sql — the same as `npx supabase db reset`
       - run: npx supabase start
-      # Schema tests plus API tests (incl. a real Supabase login)
-      - run: uv run pytest tests_db
+      # Schema tests plus API tests (incl. a real Supabase login), with
+      # coverage of all of app/ from both suites. Two runs, appended:
+      # one process for both leaks state between them.
+      - run: uv run pytest tests --cov=app --cov-fail-under=0 --cov-report=
+        working-directory: server
+      - run: >-
+          uv run pytest tests_db --cov=app --cov-append
+          --cov-fail-under=96 --cov-report=term
         working-directory: server
 
   # --- Browser smoke test of the player journey (Phase 7a) ---

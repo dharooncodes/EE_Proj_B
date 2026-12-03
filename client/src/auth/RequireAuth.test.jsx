@@ -5,8 +5,9 @@
 import { screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { HttpResponse, http } from "msw"
-import { describe, expect, it } from "vitest"
+import { beforeEach, describe, expect, it } from "vitest"
 import { fakeAuth, makeSession } from "../test/fakeAuth.js"
+import { servePlayerApi } from "../test/fixtures.js"
 import { renderRoute } from "../test/render.jsx"
 import { apiUrl, server } from "../test/server.js"
 import { TERMS_VERSION } from "../content/legal.js"
@@ -22,6 +23,10 @@ const PROFILE = { id: "u1", role: "player", organizationId: null }
 const NO_PROFILE = {
   error: { code: "PROFILE_REQUIRED", message: "Create a profile" },
 }
+
+// The pages behind the guard load their data; each test's own /me
+// handler, added later, wins over the one served here
+beforeEach(() => servePlayerApi())
 
 // GET /me answers with no profile until POST /me creates one; returns
 // the POST bodies received

@@ -4,19 +4,13 @@
 
 import { screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
-import { HttpResponse, http } from "msw"
 import { beforeEach, describe, expect, it } from "vitest"
 import { authFailure, fakeAuth, makeSession } from "../test/fakeAuth.js"
+import { servePlayerApi } from "../test/fixtures.js"
 import { renderRoute } from "../test/render.jsx"
-import { apiUrl, server } from "../test/server.js"
 
-beforeEach(() => {
-  server.use(
-    http.get(apiUrl("/me"), () =>
-      HttpResponse.json({ id: "u1", role: "player" }),
-    ),
-  )
-})
+// Both pages lead on to the discipline grid, which loads its data
+beforeEach(() => servePlayerApi())
 
 describe("AuthCallback", () => {
   // The link signed the player in: on to the discipline grid
