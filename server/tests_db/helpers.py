@@ -6,6 +6,8 @@ import uuid
 
 import psycopg
 
+from app.domain.terms import TERMS_VERSION
+
 # Local-only defaults from `npx supabase start` and supabase/seed.sql
 LOCAL_DB = "127.0.0.1:54322/postgres"
 ADMIN_URL = os.environ.get(
@@ -53,9 +55,10 @@ def make_account(
     )
     if profile:
         conn.execute(
-            "insert into users (id, role, organization_id,"
-            " accepted_terms_at, email) values (%s, %s, %s, now(), %s)",
-            [user_id, role, org_id, email],
+            "insert into users (id, role, organization_id, accepted_terms_at,"
+            " email, terms_version, age_confirmed_at, confirmed_min_age)"
+            " values (%s, %s, %s, now(), %s, %s, now(), 16)",
+            [user_id, role, org_id, email, TERMS_VERSION],
         )
     return user_id
 

@@ -34,7 +34,7 @@ Browser ──(Supabase public key)──> Supabase Auth      (login only)
 
 ## Tables
 
-Seventeen tables and one view, in three groups.
+Eighteen tables and one view, in three groups.
 
 ### Organisations & people
 
@@ -42,6 +42,7 @@ Seventeen tables and one view, in three groups.
 |---|---|
 | `organizations` | Us (`internal`) and each `university`. A university has an 8-character `join_code` players use to join it; it can be rotated |
 | `users` | One row per Supabase Auth account (same `id` as `auth.users`): role, organisation, when they accepted the terms, a copy of their `email`, an optional `display_name`, and `last_active_at` / `retention_warned_at` for the inactivity rule |
+| `terms_acceptances` | Append-only history of every time a user accepted the terms: version, minimum age confirmed, when (L1). Written only by a trigger on `users`; deleted with the account |
 | `role_changes` | Append-only audit of every role or organisation change (join, leave, promote, demote, remove, assign) and who made it (S4) |
 
 Roles: `player`, `author`, `org_admin` (reviews and publishes their own
@@ -146,7 +147,7 @@ The database refuses bad data even if the API has a bug.
 | Only universities have join codes | `join_code_only_universities` |
 | A role change actually changes something | `check` on `role_changes` |
 | Logs can't be edited or deleted | `app_api` only has `select, insert` on `session_actions`, `session_questions`, `submissions`, `case_status_changes`, `role_changes` |
-| The API can't touch `id` or `accepted_terms_at`, and never deletes users or organisations | Column-level `grant update` on `users`; no `delete` grant on either table |
+| The API can't touch `id` or the terms and age columns, and never deletes users or organisations; accepting again goes through `app_private.accept_terms`, which a trigger copies to `terms_acceptances` (L1) | Column-level `grant update` on `users`; no `delete` grant on either table; select only on `terms_acceptances` |
 
 ---
 

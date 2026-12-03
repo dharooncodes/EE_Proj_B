@@ -25,7 +25,7 @@ def find_profile(conn: Connection, user_id: UUID) -> dict | None:
         f"""
         select u.id, u.role, u.organization_id, u.email, u.display_name,
                u.pronouns, u.accepted_terms_at, u.terms_version,
-               u.ecg_enabled, u.font,
+               u.confirmed_min_age, u.ecg_enabled, u.font,
                a.updated_at as avatar_updated_at,
                app_private.mfa_enrolled(u.id) as mfa_enrolled,
                {ORG_REF} as organization

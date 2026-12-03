@@ -109,6 +109,40 @@ describe("RequireAuth", () => {
     expect(created).toEqual([])
   })
 
+  // A profile on older terms (L1): asked again at the server's minimum
+  // age, with a way out, and the page once accepted
+  it("asks a signed-in user to accept changed terms", async () => {
+    const accepted = []
+    server.use(
+      http.get(apiUrl("/me"), () =>
+        HttpResponse.json({
+          ...PROFILE,
+          email: "p@example.com",
+          minAge: 18,
+          needsTermsAcceptance: accepted.length === 0,
+        }),
+      ),
+      http.post(apiUrl("/me/accept-terms"), async ({ request }) => {
+        accepted.push(await request.json())
+        return HttpResponse.json({ ...PROFILE, needsTermsAcceptance: false })
+      }),
+    )
+    renderRoute("/disciplines", { session: makeSession() })
+    await screen.findByRole("heading", { name: "Our terms have changed" })
+    screen.getByRole("button", { name: "Download my data" })
+    screen.getByRole("button", { name: "Delete account" })
+
+    await userEvent.click(
+      screen.getByRole("checkbox", { name: /accept the disclaimer/ }),
+    )
+    await userEvent.click(
+      screen.getByRole("checkbox", { name: "I am 18 or over." }),
+    )
+    await userEvent.click(screen.getByRole("button", { name: "Continue" }))
+    await screen.findByRole("heading", { name: /Pick your specialty/ })
+    expect(accepted).toEqual([{ ...CREATED, confirmedMinAge: 18 }])
+  })
+
   // The server's minimum is higher than the one shown: say so, no profile
   it("explains an age refusal", async () => {
     server.use(

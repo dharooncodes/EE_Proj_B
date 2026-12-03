@@ -500,6 +500,19 @@ ROWS = [
         ),
     ),
     Row("read profile", "GET", "/me", EVERYONE),
+    Row(
+        "accept terms again",
+        "POST",
+        "/me/accept-terms",
+        EVERYONE,
+        body(
+            {
+                "acceptedTerms": True,
+                "termsVersion": TERMS,
+                "confirmedMinAge": 16,
+            }
+        ),
+    ),
     Row("rename", "PATCH", "/me", EVERYONE, body({"displayName": "Matrix"})),
     Row(
         "pronouns",

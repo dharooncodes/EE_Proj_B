@@ -43,8 +43,8 @@ export function DownloadData() {
       <p className="text-sm text-muted">
         Download a copy of everything we store about you: your profile and
         picture, case attempts, moves, answers, notes and questions, and changes
-        to your role or university. It&apos;s a JSON file you can keep or take
-        to another service.
+        to your role or university, and each time you accepted our terms.
+        It&apos;s a JSON file you can keep or take to another service.
       </p>
       <button
         type="button"

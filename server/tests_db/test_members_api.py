@@ -10,6 +10,7 @@ from fastapi.testclient import TestClient
 from psycopg.rows import dict_row
 
 from app.db.pool import create_pool
+from app.domain.terms import TERMS_VERSION
 from app.main import create_app
 from tests.helpers import SteppedUpIssuer
 from tests_db.helpers import ADMIN_URL, API_URL
@@ -79,10 +80,11 @@ def create_accounts(admin_db):
             """
             insert into users (
               id, organization_id, role, email, display_name,
-              accepted_terms_at
-            ) values (%s, %s, %s, %s, %s, now())
+              accepted_terms_at, terms_version, age_confirmed_at,
+              confirmed_min_age
+            ) values (%s, %s, %s, %s, %s, now(), %s, now(), 16)
             """,
-            [user_id, org, role, email, name],
+            [user_id, org, role, email, name, TERMS_VERSION],
         )
 
 

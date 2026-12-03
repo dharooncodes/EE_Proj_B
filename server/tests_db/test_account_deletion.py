@@ -40,6 +40,7 @@ LOCK_NOT_AVAILABLE = "55P03"
 # compare these with the database itself, so a new definer function
 # fails CI until its grants are reviewed and listed here.
 API_FUNCTIONS = {
+    "app_private.accept_terms(uuid,text,smallint)",
     "app_private.account_exists(uuid)",
     "app_private.delete_account(uuid)",
     "app_private.delete_org(uuid,uuid)",

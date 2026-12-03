@@ -85,12 +85,15 @@ from auth.users u
 where u.id::text like '11111111-1111-4111-8111-%';
 
 -- Our profile rows: role and organisation (BUILD_PLAN §6); email is
--- the login's, as the API copies it from the token
+-- the login's, as the API copies it from the token. The terms version
+-- must match TERMS_VERSION (server/app/domain/terms.py), or every seed
+-- account is asked to accept again (L1); a server test checks it.
 insert into users (
-  id, organization_id, role, display_name, email, accepted_terms_at
+  id, organization_id, role, display_name, email, accepted_terms_at,
+  terms_version, age_confirmed_at, confirmed_min_age
 )
 select p.id, p.organization_id, p.role::user_role, p.display_name,
-       a.email, now()
+       a.email, now(), '2026-11-30-draft', now(), 16
 from (values
   ('11111111-1111-4111-8111-000000000001'::uuid,
    '00000000-0000-4000-8000-000000000001'::uuid, 'admin', 'Dev Admin'),

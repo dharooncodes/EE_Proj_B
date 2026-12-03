@@ -84,14 +84,15 @@ def test_accounts(admin):
     admin.execute(
         """
         insert into users (
-          id, organization_id, role, email, accepted_terms_at
+          id, organization_id, role, email, accepted_terms_at,
+          terms_version, age_confirmed_at, confirmed_min_age
         )
-        select p.id, p.org_id, 'player', a.email, now()
+        select p.id, p.org_id, 'player', a.email, now(), %s, now(), 16
           from (values (%s::uuid, null::uuid), (%s, null), (%s, %s))
                as p (id, org_id)
           join auth.users a on a.id = p.id
         """,
-        [ALICE, BOB, STUDENT, NORTHFIELD_ORG_ID],
+        [TERMS, ALICE, BOB, STUDENT, NORTHFIELD_ORG_ID],
     )
     yield
     remove_test_users(admin)
