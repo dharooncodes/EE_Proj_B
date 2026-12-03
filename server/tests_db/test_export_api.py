@@ -142,7 +142,7 @@ def test_export_holds_everything_about_the_user(client, issuer, committed):
 
     assert (data["format"], data["version"]) == (
         "diagnosis-unknown-export",
-        3,
+        4,
     )
     assert data["about"]
     profile = data["profile"]

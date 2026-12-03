@@ -46,6 +46,11 @@ class CreateProfile(ApiModel):
     confirmed_min_age: Annotated[int, Field(ge=13, le=120)]
 
 
+# Accepting the terms again (L1) takes the same answers as sign-up
+class AcceptTerms(CreateProfile):
+    pass
+
+
 class StartSession(ApiModel):
     case_id: UUID
     # Replay a finished case for zero points
@@ -91,6 +96,13 @@ class Profile(ApiModel):
     accepted_terms_at: datetime
     # Terms version accepted; null = before versions were recorded
     terms_version: str | None
+    # Must accept the current terms or minimum age before anything else
+    # works (L1); only GET /me and POST /me/accept-terms report it, as
+    # every other route already refuses such a user
+    needs_terms_acceptance: bool = False
+    # The minimum age the accept screen must confirm (the server's
+    # setting); only GET /me and POST /me/accept-terms fill it in
+    min_age: int | None = None
     # Display settings (moving ECG line, font set)
     ecg_enabled: bool
     font: str

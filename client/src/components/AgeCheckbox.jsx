@@ -9,8 +9,9 @@ import { useId } from "react"
 // lower value than its own MIN_AGE setting (default 16)
 export const MIN_AGE = 16
 
-// Controlled checkbox: checked + onChange(boolean)
-export function AgeCheckbox({ checked, onChange }) {
+// Controlled checkbox: checked + onChange(boolean). minAge = the
+// server's minimum when known (accepting again, L1)
+export function AgeCheckbox({ checked, onChange, minAge = MIN_AGE }) {
   const id = useId()
   return (
     <div className="flex items-start gap-2 text-sm">
@@ -21,7 +22,7 @@ export function AgeCheckbox({ checked, onChange }) {
         onChange={(event) => onChange(event.target.checked)}
         className="mt-1 accent-accent"
       />
-      <label htmlFor={id}>I am {MIN_AGE} or over.</label>
+      <label htmlFor={id}>I am {minAge} or over.</label>
     </div>
   )
 }

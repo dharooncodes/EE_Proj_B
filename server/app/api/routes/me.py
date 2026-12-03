@@ -10,6 +10,7 @@ from starlette.concurrency import run_in_threadpool
 from app.api.deps import (
     current_identity,
     current_user,
+    current_user_any_terms,
     get_pool,
     limited,
     recent_password,
@@ -29,15 +30,32 @@ from app.api.ratelimit import (
     DATA_EXPORTS,
     JOIN_CODES,
 )
-from app.api.schemas import CreateProfile, Profile, Stats
+from app.api.schemas import AcceptTerms, CreateProfile, Profile, Stats
 from app.auth.tokens import Identity
-from app.db.users import create_player, find_stats, find_user
+from app.db.users import (
+    accept_terms,
+    create_player,
+    find_stats,
+    find_user,
+)
 from app.domain.age import check_age_confirmed
 from app.domain.models import Actor
-from app.domain.terms import check_terms_version
+from app.domain.terms import check_terms_version, needs_acceptance
 from app.services import export, members
 
 router = APIRouter(prefix="/me")
+
+
+# The caller's profile, saying whether they must accept the terms again
+# and at what minimum age
+def _profile(pool: ConnectionPool, user_id, request: Request) -> dict:
+    profile = members.profile(pool, user_id)
+    min_age = request.app.state.min_age
+    profile["min_age"] = min_age
+    profile["needs_terms_acceptance"] = needs_acceptance(
+        profile["terms_version"], profile["confirmed_min_age"], min_age
+    )
+    return profile
 
 
 # Create the caller's player profile on first login (201); a repeat
@@ -80,16 +98,38 @@ def create_profile(
             ) from None
     if not created:
         response.status_code = 200
-    return members.profile(pool, user_id)
+    return _profile(pool, user_id, request)
 
 
-# The caller's role and org, read from our table (S3)
+# The caller's role and org, read from our table (S3). Works on old
+# terms too: needsTermsAcceptance tells the client to ask again (L1).
 @router.get("", response_model=Profile)
 def read_profile(
-    user: Actor = Depends(current_user),
+    request: Request,
+    user: Actor = Depends(current_user_any_terms),
     pool: ConnectionPool = Depends(get_pool),
 ):
-    return members.profile(pool, user.id)
+    return _profile(pool, user.id, request)
+
+
+# Accept the current terms and confirm the minimum age again (L1); a
+# new history row is kept, the old ones stay. Nothing is written when
+# nothing is owed, so repeats can't grow the history.
+@router.post("/accept-terms", response_model=Profile)
+def accept_current_terms(
+    body: AcceptTerms,
+    request: Request,
+    user: Actor = Depends(current_user_any_terms),
+    pool: ConnectionPool = Depends(get_pool),
+):
+    check_terms_version(body.terms_version)
+    check_age_confirmed(body.confirmed_min_age, request.app.state.min_age)
+    profile = _profile(pool, user.id, request)
+    if not profile["needs_terms_acceptance"]:
+        return profile
+    with pool.connection() as conn:
+        accept_terms(conn, user.id, body.terms_version, body.confirmed_min_age)
+    return _profile(pool, user.id, request)
 
 
 # Set or clear the caller's display name
@@ -135,7 +175,7 @@ async def upload_avatar(
 # no-store, so a browser can only ever treat it as that image.
 @router.get("/avatar", responses={200: {"content": {"image/png": {}}}})
 def read_avatar(
-    user: Actor = Depends(current_user),
+    user: Actor = Depends(current_user_any_terms),
     pool: ConnectionPool = Depends(get_pool),
 ):
     found = members.avatar(pool, user)
@@ -174,7 +214,7 @@ def update_settings(
 )
 def delete_me(
     _identity: Identity = Depends(recent_password),
-    user: Actor = Depends(current_user),
+    user: Actor = Depends(current_user_any_terms),
     pool: ConnectionPool = Depends(get_pool),
 ):
     members.delete_account(pool, user)
@@ -189,7 +229,7 @@ def delete_me(
 )
 def export_me(
     response: Response,
-    user: Actor = Depends(current_user),
+    user: Actor = Depends(current_user_any_terms),
     pool: ConnectionPool = Depends(get_pool),
 ):
     data = export.export_data(pool, user.id)

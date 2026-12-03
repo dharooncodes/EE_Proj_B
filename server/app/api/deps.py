@@ -22,6 +22,7 @@ from app.db.users import (
 )
 from app.domain.models import Actor
 from app.domain.reports import HANDLER_ROLES
+from app.domain.terms import needs_acceptance
 from app.services.clock import utc_now
 
 # How often a profile's last_active_at is refreshed (S21)
@@ -118,14 +119,11 @@ def require_second_step(identity: Identity, row: dict) -> None:
         )
 
 
-# The caller's profile (an Actor); 403 until POST /me created it. A
-# changed login email is copied to the profile on the way, and the
-# activity date is refreshed at most once a day (S21) — on the same
-# connection, so most requests make no extra round trip.
-def current_user(
-    identity: Identity = Depends(current_identity),
-    pool: ConnectionPool = Depends(get_pool),
-) -> Actor:
+# The caller's users row; 403 until POST /me created it. A changed
+# login email is copied to the profile on the way, and the activity
+# date is refreshed at most once a day (S21) — on the same connection,
+# so most requests make no extra round trip.
+def _signed_in_row(identity: Identity, pool: ConnectionPool) -> dict:
     with pool.connection() as conn:
         row = find_user(conn, identity.id)
         if row is None:
@@ -141,6 +139,39 @@ def current_user(
             refresh_email(conn, identity.id, identity.email)
         if row["last_active_at"] < utc_now() - ACTIVITY_GRANULARITY:
             touch_activity(conn, identity.id, ACTIVITY_GRANULARITY)
+    return row
+
+
+# The caller's profile (an Actor), for routes usable whatever terms
+# they last accepted: reading the profile, accepting again, and the
+# data export and account deletion someone who won't accept still has
+# a right to (L1)
+def current_user_any_terms(
+    identity: Identity = Depends(current_identity),
+    pool: ConnectionPool = Depends(get_pool),
+) -> Actor:
+    row = _signed_in_row(identity, pool)
+    return Actor(row["id"], row["role"], row["organization_id"])
+
+
+# The caller's profile (an Actor), once they accepted the current terms
+# and minimum age; 403 TERMS_OUTDATED until then (L1)
+def current_user(
+    request: Request,
+    identity: Identity = Depends(current_identity),
+    pool: ConnectionPool = Depends(get_pool),
+) -> Actor:
+    row = _signed_in_row(identity, pool)
+    if needs_acceptance(
+        row["terms_version"],
+        row["confirmed_min_age"],
+        request.app.state.min_age,
+    ):
+        raise HttpError(
+            403,
+            "TERMS_OUTDATED",
+            "The terms have changed. Accept them to continue",
+        )
     return Actor(row["id"], row["role"], row["organization_id"])
 
 

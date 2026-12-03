@@ -568,7 +568,7 @@ def test_database_checks(admin):
 def test_personal_export(as_, world):
     me, my_name = world.player(None)
     data = as_(me)("GET", "/me/export").json()
-    assert data["version"] == 3
+    assert data["version"] == 4
     assert data["profile"]["leaderboardNickname"] == my_name
     assert data["profile"]["leaderboardOptInAt"] is not None
 

@@ -1,9 +1,9 @@
 // Author:      Wajid Ali Saleem Chaudhry
 // Description: The caller's profile (GET /me), creating it on first
-//              login (POST /me, S22 terms acceptance), their display
-//              name, pronouns, picture and display settings, joining or
-//              leaving a university, and deleting the account
-//              (DELETE /me, S21).
+//              login (POST /me, S22 terms acceptance) or accepting
+//              changed terms again (L1), their display name, pronouns,
+//              picture and display settings, joining or leaving a
+//              university, and deleting the account (DELETE /me, S21).
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { MIN_AGE } from "../components/AgeCheckbox.jsx"
@@ -30,6 +30,24 @@ export function useCreateProfile() {
           acceptedTerms: true,
           termsVersion: TERMS_VERSION,
           confirmedMinAge: MIN_AGE,
+        },
+      }),
+    onSuccess: (profile) => queryClient.setQueryData(PROFILE_KEY, profile),
+  })
+}
+
+// Accept the current terms and minimum age again (L1), for a profile
+// whose needsTermsAcceptance is set; minAge = the server's minimum
+export function useAcceptTerms(minAge = MIN_AGE) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: () =>
+      api("/me/accept-terms", {
+        method: "POST",
+        body: {
+          acceptedTerms: true,
+          termsVersion: TERMS_VERSION,
+          confirmedMinAge: minAge,
         },
       }),
     onSuccess: (profile) => queryClient.setQueryData(PROFILE_KEY, profile),

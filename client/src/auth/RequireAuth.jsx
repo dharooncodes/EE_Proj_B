@@ -1,12 +1,15 @@
 // Author:      Wajid Ali Saleem Chaudhry
 // Description: Guard for player pages — needs a session, the second
-//              sign-in step where it applies, and a profile; creates
-//              the profile on first login.
+//              sign-in step where it applies, a profile and acceptance
+//              of the current terms; creates the profile on first
+//              login.
 
 import { useCallback, useEffect, useState } from "react"
 import { Navigate, Outlet, useLocation } from "react-router"
 import { AgeCheckbox, MIN_AGE } from "../components/AgeCheckbox.jsx"
 import { DisclaimerText } from "../components/Disclaimer.jsx"
+import { DeleteAccount } from "./DeleteAccount.jsx"
+import { DownloadData } from "./DownloadData.jsx"
 import { TERMS_VERSION } from "../content/legal.js"
 import { TermsCheckbox } from "../components/TermsCheckbox.jsx"
 import { LoadError, Loading } from "../components/Loading.jsx"
@@ -14,23 +17,33 @@ import { useAuth } from "./auth.js"
 import { CodeGateContext } from "./codeGate.js"
 import { needsCode } from "./mfa.js"
 import { MfaChallenge, MfaSetupRequired } from "./MfaScreens.jsx"
-import { useCreateProfile, useProfile } from "./profile.js"
+import { useAcceptTerms, useCreateProfile, useProfile } from "./profile.js"
 
 // Accept-the-terms screen, for accounts whose sign-up did not record
-// acceptance (S22) or the age confirmation (C2). error = why the last
-// try failed.
-function AcceptTerms({ onAccept, busy, error }) {
+// acceptance (S22) or the age confirmation (C2), and (again = true)
+// for profiles on older terms or no age on record (L1). error = why
+// the last try failed; minAge = the server's minimum, when known.
+function AcceptTerms({ onAccept, busy, error, again = false, minAge }) {
   const [checked, setChecked] = useState(false)
   const [oldEnough, setOldEnough] = useState(false)
 
   return (
     <section className="m-auto w-full max-w-md space-y-4 p-6">
       <h1 className="font-serif text-2xl uppercase tracking-wide">
-        Before you start
+        {again ? "Our terms have changed" : "Before you start"}
       </h1>
+      {again && (
+        <p className="text-sm text-muted">
+          Please read and accept the updated terms to keep playing.
+        </p>
+      )}
       <DisclaimerText />
       <TermsCheckbox checked={checked} onChange={setChecked} />
-      <AgeCheckbox checked={oldEnough} onChange={setOldEnough} />
+      <AgeCheckbox
+        checked={oldEnough}
+        onChange={setOldEnough}
+        minAge={minAge}
+      />
       {error && (
         <p role="alert" className="text-sm text-danger">
           {["AGE_REQUIREMENT", "TERMS_CHANGED"].includes(error.code)
@@ -78,7 +91,35 @@ function CodeGate({ children }) {
   return <CodeGateContext value={recheck}>{children}</CodeGateContext>
 }
 
-// Profile gate: the page once a profile exists, else create one
+// Accepting changed terms (L1), with a way out for anyone who
+// doesn't: take a copy of their data, or delete the account
+function AcceptAgain({ profile }) {
+  const minAge = profile.minAge ?? undefined
+  const accept = useAcceptTerms(minAge)
+  return (
+    <div className="m-auto w-full max-w-md space-y-6 pb-6">
+      <AcceptTerms
+        again
+        minAge={minAge}
+        onAccept={() => accept.mutate()}
+        busy={accept.isPending}
+        error={accept.error}
+      />
+      {/* A paragraph, not a heading: the two panels bring their own */}
+      <div className="space-y-4 px-6">
+        <p className="text-sm text-muted">
+          Don&apos;t agree? You can still download your data or delete your
+          account.
+        </p>
+        <DownloadData />
+        <DeleteAccount profile={profile} />
+      </div>
+    </div>
+  )
+}
+
+// Profile gate: the page once a profile exists on the current terms,
+// else create one or accept the terms again
 function ProfileGate({ session }) {
   const profile = useProfile()
   const create = useCreateProfile()
@@ -110,6 +151,9 @@ function ProfileGate({ session }) {
   // Any other failure (say, offline) falls through to "try again"
   const waiting = !profile.error || MFA_CODES.includes(refusal)
 
+  if (profile.data?.needsTermsAcceptance) {
+    return <AcceptAgain profile={profile.data} />
+  }
   if (profile.data) return <Outlet />
   if (waiting && owed === "MFA_REQUIRED") {
     return <MfaChallenge onVerified={() => profile.refetch()} />

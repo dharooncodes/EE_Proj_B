@@ -11,12 +11,14 @@ USER_NAME = "coalesce(u.display_name, u.email)"
 
 
 # Profile with role and org (S3), or None if not yet created.
-# mfa_enrolled: the account has a verified authenticator (M4)
+# mfa_enrolled: the account has a verified authenticator (M4); the
+# terms and age fields decide whether it must accept again (L1)
 def find_user(conn: Connection, user_id: UUID) -> dict | None:
     return conn.execute(
         """
         select id, role, organization_id, email, accepted_terms_at,
-               last_active_at, app_private.mfa_enrolled(id) as mfa_enrolled
+               terms_version, confirmed_min_age, last_active_at,
+               app_private.mfa_enrolled(id) as mfa_enrolled
           from users
          where id = %(user_id)s
         """,
@@ -54,6 +56,26 @@ def create_player(
         },
     ).fetchone()
     return row["created"]
+
+
+# Record that the user accepted terms_version and confirmed
+# confirmed_min_age just now (L1); the history row is written by a
+# trigger
+def accept_terms(
+    conn: Connection,
+    user_id: UUID,
+    terms_version: str,
+    confirmed_min_age: int,
+) -> None:
+    conn.execute(
+        "select app_private.accept_terms("
+        "%(user_id)s, %(terms_version)s, %(confirmed_min_age)s::smallint)",
+        {
+            "user_id": user_id,
+            "terms_version": terms_version,
+            "confirmed_min_age": confirmed_min_age,
+        },
+    )
 
 
 # Keep the stored email in step with the login's (Supabase changes it

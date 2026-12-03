@@ -142,6 +142,19 @@ def find_case_reports(conn: Connection, user_id: UUID) -> list[dict]:
     ).fetchall()
 
 
+# Every time the user accepted the terms, oldest first (L1)
+def find_terms_acceptances(conn: Connection, user_id: UUID) -> list[dict]:
+    return conn.execute(
+        """
+        select terms_version, confirmed_min_age, accepted_at
+          from terms_acceptances
+         where user_id = %(user_id)s
+         order by accepted_at, id
+        """,
+        {"user_id": user_id},
+    ).fetchall()
+
+
 # Cases the user is recorded as the author of
 def find_authored_cases(conn: Connection, user_id: UUID) -> list[dict]:
     return conn.execute(
