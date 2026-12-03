@@ -3,7 +3,8 @@
 //              account's authenticators, adding one and removing one.
 
 import { useQueryClient } from "@tanstack/react-query"
-import { useState } from "react"
+import { useEffect, useRef, useState } from "react"
+import { useLocation } from "react-router"
 import { SECONDARY_BUTTON } from "../components/buttonStyle.js"
 import { ConfirmDialog } from "../components/ConfirmDialog.jsx"
 import { LoadError, Loading } from "../components/Loading.jsx"
@@ -12,6 +13,7 @@ import { useRecheckOnLeave } from "./codeGate.js"
 import { CodeForm } from "./CodeForm.jsx"
 import { FACTORS_KEY, needsCode, removeFactor, useFactors } from "./mfa.js"
 import { MfaSetup } from "./MfaSetup.jsx"
+import { PROFILE_KEY } from "./profile.js"
 
 const DATE = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium" })
 
@@ -57,9 +59,20 @@ export function TwoStepSection({ profile }) {
   const [message, setMessage] = useState("")
   const [error, setError] = useState(null)
   useRecheckOnLeave(verifying)
+  const section = useRef(null)
+  const { hash } = useLocation()
+
+  // A link to #two-step lands here (focus also scrolls to it)
+  useEffect(() => {
+    if (hash === "#two-step") section.current.focus()
+  }, [hash])
 
   // Fetch the list again after a change
   const reload = () => queryClient.invalidateQueries({ queryKey: FACTORS_KEY })
+
+  // The profile says whether two-step is set up (the /org callout)
+  const reloadProfile = () =>
+    queryClient.invalidateQueries({ queryKey: PROFILE_KEY })
 
   // The first code was accepted: close the setup panel
   const added = () => {
@@ -68,6 +81,7 @@ export function TwoStepSection({ profile }) {
       "Authenticator added. You'll be asked for a code when you sign in.",
     )
     reload()
+    reloadProfile()
   }
 
   // Remove the confirmed one. Removing the authenticator this session
@@ -85,7 +99,10 @@ export function TwoStepSection({ profile }) {
     }
     // Even after a failure: the removal itself may have gone through
     await reload()
-    setVerifying(await needsCode())
+    const owesCode = await needsCode()
+    setVerifying(owesCode)
+    // While a code is owed GET /me is refused; nothing changed anyway
+    if (!owesCode) reloadProfile()
   }
 
   // Open the setup panel
@@ -101,6 +118,8 @@ export function TwoStepSection({ profile }) {
   return (
     <section
       id="two-step"
+      ref={section}
+      tabIndex={-1}
       aria-labelledby="two-step-heading"
       className="space-y-4 rounded-2xl border border-line bg-panel p-6"
     >

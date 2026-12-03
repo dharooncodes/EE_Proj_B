@@ -20,6 +20,7 @@ from app.api.deps import (
 )
 from app.api.member_schemas import (
     CreateOrg,
+    MfaReset,
     OrgDetail,
     OrgListItem,
     PageNumber,
@@ -141,6 +142,18 @@ def place_user(
     return members.place_user(
         pool, user, target_id, body.role, body.organization_id
     )
+
+
+# Remove someone's authenticators and end their sessions (M4). Needs
+# the admin's password entered in the last 10 minutes.
+@router.post("/users/{user_id}/mfa-reset", response_model=MfaReset)
+def reset_mfa(
+    _identity: Identity = Depends(recent_password),
+    user: Actor = Admin,
+    target_id: UUID = Depends(user_id_param),
+    pool: ConnectionPool = Pool,
+):
+    return members.reset_mfa(pool, user, target_id)
 
 
 # Audit rows newest first, 50 to a page, optionally one action group

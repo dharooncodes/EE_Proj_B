@@ -309,6 +309,29 @@ describe("Profile two-step sign-in", () => {
     expect(fakeAuth.refreshSession).toHaveBeenCalled()
   })
 
+  // The /org callout reads the profile, so a change must refetch it
+  it("refetches the profile after a removal", async () => {
+    setFactors([makeFactor()])
+    const { section } = await openSection()
+    let reads = 0
+    server.use(
+      http.get(apiUrl("/me"), () => {
+        reads += 1
+        return HttpResponse.json(PROFILE)
+      }),
+    )
+    await user.click(
+      await section.findByRole("button", { name: "Remove Authenticator" }),
+    )
+    setFactors([])
+    await user.click(
+      within(screen.getByRole("dialog")).getByRole("button", {
+        name: "Remove",
+      }),
+    )
+    await waitFor(() => expect(reads).toBeGreaterThan(0))
+  })
+
   // An admin cannot remove their only authenticator
   it("keeps an admin's last authenticator", async () => {
     setFactors([makeFactor()])

@@ -2,6 +2,7 @@
 # Description: Helpers shared by the database test files.
 
 import os
+import uuid
 
 import psycopg
 
@@ -57,6 +58,20 @@ def make_account(
             [user_id, role, org_id, email],
         )
     return user_id
+
+
+# Give user_id a verified authenticator, as every admin the API serves
+# must have one (M4); returns its id
+def enrol(conn, user_id: str) -> str:
+    factor_id = str(uuid.uuid4())
+    conn.execute(
+        "insert into auth.mfa_factors (id, user_id, friendly_name,"
+        " factor_type, status, secret, created_at, updated_at)"
+        " values (%s, %s, %s, 'totp', 'verified', 'JBSWY3DPEHPK3PXP',"
+        " now(), now())",
+        [factor_id, user_id, f"Test {factor_id}"],
+    )
+    return factor_id
 
 
 # SQLSTATE a statement fails with. Runs in a savepoint, so the test's

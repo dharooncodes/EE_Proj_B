@@ -156,7 +156,7 @@ describe("University offboarding", () => {
     await user.clear(within(dialog).getByLabelText(/to confirm/))
     await confirmDelete(dialog)
 
-    expect(await screen.findByRole("status")).toHaveTextContent(
+    expect(await screen.findByText(/^Deleted Northfield/)).toHaveTextContent(
       "Deleted Northfield University: 3 members, 2 cases and 7 attempts",
     )
     expect(sent).toEqual([{ confirmName: UNI.name }])
@@ -191,7 +191,7 @@ describe("University offboarding", () => {
       within(dialog).getByRole("button", { name: "Confirm and delete" }),
     )
 
-    expect(await screen.findByRole("status")).toHaveTextContent(
+    expect(await screen.findByText(/^Deleted Northfield/)).toHaveTextContent(
       "Deleted Northfield University",
     )
     expect(fakeAuth.signInWithPassword).toHaveBeenCalledWith({

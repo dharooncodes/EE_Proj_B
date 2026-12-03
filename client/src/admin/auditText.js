@@ -68,6 +68,12 @@ export function describe({ action, summary }) {
       return ["Resolved a case report", ""]
     case "case_report.reopen":
       return ["Reopened a case report", ""]
+    case "mfa.reset":
+      return [
+        "Reset two-step sign-in",
+        `${counted(summary.factors, "authenticator")} removed, ` +
+          `${counted(summary.sessions, "session")} ended`,
+      ]
     case "org.create":
       return [`Provisioned ${summary.name}`, ""]
     case "org.rotate_code":

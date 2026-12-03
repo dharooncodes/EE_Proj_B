@@ -21,7 +21,13 @@ from app.db.pool import create_pool
 from app.domain.terms import TERMS_VERSION
 from app.main import create_app
 from tests.helpers import SteppedUpIssuer
-from tests_db.helpers import ADMIN_URL, API_URL, email_for, make_account
+from tests_db.helpers import (
+    ADMIN_URL,
+    API_URL,
+    email_for,
+    enrol,
+    make_account,
+)
 
 TERMS = TERMS_VERSION  # current terms, sent by sign-up
 
@@ -429,6 +435,14 @@ def fresh_member(key: str, value=None) -> Setup:
     )
 
 
+# A fresh u1 player with a verified authenticator, so there is
+# something to reset
+def enrolled_member(**ctx):
+    user_id = account(ctx["db"], "player", ctx["world"].orgs["u1"])
+    enrol(ctx["db"], user_id)
+    return {"user_id": user_id}, None
+
+
 # The new org body for POST /admin/orgs
 def new_org(**_):
     return {}, {"name": f"Matrix new {uuid.uuid4().hex[:10]} {RUN}"}
@@ -826,6 +840,13 @@ ROWS = [
             {"role": "author", "organizationId": ctx["world"].orgs["u1"]},
         ),
     ),
+    Row(
+        "reset two-step",
+        "POST",
+        "/admin/users/{user_id}/mfa-reset",
+        ADMIN_ONLY,
+        enrolled_member,
+    ),
 ]
 
 # --- Cells ---
@@ -838,6 +859,8 @@ def make_cell(db, world: World, persona: str) -> Cell:
         return Cell(ANON, None, None, None)
     role, org_key = PERSONAS[persona]
     user_id = account(db, role, world.orgs[org_key] if org_key else None)
+    if role == "admin":
+        enrol(db, user_id)
     own_session = session(db, user_id)
     return Cell(persona, user_id, own_session, note(db, own_session))
 

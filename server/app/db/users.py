@@ -95,6 +95,28 @@ def delete_account(conn: Connection, user_id: UUID) -> None:
     conn.execute("select app_private.delete_account(%s)", [user_id])
 
 
+# SQLSTATEs app_private.reset_mfa raises besides DU004 (not an admin)
+SELF_RESET_STATE = "DU006"
+MFA_NOT_SET_UP_STATE = "DU007"
+MISSING_USER_STATE = "DU008"
+
+
+# Does the account have a verified authenticator? (M4)
+def mfa_enrolled(conn: Connection, user_id: UUID) -> bool:
+    return conn.execute(
+        "select app_private.mfa_enrolled(%s) as ok", [user_id]
+    ).fetchone()["ok"]
+
+
+# Remove the target's authenticators and sessions, with an audit row
+# (app_private.reset_mfa); returns the counts. Raises the DU00x states.
+def reset_mfa(conn: Connection, target_id: UUID, actor_id: UUID) -> dict:
+    return conn.execute(
+        "select app_private.reset_mfa(%s, %s) as summary",
+        [target_id, actor_id],
+    ).fetchone()["summary"]
+
+
 # Score, streak and completed count; zeros before the first attempt
 def find_stats(conn: Connection, user_id: UUID) -> dict:
     row = conn.execute(

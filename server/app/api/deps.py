@@ -99,10 +99,12 @@ def current_user_id(
 
 
 # Second step for the account in row (M4). An account with a verified
-# authenticator, and every admin, needs an aal2 session. 403 rather
-# than 401, so the client asks for the code instead of signing out.
+# authenticator needs an aal2 session; an admin needs both, so a token
+# from before a reset can't keep admin access. 403 rather than 401, so
+# the client asks for the code instead of signing out.
 def require_second_step(identity: Identity, row: dict) -> None:
-    if identity.aal == "aal2":
+    unenrolled_admin = row["role"] == "admin" and not row["mfa_enrolled"]
+    if identity.aal == "aal2" and not unenrolled_admin:
         return
     if row["mfa_enrolled"]:
         raise HttpError(
