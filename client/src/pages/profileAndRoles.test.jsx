@@ -58,6 +58,45 @@ describe("Header links by role", () => {
   })
 })
 
+// What each staff page reads first, empty: these tests are about the
+// guard, and the pages' own tests cover their data
+const EMPTY_PAGE = { total: 0, page: 1, pageSize: 25 }
+const STAFF_READS = {
+  "/author": [http.get(apiUrl("/author/cases"), () => HttpResponse.json([]))],
+  "/review": [http.get(apiUrl("/author/cases"), () => HttpResponse.json([]))],
+  "/org": [
+    http.get(apiUrl("/org"), () =>
+      HttpResponse.json({
+        ...NORTHFIELD,
+        type: "university",
+        joinCode: null,
+        joinCodeRotatedAt: null,
+        memberCount: 0,
+        roleCounts: {},
+        retentionIdleDays: null,
+      }),
+    ),
+    http.get(apiUrl("/org/members"), () => HttpResponse.json([])),
+  ],
+  "/admin": [
+    http.get(apiUrl("/admin/stats"), () =>
+      HttpResponse.json({
+        organizations: 0,
+        users: {},
+        cases: {},
+        sessionsInProgress: 0,
+      }),
+    ),
+    http.get(apiUrl("/admin/orgs"), () => HttpResponse.json([])),
+    http.get(apiUrl("/admin/users"), () =>
+      HttpResponse.json({ users: [], ...EMPTY_PAGE }),
+    ),
+    http.get(apiUrl("/admin/audit"), () =>
+      HttpResponse.json({ events: [], ...EMPTY_PAGE }),
+    ),
+  ],
+}
+
 describe("Role guards", () => {
   // Pages a role may not open look like any missing page
   it.each([
@@ -82,6 +121,7 @@ describe("Role guards", () => {
     ["admin", "/admin", /Command Centre/],
   ])("%s opens %s", async (role, path, heading) => {
     servePlayerApi({ profile: profileAs(role) })
+    server.use(...STAFF_READS[path])
     renderRoute(path, signedIn)
     expect(
       await screen.findByRole("heading", { level: 1, name: heading }),

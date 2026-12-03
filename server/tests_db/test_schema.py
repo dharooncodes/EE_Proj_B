@@ -1,7 +1,8 @@
 # Author:      Wajid Ali Saleem Chaudhry
 # Description: Database tests against the local Supabase stack — seed
-#              data, RLS lockout (S9), API role limits (S18), integrity
-#              and the player_stats view.
+#              data, API role limits (S18), integrity and the
+#              player_stats view. RLS lockout (S9) is in
+#              test_rls_lockdown.py, which finds every table itself.
 
 import psycopg
 import pytest
@@ -133,35 +134,6 @@ def test_seed_disciplines(admin):
         PUBLIC_CASE_ID: "internal-medicine",
         ORG_CASE_ID: "geriatrics",
     }
-
-
-# --- S9: public Supabase roles are locked out ---
-
-
-# The roles behind the public key cannot read anything of ours
-@pytest.mark.parametrize("role", ["anon", "authenticated"])
-@pytest.mark.parametrize(
-    "table",
-    [
-        "cases",
-        "investigation_actions",
-        "users",
-        "submissions",
-        "session_questions",
-        "case_status_changes",
-        "role_changes",
-        "player_stats",
-        "disciplines",
-    ],
-)
-def test_public_roles_read_nothing(admin, role, table):
-    with admin.transaction():
-        admin.execute(sql.SQL("set local role {}").format(sql.Identifier(role)))
-        code = error_code(
-            admin, sql.SQL("select * from {}").format(sql.Identifier(table))
-        )
-        admin.execute("reset role")
-    assert code == PERMISSION_DENIED
 
 
 # --- S18: the API role has only what it needs ---

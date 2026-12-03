@@ -98,6 +98,16 @@ export default defineConfig(({ mode }) => {
       environment: "jsdom",
       setupFiles: ["./src/test/setup.jsx"],
       clearMocks: true,
+      // On with --coverage (CI). Floors sit just under the measured
+      // level (Dec 2026) so a drop fails the build; raise them as
+      // coverage grows.
+      coverage: {
+        provider: "v8",
+        include: ["src/**/*.{js,jsx}", "security-headers.js"],
+        exclude: ["src/test/**", "**/*.test.{js,jsx}"],
+        reporter: ["text-summary"],
+        thresholds: { statements: 93, branches: 90, functions: 90, lines: 93 },
+      },
     },
   }
 })

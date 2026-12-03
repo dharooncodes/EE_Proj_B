@@ -36,19 +36,39 @@ LAST_ADMIN = "DU001"
 LOCK_NOT_AVAILABLE = "55P03"
 
 
-API_FUNCTIONS = [
+# Every app_private function each role may run. The grant tests
+# compare these with the database itself, so a new definer function
+# fails CI until its grants are reviewed and listed here.
+API_FUNCTIONS = {
     "app_private.account_exists(uuid)",
     "app_private.delete_account(uuid)",
+    "app_private.delete_org(uuid,uuid)",
+    "app_private.idle_days(uuid)",
     "app_private.lock_admins()",
     "app_private.mfa_enrolled(uuid)",
+    "app_private.reset_mfa(uuid,uuid)",
+    "app_private.set_org_leaderboard(uuid,uuid,boolean)",
     "app_private.set_org_retention(uuid,uuid,integer)",
-]
-JOB_FUNCTIONS = [
+    "app_private.warn_days()",
+}
+JOB_FUNCTIONS = {
     "app_private.delete_inactive_account(uuid)",
-    "app_private.purge_orphan_auth_users(integer)",
-    "app_private.trim_auth_audit()",
+    "app_private.idle_days(uuid)",
     "app_private.mark_warned(uuid,integer)",
-]
+    "app_private.purge_orphan_auth_users(integer)",
+    "app_private.record_retention_run(jsonb)",
+    "app_private.trim_audit_events()",
+    "app_private.trim_auth_audit()",
+    "app_private.trim_case_reports()",
+    "app_private.warn_days()",
+}
+EXPECTED_EXECUTE = {
+    "anon": set(),
+    "authenticated": set(),
+    "service_role": set(),
+    "app_api": API_FUNCTIONS,
+    "retention_job": JOB_FUNCTIONS,
+}
 
 # --- Helpers ---
 
@@ -245,7 +265,20 @@ def test_admin_lock_serialises_admin_removal(committed):
 # --- Grants ---
 
 
-# The browser's roles can't use the private functions
+# Signatures of the app_private functions role may execute, read from
+# the catalogue so functions no list knows about are seen too
+def executable(admin, role: str) -> set[str]:
+    rows = admin.execute(
+        "select p.oid::regprocedure::text sig from pg_proc p"
+        " join pg_namespace n on n.oid = p.pronamespace"
+        " where n.nspname = 'app_private'"
+        " and has_function_privilege(%s, p.oid, 'execute')",
+        [role],
+    ).fetchall()
+    return {row["sig"] for row in rows}
+
+
+# The browser's roles can't even reach the private schema
 @pytest.mark.parametrize("role", ["anon", "authenticated", "service_role"])
 def test_public_roles_cannot_reach_app_private(admin, role):
     usage = admin.execute(
@@ -253,12 +286,13 @@ def test_public_roles_cannot_reach_app_private(admin, role):
         [role],
     ).fetchone()["ok"]
     assert usage is False
-    for signature in API_FUNCTIONS + JOB_FUNCTIONS:
-        allowed = admin.execute(
-            "select has_function_privilege(%s, %s, 'execute') ok",
-            [role, signature],
-        ).fetchone()["ok"]
-        assert allowed is False, (role, signature)
+
+
+# Each role may execute exactly its listed functions: nothing new is
+# callable by anyone until it is added above
+@pytest.mark.parametrize("role", sorted(EXPECTED_EXECUTE))
+def test_each_role_executes_exactly_its_functions(admin, role):
+    assert executable(admin, role) == EXPECTED_EXECUTE[role]
 
 
 # PUBLIC has no EXECUTE on any private function
@@ -271,22 +305,6 @@ def test_public_pseudo_role_has_no_execute(admin):
         " acldefault('f', p.proowner))) a where a.grantee = 0)"
     ).fetchall()
     assert rows == []
-
-
-# The API and the job each get only their own functions
-def test_api_and_job_get_only_their_own_functions(admin):
-    # Each role: (may execute, may not execute)
-    expected = {
-        "app_api": (API_FUNCTIONS, JOB_FUNCTIONS),
-        "retention_job": (JOB_FUNCTIONS, API_FUNCTIONS),
-    }
-    for role, (allowed, denied) in expected.items():
-        for signature in allowed + denied:
-            ok = admin.execute(
-                "select has_function_privilege(%s, %s, 'execute') ok",
-                [role, signature],
-            ).fetchone()["ok"]
-            assert ok is (signature in allowed), (role, signature)
 
 
 # Internal helpers are callable by nobody directly

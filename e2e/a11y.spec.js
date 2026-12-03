@@ -3,7 +3,8 @@
 //              (compliance M3): axe with colour contrast and target
 //              size, no sideways scrolling at 320 px, focus never
 //              hidden behind a sticky bar, and a title on every page.
-//              Local seed accounts only; skipped against BASE_URL.
+//              Signed-in pages need the local seed accounts, so only
+//              the signed-out pages run against BASE_URL.
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import AxeBuilder from "@axe-core/playwright"
@@ -257,7 +258,9 @@ async function auditAll(browser, baseURL, theme, screens, storageState) {
 
 // --- Tests ---
 
-test.skip(Boolean(process.env.BASE_URL), "needs the local seed accounts")
+// Seed accounts exist only locally; signed-out pages run anywhere
+const NO_SEED = Boolean(process.env.BASE_URL)
+
 test.setTimeout(300_000)
 
 for (const theme of ["dark", "light"]) {
@@ -273,6 +276,7 @@ for (const theme of ["dark", "light"]) {
       browser,
       baseURL,
     }) => {
+      test.skip(NO_SEED, "needs the local seed accounts")
       const state = await signIn(browser, baseURL, account)
       const titles = await auditAll(browser, baseURL, theme, screens, state)
       // Each screen is told apart by its tab title (2.4.2)

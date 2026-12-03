@@ -41,8 +41,23 @@ def _catalogue() -> list[tuple[str, str, str]]:
     return [(r["name"], r["kind"], r["first_column"]) for r in rows]
 
 
-RELATIONS = _catalogue()
-TABLES = [rel for rel in RELATIONS if rel[1] in ("r", "p")]
+# Read once per run, and only when a test asks: importing or
+# collecting this file never opens a database connection
+@pytest.fixture(scope="module")
+def relations() -> list[tuple[str, str, str]]:
+    return _catalogue()
+
+
+# Tables only (kind r/p)
+@pytest.fixture(scope="module")
+def tables(relations) -> list[tuple[str, str, str]]:
+    return [rel for rel in relations if rel[1] in ("r", "p")]
+
+
+# Views only (kind v/m)
+@pytest.fixture(scope="module")
+def views(relations) -> list[tuple[str, str, str]]:
+    return [rel for rel in relations if rel[1] in ("v", "m")]
 
 
 # The four things a client might try on a table
@@ -80,34 +95,36 @@ def error_as(role: str, statement) -> str | None:
 
 
 # The catalogue really lists our tables and views
-def test_catalogue_is_not_empty():
-    names = {name for name, _kind, _col in RELATIONS}
+def test_catalogue_is_not_empty(relations):
+    names = {name for name, _kind, _col in relations}
     assert {"users", "cases", "player_sessions", "player_stats"} <= names
 
 
-# No table can be read or changed with the public key
+# No table can be read or changed with the public key; every table is
+# tried and all that let the statement through are reported together
 @pytest.mark.parametrize("role", BROWSER_ROLES)
-@pytest.mark.parametrize(
-    ("name", "kind", "first_column"), TABLES, ids=[t[0] for t in TABLES]
-)
 @pytest.mark.parametrize("verb", ["select", "insert", "update", "delete"])
-def test_tables_are_closed_to_the_browser(role, name, kind, first_column, verb):
-    statement = statements(name, first_column)[verb]
-    assert error_as(role, statement) == PERMISSION_DENIED
-
-
-VIEWS = [rel for rel in RELATIONS if rel[1] in ("v", "m")]
+def test_tables_are_closed_to_the_browser(tables, role, verb):
+    assert tables, "the catalogue found no tables"
+    open_ = {}
+    for name, _kind, first_column in tables:
+        code = error_as(role, statements(name, first_column)[verb])
+        if code != PERMISSION_DENIED:
+            open_[name] = code
+    assert open_ == {}
 
 
 # Views can only be read (writes fail in the rewriter, before any
 # privilege check), so reading is what must be denied
 @pytest.mark.parametrize("role", BROWSER_ROLES)
-@pytest.mark.parametrize(
-    ("name", "kind", "first_column"), VIEWS, ids=[v[0] for v in VIEWS]
-)
-def test_views_are_closed_to_the_browser(role, name, kind, first_column):
-    statement = statements(name, first_column)["select"]
-    assert error_as(role, statement) == PERMISSION_DENIED
+def test_views_are_closed_to_the_browser(views, role):
+    assert views, "the catalogue found no views"
+    open_ = {}
+    for name, _kind, first_column in views:
+        code = error_as(role, statements(name, first_column)["select"])
+        if code != PERMISSION_DENIED:
+            open_[name] = code
+    assert open_ == {}
 
 
 # No function in public is callable by the browser's roles
@@ -129,10 +146,10 @@ def test_public_functions_are_not_callable():
 
 # Through Supabase's own REST API with a token it issued to a player:
 # every table and view answers "permission denied", never data
-def test_rest_api_returns_no_data_to_a_signed_in_player():
+def test_rest_api_returns_no_data_to_a_signed_in_player(relations):
     token = real_login_token()
     headers = {"apikey": local_anon_key(), "Authorization": f"Bearer {token}"}
-    for name, _kind, _col in RELATIONS:
+    for name, _kind, _col in relations:
         res = httpx2.get(
             f"{SUPABASE_URL}/rest/v1/{name}?select=*&limit=1",
             headers=headers,

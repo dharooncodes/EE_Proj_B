@@ -4,6 +4,7 @@
 
 import { RequireAuth } from "./auth/RequireAuth.jsx"
 import { RequireRole } from "./auth/RequireRole.jsx"
+import { Loading } from "./components/Loading.jsx"
 import { AppShell } from "./layout/AppShell.jsx"
 import { About } from "./pages/About.jsx"
 import { AuthCallback } from "./pages/AuthCallback.jsx"
@@ -49,6 +50,8 @@ export const routes = [
     element: <AppShell />,
     // Any page that throws while rendering lands here
     errorElement: <CrashPage />,
+    // Shown while a page that loads on first visit arrives
+    hydrateFallbackElement: <Loading />,
     children: [
       {
         path: "/",
