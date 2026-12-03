@@ -28,6 +28,6 @@
   "devDependencies": {
     "concurrently": "^10.0.7",
     "prettier": "^3.10.1",
-    "supabase": "^3.3.0"
+    "supabase": "^3.4.0"
   }
 }
