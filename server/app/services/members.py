@@ -322,6 +322,14 @@ def create_org(
                     " org admin from the user list instead",
                 )
             target = _lock_member(conn, found[0]["id"], None)
+            # Demoting an admin here would skip the last-admin guard in
+            # place_user (H15); the whole org is rolled back
+            if target.role == "admin":
+                raise DomainError(
+                    "ADMIN_ACCOUNT",
+                    "That account is an internal admin; change their role"
+                    " from the user list instead",
+                )
             to_org = Org(org_id, "university")
             _apply(
                 conn, change_role(user, target, "org_admin", to_org, utc_now())

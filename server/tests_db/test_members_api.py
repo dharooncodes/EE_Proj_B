@@ -447,6 +447,22 @@ def test_create_org_refusals(as_, admin_db):
     assert count["n"] == 3
 
 
+# An internal admin can't be made a university's org admin here: that
+# would skip the last-admin guard (H15). Nothing is created.
+def test_create_org_refuses_internal_admin(as_, admin_db):
+    res = as_(ADMIN).post(
+        "/admin/orgs",
+        {"name": "Admin School", "orgAdminEmail": "admin@example.com"},
+    )
+    assert error_of(res) == (409, "ADMIN_ACCOUNT")
+    assert as_(ADMIN).get("/me").json()["role"] == "admin"
+    made = admin_db.execute(
+        "select count(*)::int as n from organizations"
+        " where name = 'Admin School'"
+    ).fetchone()
+    assert made["n"] == 0
+
+
 # Two profiles sharing an email (a lagging copy) can't be guessed
 # between; the admin is told to use the user list
 def test_create_org_ambiguous_email(as_, admin_db):
