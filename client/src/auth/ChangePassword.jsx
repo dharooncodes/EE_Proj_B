@@ -3,12 +3,17 @@
 //              (with a CAPTCHA, as sign-in does), sets the new one,
 //              then signs out every other device.
 
-import { useId, useState } from "react"
+import { useId, useRef, useState } from "react"
 import { SECONDARY_BUTTON } from "../components/buttonStyle.js"
 import { FIELD_CLASS } from "../components/fieldStyle.js"
 import { Turnstile } from "../components/Turnstile.jsx"
 import { authClient } from "../lib/authClient.js"
-import { MIN_PASSWORD, authErrorMessage } from "./auth.js"
+import {
+  MIN_PASSWORD,
+  OTHERS_FAILED,
+  authErrorMessage,
+  signOutOthers,
+} from "./auth.js"
 import { useRecheckOnLeave } from "./codeGate.js"
 import { CodeForm } from "./CodeForm.jsx"
 import { needsCode } from "./mfa.js"
@@ -56,6 +61,8 @@ export function ChangePassword({ profile }) {
   const [error, setError] = useState(null)
   const [done, setDone] = useState(false)
   const [codeStep, setCodeStep] = useState(false)
+  const [othersLeft, setOthersLeft] = useState(false) // sign-out failed
+  const statusRef = useRef(null)
   useRecheckOnLeave(codeStep)
 
   // Field setter for one of the three boxes
@@ -67,8 +74,7 @@ export function ChangePassword({ profile }) {
   // Set the new password, then end the other sessions
   const change = async () => {
     const update = await authClient.updateUser({ password: fields.next })
-    if (!update.error) await authClient.signOut({ scope: "others" })
-    return update.error
+    return update.error ?? signOutOthers()
   }
 
   // Run an Auth step; resolves to its error, thrown ones included
@@ -84,18 +90,30 @@ export function ChangePassword({ profile }) {
     }
   }
 
-  // Show why it failed, or clear the boxes and say it worked
+  // Show why it failed, or clear the boxes and say it worked. A failed
+  // sign-out still changed the password, so the boxes clear for it too.
   const settle = (failure) => {
-    if (failure) {
+    const changed = !failure || failure.code === OTHERS_FAILED
+    // Only a finished sign-out hides the retry; other failures keep it
+    if (failure?.code === OTHERS_FAILED) setOthersLeft(true)
+    else if (!failure) setOthersLeft(false)
+    if (changed) setFields(empty)
+    if (!failure) setDone(true)
+    else {
       setError(
         failure.code === "invalid_credentials"
           ? "Your current password is wrong."
           : authErrorMessage(failure),
       )
-    } else {
-      setFields(empty)
-      setDone(true)
     }
+  }
+
+  // Try signing the other devices out again after that step failed.
+  // The button goes on success, so focus moves to the status line.
+  const retryOthers = async () => {
+    const failure = await attempt(signOutOthers)
+    settle(failure)
+    if (!failure) statusRef.current?.focus()
   }
 
   // Check the old password first. With two-step sign-in that new
@@ -197,7 +215,12 @@ export function ChangePassword({ profile }) {
         >
           {busy ? "Updating…" : "Update password"}
         </button>
-        <p role="status" className="text-sm text-muted">
+        <p
+          ref={statusRef}
+          tabIndex={-1}
+          role="status"
+          className="text-sm text-muted"
+        >
           {done && "Password changed. Other devices are signed out."}
         </p>
       </div>
@@ -205,6 +228,16 @@ export function ChangePassword({ profile }) {
         <p role="alert" className="text-sm text-danger">
           {error}
         </p>
+      )}
+      {othersLeft && (
+        <button
+          type="button"
+          disabled={busy}
+          onClick={retryOthers}
+          className={SECONDARY_BUTTON}
+        >
+          Sign out other devices
+        </button>
       )}
     </form>
   )

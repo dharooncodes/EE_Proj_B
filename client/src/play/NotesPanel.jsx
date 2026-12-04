@@ -10,8 +10,8 @@ const MAX_NOTE = 5000 // matches the API's limit
 
 const FIELD = `${FIELD_CLASS} text-sm`
 const SMALL_BUTTON =
-  "text-xs uppercase tracking-widest text-muted hover:text-accent " +
-  "disabled:opacity-50"
+  "inline-flex min-h-6 items-center text-xs uppercase tracking-widest " +
+  "text-muted hover:text-accent disabled:opacity-50"
 
 // One note, viewable or in edit mode
 function NoteItem({ note, sessionId }) {

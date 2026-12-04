@@ -204,21 +204,21 @@ export function AppShell() {
           tracking-wider text-muted backdrop-blur-md sm:px-10"
       >
         <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
-          <DisclaimerLink />
+          <DisclaimerLink className="inline-flex min-h-6 items-center" />
           {LEGAL_LINKS.map(({ doc, label }) => (
             <NavLink
               key={doc}
               to={`/legal/${doc}`}
-              className="transition hover:text-accent
-                aria-[current=page]:text-accent"
+              className="inline-flex min-h-6 items-center transition
+                hover:text-accent aria-[current=page]:text-accent"
             >
               {label}
             </NavLink>
           ))}
           <NavLink
             to="/about"
-            className="transition hover:text-accent
-              aria-[current=page]:text-accent"
+            className="inline-flex min-h-6 items-center transition
+              hover:text-accent aria-[current=page]:text-accent"
           >
             About Us
           </NavLink>

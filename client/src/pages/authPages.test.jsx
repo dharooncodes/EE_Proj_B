@@ -57,9 +57,30 @@ describe("ResetPassword", () => {
     expect(fakeAuth.updateUser).toHaveBeenCalledWith({
       password: "brand-new-pw",
     })
+    // Anyone else holding the old password is signed out (H17)
+    expect(fakeAuth.signOut).toHaveBeenCalledWith({ scope: "others" })
+    const [updated] = fakeAuth.updateUser.mock.invocationCallOrder
+    const [signedOut] = fakeAuth.signOut.mock.invocationCallOrder
+    expect(updated).toBeLessThan(signedOut)
     await waitFor(() =>
       expect(router.state.location.pathname).toBe("/disciplines"),
     )
+  })
+
+  // A thrown error is shown and the form works again (H17)
+  it("recovers from a thrown error", async () => {
+    fakeAuth.updateUser.mockRejectedValue(new Error("offline"))
+    renderRoute("/reset-password", { session: makeSession() })
+    await userEvent.type(
+      await screen.findByLabelText(/New password/),
+      "brand-new-pw",
+    )
+    await userEvent.click(screen.getByRole("button", { name: "Save password" }))
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Something went wrong. Please try again.",
+    )
+    expect(screen.getByRole("button", { name: "Save password" })).toBeEnabled()
+    expect(fakeAuth.signOut).not.toHaveBeenCalled()
   })
 
   // Supabase's refusal is shown in plain words
@@ -74,5 +95,33 @@ describe("ResetPassword", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "Your new password must differ from the old one.",
     )
+    expect(fakeAuth.signOut).not.toHaveBeenCalled()
+  })
+
+  // A failed sign-out elsewhere is reported; retrying only signs out
+  it("retries signing out other devices", async () => {
+    fakeAuth.signOut.mockResolvedValueOnce(authFailure("unexpected_failure"))
+    const { router } = renderRoute("/reset-password", {
+      session: makeSession(),
+    })
+    await userEvent.type(
+      await screen.findByLabelText(/New password/),
+      "brand-new-pw",
+    )
+    await userEvent.click(screen.getByRole("button", { name: "Save password" }))
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      /password was changed, but other devices could not be signed out/,
+    )
+    expect(router.state.location.pathname).toBe("/reset-password")
+    expect(screen.queryByLabelText(/New password/)).not.toBeInTheDocument()
+    screen.getByRole("link", { name: "Continue anyway" })
+    await userEvent.click(
+      screen.getByRole("button", { name: "Sign out other devices" }),
+    )
+    await waitFor(() =>
+      expect(router.state.location.pathname).toBe("/disciplines"),
+    )
+    expect(fakeAuth.updateUser).toHaveBeenCalledTimes(1)
+    expect(fakeAuth.signOut).toHaveBeenCalledTimes(2)
   })
 })

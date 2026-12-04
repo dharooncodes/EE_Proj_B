@@ -39,8 +39,8 @@ function EvidenceCard({ taken }) {
           type="button"
           aria-expanded={showDetail}
           onClick={() => setShowDetail((shown) => !shown)}
-          className="mt-2.5 font-mono text-xs text-accent
-            hover:text-accent-hover"
+          className="mt-2.5 inline-flex min-h-6 items-center font-mono text-xs
+            text-accent hover:text-accent-hover"
         >
           {showDetail ? "− show plain summary" : "+ show medical detail"}
         </button>
