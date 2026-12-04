@@ -256,14 +256,13 @@ def submit_diagnosis(
 
         session = _as_session(row)
         is_correct = category_id == row["correct_category_id"]
-        # Practice runs never score
-        score = (
-            0
-            if row["is_practice"]
-            else score_submission(
-                session, is_correct=is_correct, confidence=confidence
-            )
+        # Scored for every run so practice gets the same status and
+        # confidence checks (H14); practice runs then never score
+        score = score_submission(
+            session, is_correct=is_correct, confidence=confidence
         )
+        if row["is_practice"]:
+            score = 0
         session_db.record_submission(
             conn,
             session_id,

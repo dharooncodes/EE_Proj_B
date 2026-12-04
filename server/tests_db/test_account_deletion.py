@@ -328,13 +328,10 @@ def test_job_reads_retention_columns_of_users(job):
     assert row["email"] == "player@example.com"
 
 
-# The job may only record warnings
-def test_job_may_only_mark_warnings(job):
-    job.execute(
-        "update users set retention_warned_at = now() where id = %s",
-        [PLAYER_ID],
-    )
+# The job records warnings only through mark_warned, never directly
+def test_job_cannot_update_users_directly(job):
     denied = [
+        "update users set retention_warned_at = now() where id = %s",
         "update users set last_active_at = now() where id = %s",
         "update users set role = 'admin' where id = %s",
     ]

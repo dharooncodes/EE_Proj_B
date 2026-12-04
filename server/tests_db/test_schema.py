@@ -183,6 +183,39 @@ def test_append_only_tables(api, statement):
     assert error_code(api, statement) == PERMISSION_DENIED
 
 
+# Columns the API never changes are locked at the grant level (H16)
+@pytest.mark.parametrize(
+    "statement",
+    [
+        "insert into hypothesis_categories (slug, name) values ('x', 'X')",
+        "update hypothesis_categories set name = name",
+        "delete from hypothesis_categories",
+        "delete from player_sessions",
+        "update player_sessions set is_practice = true",
+        "update player_sessions set user_id = user_id",
+        "update case_reports set reporter_id = reporter_id",
+        "update case_reports set details = 'x'",
+    ],
+)
+def test_api_cannot_rewrite_history(api, statement):
+    assert error_code(api, statement) == PERMISSION_DENIED
+
+
+# A database built from migrations alone has every answer category (C8)
+def test_categories_come_from_migrations(api):
+    rows = api.execute("select slug from hypothesis_categories").fetchall()
+    assert {row["slug"] for row in rows} == {
+        "adverse-drug-reaction",
+        "drug-interaction",
+        "cardiovascular",
+        "endocrine",
+        "infection",
+        "iatrogenic-error",
+        "neurological",
+        "toxic-exposure",
+    }
+
+
 # --- Integrity rules enforced by the database ---
 
 

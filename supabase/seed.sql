@@ -113,17 +113,8 @@ from (values
 ) as p (id, organization_id, role, display_name)
 join auth.users a on a.id = p.id;
 
--- --- Hypothesis categories ---
-
-insert into hypothesis_categories (slug, name) values
-  ('adverse-drug-reaction', 'Adverse Drug Reaction'),
-  ('drug-interaction', 'Drug Interaction'),
-  ('cardiovascular', 'Cardiovascular'),
-  ('endocrine', 'Endocrine'),
-  ('infection', 'Infection'),
-  ('iatrogenic-error', 'Iatrogenic Error'),
-  ('neurological', 'Neurological'),
-  ('toxic-exposure', 'Toxic Exposure');
+-- Hypothesis categories are seeded by migration
+-- 20261205120000_reaudit_grants.sql
 
 -- --- Case 1: public library (from the homepage.html prototype) ---
 

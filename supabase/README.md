@@ -34,7 +34,7 @@ Browser ──(Supabase public key)──> Supabase Auth      (login only)
 
 ## Tables
 
-Eighteen tables and one view, in three groups.
+Twenty-two tables and one view, in three groups.
 
 ### Organisations & people
 
@@ -147,6 +147,7 @@ The database refuses bad data even if the API has a bug.
 | Only universities have join codes | `join_code_only_universities` |
 | A role change actually changes something | `check` on `role_changes` |
 | Logs can't be edited or deleted | `app_api` only has `select, insert` on `session_actions`, `session_questions`, `submissions`, `case_status_changes`, `role_changes` |
+| Attempts, reports and answer options can't be rewritten | `app_api` can't delete attempts and may only update their progress columns; may only update a report's resolution columns; only reads `hypothesis_categories` |
 | The API can't touch `id` or the terms and age columns, and never deletes users or organisations; accepting again goes through `app_private.accept_terms`, which a trigger copies to `terms_acceptances` (L1) | Column-level `grant update` on `users`; no `delete` grant on either table; select only on `terms_acceptances` |
 
 ---
@@ -156,9 +157,9 @@ The database refuses bad data even if the API has a bug.
 | Role | Can do |
 |---|---|
 | `anon`, `authenticated` (browser) | Nothing: no grants on our tables, views or functions, and RLS with no policies for them. New tables start locked down too, because Supabase's default grants are revoked |
-| `app_api` (group, `nologin`) | Only the privileges listed in [`…_security.sql`](migrations/20261018120200_security.sql) and [`…_game_rules.sql`](migrations/20261019120000_game_rules.sql). No access to the `auth` schema, where password hashes live |
+| `app_api` (group, `nologin`) | Only the privileges granted in the migrations, starting with [`…_security.sql`](migrations/20261018120200_security.sql) and trimmed by [`…_reaudit_grants.sql`](migrations/20261205120000_reaudit_grants.sql). No access to the `auth` schema, where password hashes live |
 | `api_server` (login, member of `app_api`) | What the API connects as, via `DATABASE_URL` in `server/.env` |
-| `retention_job` (group, `nologin`) | The daily retention job. Reads a few `users` columns, sets `retention_warned_at`, and calls its own `app_private` functions. **Not** a member of `app_api` (S21) |
+| `retention_job` (group, `nologin`) | The daily retention job. Reads a few `users` columns and calls its own `app_private` functions; warnings are recorded only through `app_private.mark_warned`. **Not** a member of `app_api` (S21) |
 | `retention` (login, member of `retention_job`) | What the retention job connects as |
 
 **Locally**, `seed.sql` creates `api_server` (password `api-local-dev`)
@@ -221,9 +222,10 @@ the six test accounts listed in the
 answers still need clinical sign-off before they're used anywhere real
 (marked `TODO` in the file).
 
-The disciplines list is not seed data: the
-[`…_disciplines.sql`](migrations/20261030120000_disciplines.sql)
-migration inserts it, so every database has it.
+The disciplines list and the diagnosis categories are not seed data:
+the [`…_disciplines.sql`](migrations/20261030120000_disciplines.sql)
+and [`…_reaudit_grants.sql`](migrations/20261205120000_reaudit_grants.sql)
+migrations insert them, so every database has them.
 
 ```bash
 npx supabase start       # start Postgres + Auth in Docker

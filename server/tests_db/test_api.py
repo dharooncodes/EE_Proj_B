@@ -952,6 +952,27 @@ def test_practice_after_running_out(as_, start, submit):
     assert all(d["solvedCount"] == 0 for d in body)
 
 
+# A practice run locks like any other: a second submission, or one
+# after the run failed, is refused rather than crashing (H14)
+def test_practice_run_locks(as_, start, submit, admin):
+    first = start(ALICE)
+    submit(ALICE, first["id"], "adverse-drug-reaction", "unsure")
+
+    run = practise(as_, ALICE)
+    assert submit(ALICE, run["id"], "infection", "unsure").status_code == 201
+    again = submit(ALICE, run["id"], "adverse-drug-reaction", "certain")
+    assert error_of(again) == (409, "SESSION_LOCKED")
+
+    failed = practise(as_, ALICE)
+    admin.execute(
+        "update player_sessions set status = 'failed', completed_at = now()"
+        " where id = %s",
+        [failed["id"]],
+    )
+    late = submit(ALICE, failed["id"], "adverse-drug-reaction", "certain")
+    assert error_of(late) == (409, "SESSION_LOCKED")
+
+
 # An open practice run is resumed rather than doubled
 def test_practice_resumes(as_, start, submit):
     first = start(ALICE)
