@@ -51,6 +51,13 @@ describe("legal pages", () => {
     expect(router.state.location.pathname).toBe("/legal/accessibility")
   })
 
+  // H13: the notice points to the self-service export, not only email
+  it("points to Download my data for a copy", async () => {
+    renderRoute("/legal/privacy")
+    const article = await screen.findByRole("article")
+    expect(article).toHaveTextContent(/"Download my data" on your Profile/)
+  })
+
   it("lists the statement under See also", async () => {
     renderRoute("/legal/privacy")
     const article = await screen.findByRole("article")

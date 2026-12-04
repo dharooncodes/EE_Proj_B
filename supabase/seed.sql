@@ -93,7 +93,7 @@ insert into users (
   terms_version, age_confirmed_at, confirmed_min_age
 )
 select p.id, p.organization_id, p.role::user_role, p.display_name,
-       a.email, now(), '2026-11-30-draft', now(), 16
+       a.email, now(), '2026-12-04-draft', now(), 16
 from (values
   ('11111111-1111-4111-8111-000000000001'::uuid,
    '00000000-0000-4000-8000-000000000001'::uuid, 'admin', 'Dev Admin'),

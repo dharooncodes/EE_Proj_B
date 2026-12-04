@@ -10,7 +10,7 @@
 // Must equal server/app/domain/terms.py TERMS_VERSION; bump both when
 // the privacy, terms, cookie or DPA page or the disclaimer changes. The
 // accessibility statement is not something users accept: no bump.
-export const TERMS_VERSION = "2026-11-30-draft"
+export const TERMS_VERSION = "2026-12-04-draft"
 
 // Shown in square brackets wherever a lawyer or the company must fill
 // something in
@@ -53,11 +53,31 @@ export const LEGAL_PAGES = {
             "switched it on and your points. Others who can see your " +
             "board are shown the nickname and points and nothing else; " +
             "a university's board is seen only by its own members.",
-          "Records: when you accepted these terms and which version, and " +
-            "that you confirmed you are 16 or over. We never ask for your " +
-            "date of birth.",
+          "Records: each time you accepted these terms and which " +
+            "version, and that you confirmed you are 16 or over. We never " +
+            "ask for your date of birth.",
+          "Two-step sign-in, if you turn it on: your authenticator's " +
+            "name and its secret key. Staff can see whether it is on, " +
+            "never the key, and can reset it if you lose access.",
+          "Case reports, if you send one: the case, the category and " +
+            "your description of the problem. The people who fix the " +
+            "case see the report, never who sent it.",
           "Security: sign-in events with IP address (kept 90 days) and " +
             "short-lived rate-limit counters.",
+          "Changes to your account: when you join or leave a " +
+            "university, when an admin changes your role, and when staff " +
+            "reset your two-step sign-in.",
+          "If you write, review or manage cases, or run a university's " +
+            "account: who created a case, changed its status (with your " +
+            "review note), approved it for the public library, resolved " +
+            "a case report (with your note) or changed someone's role.",
+          "Audit log: a record of those actions and account changes. It " +
+            "keeps which fields changed and how many, never the content.",
+          "Clinical reviewers: a case can show the name and credentials " +
+            "of the clinician who checked it, as a credit line players " +
+            "see. We ask authors to name only a clinician who agreed to " +
+            "be credited; reviewers need no account and can ask us to " +
+            `remove their name at ${CONTACT}.`,
         ],
       },
       {
@@ -68,6 +88,8 @@ export const LEGAL_PAGES = {
             "(consent; switch it off in Settings at any time).",
           "To keep the service secure and stop abuse (legitimate " +
             "interests).",
+          "To keep cases accurate: case reports, reviewer credits and " +
+            "the record of who changed what (legitimate interests).",
           "To keep proof of what you agreed to and delete idle accounts " +
             "(legal obligation).",
           "Your profile picture: because you chose to upload it (consent; " +
@@ -77,12 +99,29 @@ export const LEGAL_PAGES = {
       {
         heading: "How long we keep it",
         items: [
-          "Your account and play history: until you delete your account.",
+          "Your account, play history and records of every version of " +
+            "these terms you accepted: until you delete your account.",
+          "Two-step sign-in: until you turn it off, staff reset it or you " +
+            "delete your account.",
           "Idle accounts: deleted after 2 years without activity, with an " +
             "email warning at least 30 days before. For a university's " +
             "members we set the period it asks for, from 1 to 6 years.",
           "Sign-ups never completed: 30 days. Sign-in security logs: 90 " +
             "days.",
+          "Case reports: until 1 year after they are resolved, or sooner " +
+            "if the case is deleted.",
+          "Audit log: 1 year. When you delete your account, entries for " +
+            "actions you took no longer point to you, but entries about " +
+            "a change to your account keep your account's id (never " +
+            "your name or email) until they reach 1 year.",
+          "Records of who created or changed a case or a role are kept; " +
+            "when you delete your account the link to you is removed " +
+            "from them.",
+          "Reviewer credits: as long as the case exists.",
+          "Backups: deleted data stays in our database provider's " +
+            "backups until they expire, at most [backup period]. If we " +
+            "ever restore a backup, we delete that data again before " +
+            "using it.",
         ],
       },
       {
@@ -104,7 +143,10 @@ export const LEGAL_PAGES = {
         items: [
           "Correct your details on your Profile page.",
           "Delete your account from your Profile page at any time.",
-          `Get a copy of your data, or object or complain: email ${CONTACT}.`,
+          'Get a copy of your data with "Download my data" on your ' +
+            "Profile page. For your sign-in records and the audit log " +
+            `about you, email ${CONTACT}.`,
+          `Object, or ask about anything here: email ${CONTACT}.`,
           "You can complain to the Information Commissioner's Office " +
             "(ico.org.uk) or your local data protection authority.",
         ],
