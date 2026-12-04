@@ -35,7 +35,9 @@ export function Modal({ open, onClose, title, children }) {
           type="button"
           onClick={onClose}
           aria-label="Close"
-          className="text-2xl leading-none text-muted hover:text-accent"
+          className="-m-2 inline-flex min-h-10 min-w-10 items-center
+            justify-center text-2xl leading-none text-muted
+            hover:text-accent"
         >
           &times;
         </button>

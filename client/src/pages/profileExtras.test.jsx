@@ -225,6 +225,53 @@ describe("Change password", () => {
     await screen.findByText("Your current password is wrong.")
     expect(fakeAuth.updateUser).not.toHaveBeenCalled()
   })
+
+  // A failed sign-out elsewhere is reported and can be retried alone
+  it("retries signing out other devices", async () => {
+    servePlayerApi()
+    fakeAuth.signOut.mockResolvedValueOnce(authFailure("unexpected_failure"))
+    renderRoute("/profile", signedIn)
+    await fill("old-password", "a-new-passphrase")
+    await user.click(screen.getByRole("button", { name: "Update password" }))
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      /password was changed, but other devices could not be signed out/,
+    )
+    expect(screen.getByLabelText("Current password")).toHaveValue("")
+    await user.click(
+      screen.getByRole("button", { name: "Sign out other devices" }),
+    )
+    await screen.findByText("Password changed. Other devices are signed out.")
+    expect(fakeAuth.updateUser).toHaveBeenCalledTimes(1)
+    expect(fakeAuth.signOut).toHaveBeenCalledTimes(2)
+    expect(
+      screen.queryByRole("button", { name: "Sign out other devices" }),
+    ).not.toBeInTheDocument()
+    expect(
+      screen.getByText("Password changed. Other devices are signed out."),
+    ).toHaveFocus()
+  })
+
+  // A thrown sign-out still says the password changed; the retry button
+  // stays through an unrelated failure
+  it("keeps the retry after a thrown sign-out", async () => {
+    servePlayerApi()
+    fakeAuth.signOut.mockRejectedValueOnce(new Error("offline"))
+    renderRoute("/profile", signedIn)
+    await fill("old-password", "a-new-passphrase")
+    await user.click(screen.getByRole("button", { name: "Update password" }))
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      /password was changed/,
+    )
+
+    fakeAuth.signInWithPassword.mockResolvedValue(
+      authFailure("invalid_credentials"),
+    )
+    await fill("old-password", "another-passphrase")
+    await user.click(screen.getByRole("button", { name: "Update password" }))
+    await screen.findByText("Your current password is wrong.")
+    screen.getByRole("button", { name: "Sign out other devices" })
+  })
 })
 
 describe("Profile page", () => {

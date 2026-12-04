@@ -238,6 +238,12 @@ p.text-danger::before,
   mask: url("./assets/warning.svg") no-repeat center / contain;
 }
 
+/* No icon while a live region waits for its text (H18) */
+p.text-danger:empty::before,
+[role="alert"].text-danger:empty::before {
+  content: none;
+}
+
 /* Moves/points bars in the theme's colours (native look is green) */
 meter {
   appearance: none;

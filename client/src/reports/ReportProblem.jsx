@@ -12,7 +12,8 @@ import { DETAILS_MAX, REPORT_CATEGORIES } from "./reportText.js"
 import { useReportCase } from "./reportsApi.js"
 
 const LINK =
-  "text-xs font-bold uppercase tracking-widest text-muted underline " +
+  "inline-flex min-h-6 items-center text-xs font-bold uppercase " +
+  "tracking-widest text-muted underline " +
   "decoration-dotted underline-offset-4 transition hover:text-accent"
 
 // The link and its form for caseId

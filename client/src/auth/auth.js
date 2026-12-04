@@ -1,8 +1,10 @@
 // Author:      Wajid Ali Saleem Chaudhry
 // Description: Auth context and hook, the sign-in modal's views and
-//              redirect rule, and messages for Auth error codes.
+//              redirect rule, messages for Auth error codes, and
+//              signing out other devices after a password change.
 
 import { createContext, useContext } from "react"
+import { authClient } from "../lib/authClient.js"
 
 export const AuthContext = createContext(null)
 
@@ -45,6 +47,23 @@ const MESSAGES = {
   over_request_rate_limit: "Too many attempts. Wait a minute and retry.",
   over_email_send_rate_limit:
     "Too many emails sent. Wait a few minutes and retry.",
+  others_signout_failed:
+    "Your password was changed, but other devices could not be signed " +
+    "out. Please try signing them out again.",
+}
+
+// Our own code for a failed "sign out other devices" step
+export const OTHERS_FAILED = "others_signout_failed"
+
+// End every other session after a password change; resolves to an
+// error to show when Supabase refuses, else null
+export async function signOutOthers() {
+  try {
+    const { error } = await authClient.signOut({ scope: "others" })
+    return error ? { code: OTHERS_FAILED } : null
+  } catch {
+    return { code: OTHERS_FAILED }
+  }
 }
 
 // Message for an Auth error (or anything thrown while calling it)

@@ -38,8 +38,8 @@ export function Switch({
       >
         <span
           aria-hidden="true"
-          className={`absolute top-0.5 h-6 w-6 rounded-full bg-ink
-            transition-[left] ${on ? "left-7" : "left-0.5"}`}
+          className={`absolute top-0.5 h-6 w-6 rounded-full transition-[left]
+            ${on ? "left-7 bg-on-accent" : "left-0.5 bg-ink"}`}
         />
       </button>
     </div>

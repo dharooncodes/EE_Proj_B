@@ -46,7 +46,8 @@ function Advice({ consult, onDismiss }) {
       <button
         type="button"
         onClick={onDismiss}
-        className="mt-3 font-mono text-xs text-muted hover:text-ink"
+        className="mt-3 inline-flex min-h-6 items-center font-mono text-xs
+          text-muted hover:text-ink"
       >
         dismiss ↓
       </button>
