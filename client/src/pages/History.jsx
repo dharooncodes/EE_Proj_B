@@ -74,13 +74,28 @@ export function History() {
                   className="border-b border-line last:border-0"
                 >
                   <td className="px-5 py-3.5">
-                    <Link
-                      to={`/play/${session.id}`}
-                      className="font-serif text-base font-bold text-ink
-                      hover:text-accent"
-                    >
-                      {session.caseTitle}
-                    </Link>
+                    {session.visible ? (
+                      <Link
+                        to={`/play/${session.id}`}
+                        className="font-serif text-base font-bold text-ink
+                        hover:text-accent"
+                      >
+                        {session.caseTitle}
+                      </Link>
+                    ) : (
+                      // Unpublished, or from an org the player left
+                      <>
+                        <span
+                          className="font-serif text-base font-bold
+                          text-muted"
+                        >
+                          {session.caseTitle}
+                        </span>
+                        <span className="block text-xs text-muted">
+                          No longer available
+                        </span>
+                      </>
+                    )}
                   </td>
                   <td className="font-mono">{attemptName(session)}</td>
                   <td>{attemptResult(session)}</td>

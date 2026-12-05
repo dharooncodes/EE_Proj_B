@@ -236,6 +236,9 @@ class SessionSummary(ApiModel):
     id: UUID
     case_id: UUID
     case_title: str
+    # False once the case is unpublished or the player left its org:
+    # the attempt is listed but can't be opened (M13)
+    visible: bool
     attempt: int
     # A zero-point replay of a finished case
     is_practice: bool

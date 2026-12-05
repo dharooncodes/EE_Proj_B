@@ -54,11 +54,15 @@ def lock_own_session(
 
 
 # All of the caller's attempts, newest first. Not filtered by case
-# visibility: a player's own history stays readable.
-def list_own_sessions(conn: Connection, user_id: UUID) -> list[dict]:
+# visibility: a player's own history stays readable, with `visible`
+# false once the case is hidden from them (M13).
+def list_own_sessions(
+    conn: Connection, user_id: UUID, org_id: UUID | None
+) -> list[dict]:
     return conn.execute(
-        """
+        f"""
         select ps.id, ps.case_id, c.title as case_title,
+               ({VISIBLE_CASE}) as visible,
                c.difficulty, c.starting_moves, ps.attempt,
                ps.is_practice, ps.status,
                ps.moves_remaining, ps.points_remaining, ps.revealed_at,
@@ -72,7 +76,7 @@ def list_own_sessions(conn: Connection, user_id: UUID) -> list[dict]:
          where ps.user_id = %(user_id)s
          order by ps.started_at desc, ps.attempt desc
         """,
-        {"user_id": user_id},
+        {"user_id": user_id, "org_id": org_id},
     ).fetchall()
 
 
@@ -226,6 +230,16 @@ def record_question(conn: Connection, session_id: UUID, body: str) -> dict:
     ).fetchone()
 
 
+# How many notes a session has
+def count_notes(conn: Connection, session_id: UUID) -> int:
+    row = conn.execute(
+        "select count(*) as n from session_notes"
+        " where session_id = %(session_id)s",
+        {"session_id": session_id},
+    ).fetchone()
+    return row["n"]
+
+
 # Add a note to the caller's own session on a case they can still
 # see; None if it is not theirs or the case is hidden (S6, S7)
 def insert_own_note(
@@ -358,9 +372,10 @@ def category_exists(conn: Connection, category_id: UUID) -> bool:
 
 
 # The caller's session with everything unlocked so far; None if the
-# session is missing or belongs to someone else (S6)
+# session is missing, belongs to someone else (S6) or its case is no
+# longer visible to them — unpublished or they left the org (S7, M13)
 def find_own_session_view(
-    conn: Connection, session_id: UUID, user_id: UUID
+    conn: Connection, session_id: UUID, user_id: UUID, org_id: UUID | None
 ) -> dict | None:
     session = conn.execute(
         f"""
@@ -368,8 +383,9 @@ def find_own_session_view(
           from player_sessions ps
           join cases c on c.id = ps.case_id
          where ps.id = %(session_id)s and ps.user_id = %(user_id)s
+           and {VISIBLE_CASE}
         """,
-        {"session_id": session_id, "user_id": user_id},
+        {"session_id": session_id, "user_id": user_id, "org_id": org_id},
     ).fetchone()
     if session is None:
         return None

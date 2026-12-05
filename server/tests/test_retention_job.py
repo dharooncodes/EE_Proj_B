@@ -61,6 +61,14 @@ def test_warning_email_without_a_name():
     assert body.startswith("Hello,\n")
 
 
+# A name saved before M14 can't add lines or headers to the email
+def test_warning_email_strips_control_characters_from_the_name():
+    _subject, body = warning_email("Sam\r\nBcc: x\x00\x7f", DELETION, SITE, 730)
+    assert body.startswith("Hello SamBcc: x,\n")
+    _subject, body = warning_email("\n\t", DELETION, SITE, 730)
+    assert body.startswith("Hello,\n")
+
+
 # Nothing phishing-like: no password asks, no pressure
 def test_warning_email_never_asks_for_a_password_or_rushes():
     _subject, body = warning_email("Sam", DELETION, SITE, 730)

@@ -4,6 +4,7 @@
 #              each window's table is swapped out whole, so there is no
 #              slow pruning pass under the lock.
 
+import logging
 import math
 import threading
 import time
@@ -39,6 +40,8 @@ ORG_EXPORTS = Limit("org_exports", 10, 3600)
 # Keys tracked per limit per window; past this, new keys get through
 MAX_KEYS = 100_000
 
+log = logging.getLogger("app.ratelimit")
+
 
 # Counts requests per (limit, key) in the current fixed window
 class RateLimiter:
@@ -57,6 +60,9 @@ class RateLimiter:
         self._windows: dict[str, tuple[int, dict[str, int]]] = {}
         # New keys let through because a table was full
         self.overflowed = 0
+        # (limit name, window) pairs already warned about, so a flood
+        # logs once per window rather than once per request
+        self._warned: set[tuple[str, int]] = set()
 
     # Count one request; None if allowed, else seconds until the next
     # window (Retry-After)
@@ -70,9 +76,19 @@ class RateLimiter:
             if current != window:
                 counts = {}
                 self._windows[limit.name] = (window, counts)
+                self._warned = {w for w in self._warned if w[0] != limit.name}
             if key not in counts and len(counts) >= self._max_keys:
-                # Fail open: never block everyone because of a flood
+                # Fail open: never block everyone because of a flood,
+                # but say so — limits are off for new keys (M17)
                 self.overflowed += 1
+                if (limit.name, window) not in self._warned:
+                    self._warned.add((limit.name, window))
+                    log.warning(
+                        "rate limit table full: limit=%s keys=%d;"
+                        " new keys are not limited this window",
+                        limit.name,
+                        len(counts),
+                    )
                 return None
             counts[key] = counts.get(key, 0) + 1
             if counts[key] <= limit.max:
