@@ -154,7 +154,8 @@ def update_pronouns(
 
 # Upload the caller's profile picture as the raw image body. The real
 # type comes from the bytes, not the Content-Type header; anything but
-# a PNG, JPEG or WebP up to 96 KB is refused (400 / 413).
+# a PNG, JPEG or WebP up to 96 KB and 512 px a side is refused (400 /
+# 413). It is stored re-encoded as a WebP of at most 256 px (M8).
 @router.put(
     "/avatar",
     response_model=Profile,
@@ -173,7 +174,7 @@ async def upload_avatar(
 # The caller's profile picture, served with its checked type. The
 # global API headers (SecurityHeaders) add nosniff, a no-load CSP and
 # no-store, so a browser can only ever treat it as that image.
-@router.get("/avatar", responses={200: {"content": {"image/png": {}}}})
+@router.get("/avatar", responses={200: {"content": {"image/webp": {}}}})
 def read_avatar(
     user: Actor = Depends(current_user_any_terms),
     pool: ConnectionPool = Depends(get_pool),
