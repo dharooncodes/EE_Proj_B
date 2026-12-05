@@ -2,7 +2,8 @@
 # Description: CI for every PR and every push to main — client checks,
 #              Python server lint + tests, database tests, browser
 #              smoke test, dependency audit (S19) and secret scanning
-#              (S17).
+#              (S17). Actions are pinned to commit SHAs and every job
+#              has a timeout (M18).
 
 name: CI
 
@@ -15,32 +16,48 @@ on:
 permissions:
   contents: read
 
+# A new push to a PR cancels its older run. Each push to main gets its
+# own group (its SHA), so every merge keeps its own CI result.
+concurrency:
+  group: >-
+    ${{ github.workflow }}-${{ github.event_name == 'pull_request'
+    && github.ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
-  # --- Client: format, lint, tests + coverage, build ---
+  # --- Client: format, lint (client + e2e), tests + coverage, build ---
   checks:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 24
           cache: npm
       - run: npm ci
       - run: npm run format:check
       - run: npm run lint -w client
+      - run: npm run lint -w e2e
       # Coverage floors are in client/vite.config.js
       - run: npm test -w client -- --coverage
+      # With a Supabase URL the build also writes the production headers;
+      # fail if it stops doing so
       - run: npm run build
+        env:
+          VITE_SUPABASE_URL: http://127.0.0.1:54321
+      - run: test -s client/dist/security-headers.json
 
   # --- Server (Python): lint, format, unit tests + domain coverage ---
   server:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     defaults:
       run:
         working-directory: server
     steps:
-      - uses: actions/checkout@v7
-      - uses: astral-sh/setup-uv@v10.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
           working-directory: server
       # --locked: fail if uv.lock is out of date with pyproject.toml
@@ -52,14 +69,15 @@ jobs:
   # --- Schema, seed and database security (S9, S11, S18) ---
   database:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 24
           cache: npm
       - run: npm ci
-      - uses: astral-sh/setup-uv@v10.4.0
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
           working-directory: server
       - run: uv sync --locked
@@ -80,14 +98,15 @@ jobs:
   # --- Browser smoke test of the player journey (Phase 7a) ---
   e2e:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 24
           cache: npm
       - run: npm ci
-      - uses: astral-sh/setup-uv@v10.4.0
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
           working-directory: server
       - run: uv sync --locked
@@ -105,7 +124,7 @@ jobs:
       - run: npx -w e2e playwright install --with-deps chromium
       # Playwright starts the API and the preview server itself
       - run: npm run test:e2e
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: failure()
         with:
           name: playwright-report
@@ -117,14 +136,17 @@ jobs:
   # --- Known vulnerabilities in dependencies (S19) ---
   audit:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 24
       # Fails on high or critical advisories; reads the lockfile only
       - run: npm audit --audit-level=high
-      - uses: astral-sh/setup-uv@v10.4.0
+      # What ships to the browser is held to a stricter bar: moderate+
+      - run: npm audit --omit=dev --audit-level=moderate
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
           working-directory: server
       # Python packages from server/uv.lock against the PyPI advisory DB
@@ -136,16 +158,17 @@ jobs:
   # --- Leaked secrets anywhere in git history (S17) ---
   secrets:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     # gitleaks lists the PR's commits through the API, which needs
     # read access to pull requests (still read-only)
     permissions:
       contents: read
       pull-requests: read
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0 # full history, not just the latest commit
-      - uses: gitleaks/gitleaks-action@v3
+      - uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e # v3
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           # Report in the job log only; PR comments would need write

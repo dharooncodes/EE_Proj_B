@@ -5,10 +5,14 @@
   "type": "module",
   "description": "Browser smoke test of the main player journey",
   "scripts": {
-    "test": "playwright test"
+    "test": "playwright test",
+    "lint": "eslint ."
   },
   "devDependencies": {
     "@axe-core/playwright": "4.14.1",
-    "@playwright/test": "1.65.1"
+    "@eslint/js": "^10.0.1",
+    "@playwright/test": "1.65.1",
+    "eslint": "^10.16.0",
+    "globals": "^17.14.0"
   }
 }
