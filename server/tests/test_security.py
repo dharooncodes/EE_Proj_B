@@ -82,8 +82,8 @@ def test_headers_on_every_kind_of_response(client, issuer):
 def test_rate_limited_reply_has_headers_and_retry_after(issuer):
     client = TestClient(limited_app(issuer))
     for _ in range(300):
-        client.get("/health")
-    res = client.get("/health")
+        client.get("/nope")
+    res = client.get("/nope")
     assert res.status_code == 429
     assert res.json()["error"]["code"] == "RATE_LIMITED"
     assert int(res.headers["retry-after"]) >= 1
@@ -143,7 +143,7 @@ def test_tokenless_requests_are_counted_once(issuer):
 
 
 # A header that isn't a valid token counts per IP on every path, even
-# ones that never check a token (health, unknown routes)
+# ones that never check a token (unknown routes)
 @pytest.mark.parametrize(
     "header", ["x", "Bearer not.a.token"], ids=["junk", "forged"]
 )
@@ -151,10 +151,26 @@ def test_any_unverified_header_counts_against_the_ip(issuer, header):
     client = TestClient(limited_app(issuer))
     headers = {"Authorization": header}
     codes = [
-        client.get("/health", headers=headers).status_code for _ in range(301)
+        client.get("/nope", headers=headers).status_code for _ in range(301)
     ]
-    assert codes[:300] == [200] * 300
+    assert codes[:300] == [404] * 300
     assert codes[300] == 429
+
+
+# /health is never counted or verified, so uptime probes from one
+# address keep working while that address is limited (M17)
+def test_health_is_exempt_from_limits(issuer, monkeypatch):
+    client = TestClient(limited_app(issuer))
+    bad = {"Authorization": "Bearer not.a.token"}
+    for _ in range(301):
+        client.get("/nope", headers=bad)
+    checks = []
+    monkeypatch.setattr(
+        issuer.verifier, "verify_identity", lambda token: checks.append(token)
+    )
+    codes = {client.get("/health", headers=bad).status_code for _ in range(50)}
+    assert codes == {200}
+    assert checks == []
 
 
 # Forged tokens on a protected route count per IP
@@ -164,6 +180,18 @@ def test_bad_tokens_count_against_the_ip(issuer):
     codes = [client.get("/cases", headers=bad).status_code for _ in range(301)]
     assert codes[:300] == [401] * 300
     assert codes[300] == 429
+
+
+# Junk from one machine can't lock out signed-in users sharing its IP
+# (a campus behind one address): valid tokens skip the IP limit (M17)
+def test_flooded_ip_still_serves_valid_tokens(issuer):
+    client = TestClient(limited_app(issuer))
+    bad = {"Authorization": "Bearer not.a.token"}
+    for _ in range(301):
+        client.get("/cases", headers=bad)
+    assert client.get("/cases", headers=bad).status_code == 429
+    good = issuer.auth(USER_ID)
+    assert client.get("/cases", headers=good).status_code == 403
 
 
 # Signed-in users have their own limit, not their IP's

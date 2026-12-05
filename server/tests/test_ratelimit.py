@@ -91,3 +91,19 @@ def test_rollover_empties_the_table(clock):
 def test_disabled_limiter_never_limits(clock):
     limiter = RateLimiter(clock, enabled=False)
     assert all(limiter.hit(PER_MINUTE, "u1") is None for _ in range(10))
+
+
+# A full table warns once per limit per window, not once per request
+def test_full_table_warns_once_per_window(clock, caplog):
+    limiter = RateLimiter(clock, max_keys=1)
+    one = Limit("one", 5, 60)
+    limiter.hit(one, "a")
+    with caplog.at_level("WARNING", logger="app.ratelimit"):
+        for key in ("b", "c", "d"):
+            limiter.hit(one, key)
+        assert len(caplog.records) == 1
+        assert "limit=one" in caplog.records[0].getMessage()
+        clock.now += 60
+        limiter.hit(one, "a")
+        limiter.hit(one, "b")
+    assert len(caplog.records) == 2

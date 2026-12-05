@@ -12,6 +12,7 @@ import pytest
 from cryptography.hazmat.primitives.asymmetric import ec
 from fastapi.testclient import TestClient
 
+from app.auth import tokens
 from app.auth.tokens import InvalidTokenError
 from app.main import create_app
 from tests.helpers import TestIssuer
@@ -167,6 +168,57 @@ def test_rejects_hs256_and_unsigned(issuer):
     for token in (hs256, unsigned, "not.a.token"):
         with pytest.raises(InvalidTokenError):
             issuer.verifier.verify(token)
+
+
+# The JWKS fetch gives up after a few seconds, not PyJWT's 30 (M17)
+def test_jwks_fetch_has_a_short_timeout(monkeypatch):
+    made = {}
+
+    # Record how the client was built instead of making one
+    class FakeClient:
+        # Keep the arguments for the assertion
+        def __init__(self, url, **options):
+            made.update(options, url=url)
+
+        # Unused here; key_lookup only needs the bound method
+        def get_signing_key_from_jwt(self, token):
+            raise AssertionError("not called")
+
+    monkeypatch.setattr(tokens.jwt, "PyJWKClient", FakeClient)
+    tokens.jwks_key_lookup("http://unused/jwks")
+    assert made["timeout"] == tokens.JWKS_TIMEOUT <= 5
+    assert made["cooldown_duration"] == tokens.JWKS_REFRESH_COOLDOWN
+
+
+# Tokens naming an unknown key don't each refetch the JWKS: after one
+# refresh the client cools down, so a flood of forged kids costs at
+# most one network call per cooldown (M17)
+def test_unknown_key_ids_refetch_at_most_once_per_cooldown(monkeypatch):
+    private = ec.generate_private_key(ec.SECP256R1())
+    jwk = json.loads(jwt.algorithms.ECAlgorithm.to_jwk(private.public_key()))
+    jwk |= {"kid": "known", "use": "sig", "alg": "ES256"}
+    fetches = []
+
+    # Stand-in for the network call: count it, serve one known key
+    def fetch_data(_client):
+        fetches.append(1)
+        return {"keys": [jwk]}
+
+    monkeypatch.setattr(jwt.PyJWKClient, "fetch_data", fetch_data)
+    lookup = tokens.jwks_key_lookup("http://unused/jwks")
+
+    # A token signed by our key, naming key id `kid`
+    def token(kid):
+        return jwt.encode(
+            {"sub": "x"}, private, algorithm="ES256", headers={"kid": kid}
+        )
+
+    for attempt in range(20):
+        with pytest.raises(jwt.PyJWKClientError):
+            lookup(token(f"forged-{attempt}"))
+    assert len(fetches) == 2  # the first load and a single refresh
+    assert lookup(token("known")).key_id == "known"
+    assert len(fetches) == 2
 
 
 # --- Auth dependency ---

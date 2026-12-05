@@ -28,6 +28,7 @@ from app.domain.scoring import score_submission
 # Reply to every ARIA question until the assistant exists (FR-10 is
 # out of scope beyond this stub — BUILD_PLAN §10)
 ARIA_STUB_ANSWER = "ARIA is not available yet. Your question has been logged."
+MAX_NOTES_PER_SESSION = 100  # bounds one session's stored notes (M17)
 
 # --- Helpers ---
 
@@ -95,11 +96,17 @@ def _as_session(row: dict) -> Session:
 
 # Session as the player may see it: progress, unlocked results, what
 # they can do next, and the answer only once the case is finished
+# (S8). Routes also call it right after a write commits; if the case
+# is hidden in that gap the reply is a 404 though the write was saved.
+# Rare, and a reload shows the true state, so accepted.
 def describe_session(
-    pool: ConnectionPool, session_id: UUID, user_id: UUID
+    pool: ConnectionPool, session_id: UUID, user: Actor
 ) -> dict:
+    user_id = user.id
     with pool.connection() as conn:
-        view = session_db.find_own_session_view(conn, session_id, user_id)
+        view = session_db.find_own_session_view(
+            conn, session_id, user_id, user.organization_id
+        )
         if view is None:
             raise not_found("Session")
 
@@ -127,9 +134,9 @@ def describe_session(
 
 # The player's attempts, newest first, each with its case title,
 # outcome and whether it can still be retried or revealed
-def list_sessions(pool: ConnectionPool, user_id: UUID) -> list[dict]:
+def list_sessions(pool: ConnectionPool, user: Actor) -> list[dict]:
     with pool.connection() as conn:
-        rows = session_db.list_own_sessions(conn, user_id)
+        rows = session_db.list_own_sessions(conn, user.id, user.organization_id)
 
     # Each case's scored attempts, oldest first, as the rules want them
     by_case: dict[UUID, list[dict]] = {}
@@ -152,11 +159,19 @@ def list_sessions(pool: ConnectionPool, user_id: UUID) -> list[dict]:
         latest_steps[latest["id"]] = steps
         can_practice[case_id] = steps["can_practice"]
 
+    # A hidden case can't be played on, so it offers no next step
     no_steps = {"can_retry": False, "can_reveal": False}
     return [
         row
-        | latest_steps.get(row["id"], no_steps)
-        | {"can_practice": can_practice.get(row["case_id"], False)}
+        | (
+            latest_steps.get(row["id"], no_steps)
+            if row["visible"]
+            else no_steps
+        )
+        | {
+            "can_practice": row["visible"]
+            and can_practice.get(row["case_id"], False)
+        }
         for row in rows
     ]
 
@@ -292,3 +307,27 @@ def reveal(pool: ConnectionPool, user: Actor, session_id: UUID) -> None:
         if reveal_solution(_attempt_records(rows)) != row["attempt"]:
             raise DomainError("NOT_LATEST_ATTEMPT", "Reveal the latest try")
         session_db.mark_revealed(conn, session_id)
+
+
+# --- Notes ---
+
+
+# Add a private note to the caller's session. The session row is
+# locked first so two tabs can't both slip past the cap.
+def add_note(
+    pool: ConnectionPool, user: Actor, session_id: UUID, body: str
+) -> dict:
+    with transaction(pool) as conn:
+        _lock_or_not_found(conn, session_id, user)
+        if session_db.count_notes(conn, session_id) >= MAX_NOTES_PER_SESSION:
+            raise DomainError(
+                "NOTE_LIMIT",
+                f"A session can hold up to {MAX_NOTES_PER_SESSION} notes."
+                " Delete one to add another.",
+            )
+        note = session_db.insert_own_note(
+            conn, session_id, user.id, user.organization_id, body
+        )
+    if note is None:
+        raise not_found("Session")
+    return note

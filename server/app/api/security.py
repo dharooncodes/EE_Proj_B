@@ -35,6 +35,7 @@ API_HEADERS = {
 # Swagger UI (local only, API_DOCS=1) loads scripts and styles, so the
 # strict policy is left off its page
 DOCS_PATHS = ("/docs", "/docs/oauth2-redirect")
+HEALTH_PATH = "/health"  # liveness probe, exempt from limits
 
 
 # The client's address as uvicorn reports it — already taken from
@@ -76,6 +77,8 @@ class SecurityHeaders:
 # current_identity. Every request without a valid token — no header,
 # a malformed one, or a forged or expired token, on any path — counts
 # against the client's IP (S16); valid ones are limited per user later.
+# /health is neither verified nor counted, so uptime probes from one
+# address are never refused (M17).
 class AnonymousRateLimit:
     # Wrap the next ASGI app
     def __init__(self, app: ASGIApp):
@@ -85,6 +88,13 @@ class AnonymousRateLimit:
     async def __call__(self, scope: Scope, receive: Receive, send: Send):
         if scope["type"] != "http":
             return await self.app(scope, receive, send)
+        if scope["path"] == HEALTH_PATH:
+            scope.setdefault("state", {})[IDENTITY_KEY] = None
+            return await self.app(scope, receive, send)
+        # Valid tokens are verified even from an IP over its limit, so
+        # junk from one machine can't lock out a campus sharing that
+        # address. Forged tokens stay cheap: the key is cached and an
+        # unknown kid refetches the JWKS at most every 30 s (M17).
         identity = await _verified_identity(scope)
         scope.setdefault("state", {})[IDENTITY_KEY] = identity
         if identity is None:

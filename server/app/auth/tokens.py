@@ -60,9 +60,22 @@ def _password_at(claims: dict) -> int | None:
     return max(times, default=None)
 
 
+JWKS_TIMEOUT = 5  # seconds; PyJWT's default of 30 ties up a worker (M17)
+# A token naming an unknown key refetches the JWKS at most this often,
+# so forged kids can't make every request a network call (M17). Set
+# here, not left to PyJWT's default, so an upgrade can't drop it.
+JWKS_REFRESH_COOLDOWN = 30  # seconds
+
+
 # Key lookup backed by Supabase's JWKS endpoint, cached for 5 minutes
 def jwks_key_lookup(jwks_url: str) -> KeyLookup:
-    client = jwt.PyJWKClient(jwks_url, cache_keys=True, lifespan=300)
+    client = jwt.PyJWKClient(
+        jwks_url,
+        cache_keys=True,
+        lifespan=300,
+        timeout=JWKS_TIMEOUT,
+        cooldown_duration=JWKS_REFRESH_COOLDOWN,
+    )
     return client.get_signing_key_from_jwt
 
 

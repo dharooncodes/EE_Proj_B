@@ -3,7 +3,13 @@
 #              calm on purpose: a date, how to keep the account, the
 #              site as plain text (no tracking link), no password asks.
 
+import re
 from datetime import datetime
+
+# Same set the API refuses in names (member_schemas.SINGLE_LINE)
+CONTROL_CHARS = re.compile(
+    r"[\x00-\x1f\x7f-\x9f\u2028\u2029\u202a-\u202e\u2066-\u2069]"
+)
 
 
 # "4 December 2026" (no leading zero, month spelled out)
@@ -28,6 +34,8 @@ def warning_email(
     date = format_date(deletion)
     period = format_period(idle_days)
     subject = f"Your Diagnosis Unknown account will be deleted on {date}"
+    # Names saved before M14 may still hold control characters
+    name = CONTROL_CHARS.sub("", name or "").strip()
     greeting = f"Hello {name}," if name else "Hello,"
     body = f"""{greeting}
 

@@ -134,7 +134,9 @@ export function NotesPanel({ session }) {
         />
         {add.isError && (
           <p role="alert" className="text-xs text-danger">
-            Could not save your note. It&apos;s still here — try again.
+            {add.error?.code === "NOTE_LIMIT"
+              ? add.error.message
+              : "Could not save your note. It's still here — try again."}
           </p>
         )}
         <button

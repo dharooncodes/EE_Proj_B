@@ -70,10 +70,11 @@ shouldn't), **D**enial of service (stopping others using it),
 | T | SQL injection through form text | Parameterised queries only (S14) | code review; `test_members_api.py` (LIKE escaping) |
 | I | Reading another player's attempts or notes | Every session/note query filtered by the caller (S6) | **authorization matrix** (`other's …` rows) |
 | I | Seeing another university's org-only cases, or learning they exist | 404 for anyone outside the org (S7) | matrix (`org-only case`, `start org-only case`) |
+| I | Re-reading a case's clinical content after it is unpublished or the player leaves the org | `GET /sessions/{id}` is 404 once the case is hidden; history lists the attempt unlinked (M13) | `test_api.py::test_unpublished_case_hides_played_sessions`, `test_play_stops_when_case_hidden` |
 | I | Reading the correct answer in the network tab | API never sends it to players (S8) | `test_api.py` |
 | I | Another university editing or reading drafts | Author routes scoped to the caller's org; 404 outside (S5) | matrix (`author …` rows) |
 | I | Errors revealing internals | Generic messages; 500 logs type + stack only (S20) | `tests/test_errors.py`, matrix log check |
-| D | Flooding the API | The token is verified once per request; anything without a valid one (no header, junk or forged) is limited per IP on every path, valid ones per user; 429 + Retry-After (S16) | `tests/test_security.py` |
+| D | Flooding the API | The token is verified once per request; anything without a valid one (no header, junk or forged) is limited per IP on every path except `/health`, valid ones per user, so junk from one machine can't lock out others behind the same IP; 429 + Retry-After (S16). Forged key ids refetch the JWKS at most every 30 s with a 5 s timeout; a full limiter table logs a warning; 100 notes per session (M17) | `tests/test_security.py`, `tests/test_auth.py`, `tests/test_ratelimit.py` |
 | D | Guessing join codes | 10 guesses an hour per user (S16) | `tests/test_security.py::test_route_limits_per_hour` |
 | E | Signing up as an author or admin | Sign-up always makes a player; roles only from our table (S3, S4) | `test_api.py`, matrix |
 | E | A player using staff, org-admin or admin routes | Role checks → 403 (S4, S5) | matrix (every staff/org/admin row) |

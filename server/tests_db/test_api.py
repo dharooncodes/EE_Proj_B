@@ -21,7 +21,7 @@ from app.config import load_settings
 from app.db.pool import create_pool
 from app.domain.terms import TERMS_VERSION
 from app.main import create_app
-from app.services.play import ARIA_STUB_ANSWER
+from app.services.play import ARIA_STUB_ANSWER, MAX_NOTES_PER_SESSION
 from tests.helpers import TestIssuer
 from tests_db.helpers import ADMIN_URL, API_URL
 
@@ -596,7 +596,8 @@ def test_session_list_outcomes(as_, start, submit):
     assert (oldest["canRetry"], oldest["canReveal"]) == (False, False)
 
 
-# Leaving the org stops play on its case; history stays readable
+# Leaving the org stops play on its case and hides its clinical content
+# (M13); the history list still shows the attempt
 def test_play_stops_when_case_hidden(as_, start, submit, admin):
     session = start(STUDENT, ORG_CASE_ID)
     path = f"/sessions/{session['id']}"
@@ -616,12 +617,45 @@ def test_play_stops_when_case_hidden(as_, start, submit, admin):
             submit(STUDENT, session["id"], "infection", "certain"),
         ]
         assert [res.status_code for res in writes] == [404] * 6
-        assert student.get(path).status_code == 200
+        assert student.get(path).status_code == 404
+        history = student.get("/sessions").json()
+        row = next(s for s in history if s["id"] == session["id"])
+        assert row["visible"] is False
     finally:
         admin.execute(
             "update users set organization_id = %s where id = %s",
             [NORTHFIELD_ORG_ID, STUDENT],
         )
+
+
+# Unpublishing a case (a clinical error, accidental PHI) hides its
+# clinical content from players who already played it (M13); the
+# attempt stays in their history, unlinked, with no next step
+def test_unpublished_case_hides_played_sessions(as_, start, admin):
+    session = start(STUDENT, ORG_CASE_ID)
+    path = f"/sessions/{session['id']}"
+    student = as_(STUDENT)
+    assert student.get(path).status_code == 200
+    admin.execute(
+        "update cases set status = 'draft' where id = %s", [ORG_CASE_ID]
+    )
+    try:
+        assert student.get(path).status_code == 404
+        history = student.get("/sessions").json()
+        row = next(s for s in history if s["id"] == session["id"])
+        assert row["visible"] is False
+        steps = (row["canRetry"], row["canReveal"], row["canPractice"])
+        assert steps == (False, False, False)
+    finally:
+        # Republishing needs a review record; restore the seed as it was
+        admin.execute("set session_replication_role = replica")
+        try:
+            admin.execute(
+                "update cases set status = 'published' where id = %s",
+                [ORG_CASE_ID],
+            )
+        finally:
+            admin.execute("set session_replication_role = default")
 
 
 # A malformed session id is simply not found
@@ -720,6 +754,27 @@ def test_notes(as_, start):
     assert [n["body"] for n in notes] == [note]
     blank = as_(ALICE).post(f"{path}/notes", {"body": "   "})
     assert blank.status_code == 400
+
+
+# A session holds at most MAX_NOTES_PER_SESSION notes (M17); deleting
+# one makes room again
+def test_notes_are_capped_per_session(as_, start, admin):
+    session = start(ALICE)
+    path = f"/sessions/{session['id']}"
+    admin.execute(
+        "insert into session_notes (session_id, body)"
+        " select %s, 'n' || g from generate_series(1, %s) g",
+        [session["id"], MAX_NOTES_PER_SESSION - 1],
+    )
+    alice = as_(ALICE)
+    last = alice.post(f"{path}/notes", {"body": "Last one"})
+    assert last.status_code == 201
+    over = alice.post(f"{path}/notes", {"body": "One too many"})
+    assert over.status_code == 409
+    assert over.json()["error"]["code"] == "NOTE_LIMIT"
+    gone = alice.delete(f"{path}/notes/{last.json()['id']}")
+    assert gone.status_code == 204
+    assert alice.post(f"{path}/notes", {"body": "Room"}).status_code == 201
 
 
 # A note can be rewritten (stamping updatedAt) and then deleted

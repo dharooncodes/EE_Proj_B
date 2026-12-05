@@ -29,7 +29,6 @@ from app.api.schemas import (
 )
 from app.db.sessions import (
     delete_own_note,
-    insert_own_note,
     update_own_note,
 )
 from app.domain.models import Actor
@@ -59,13 +58,13 @@ def start_session(
     )
     if not created:
         response.status_code = 200
-    return play.describe_session(pool, session_id, user.id)
+    return play.describe_session(pool, session_id, user)
 
 
 # The caller's own attempts at every case, newest first
 @router.get("", response_model=list[SessionSummary])
 def list_sessions(user: Actor = Player, pool: ConnectionPool = Pool):
-    return play.list_sessions(pool, user.id)
+    return play.list_sessions(pool, user)
 
 
 # Current state of one of the caller's attempts
@@ -75,7 +74,7 @@ def read_session(
     session_id: UUID = SessionId,
     pool: ConnectionPool = Pool,
 ):
-    return play.describe_session(pool, session_id, user.id)
+    return play.describe_session(pool, session_id, user)
 
 
 # Spend a move (or a free hint); 201 as it records a new action. The
@@ -90,7 +89,7 @@ def take_action(
     pool: ConnectionPool = Pool,
 ):
     play.take_action(pool, user, session_id, body.action_id)
-    return play.describe_session(pool, session_id, user.id)
+    return play.describe_session(pool, session_id, user)
 
 
 # Ask ARIA (stub) — costs moves and points like any question
@@ -106,7 +105,7 @@ def ask_question(
     question = play.ask_aria(pool, user, session_id, body.body)
     return {
         "question": question,
-        "session": play.describe_session(pool, session_id, user.id),
+        "session": play.describe_session(pool, session_id, user),
     }
 
 
@@ -119,13 +118,7 @@ def add_note(
     session_id: UUID = SessionId,
     pool: ConnectionPool = Pool,
 ):
-    with pool.connection() as conn:
-        note = insert_own_note(
-            conn, session_id, user.id, user.organization_id, body.body
-        )
-    if note is None:
-        raise not_found("Session")
-    return note
+    return play.add_note(pool, user, session_id, body.body)
 
 
 # Replace a note's text; same visibility rule as adding one
@@ -187,7 +180,7 @@ def submit(
         category_id=body.hypothesis_category_id,
         confidence=body.confidence,
     )
-    session = play.describe_session(pool, session_id, user.id)
+    session = play.describe_session(pool, session_id, user)
     return result | {"session": session}
 
 
@@ -199,4 +192,4 @@ def reveal(
     pool: ConnectionPool = Pool,
 ):
     play.reveal(pool, user, session_id)
-    return play.describe_session(pool, session_id, user.id)
+    return play.describe_session(pool, session_id, user)

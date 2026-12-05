@@ -402,6 +402,18 @@ describe("History", () => {
     ).toHaveAttribute("href", "/play/s2")
   })
 
+  // A hidden case's attempt is listed but not linked (M13)
+  it("does not link attempts on hidden cases", async () => {
+    servePlayerApi({
+      sessions: [summary({ status: "submitted", visible: false })],
+    })
+    renderRoute("/history", signedIn)
+    const rows = await screen.findAllByRole("row")
+    within(rows[1]).getByText(CASE.title)
+    within(rows[1]).getByText("No longer available")
+    expect(within(rows[1]).queryByRole("link")).toBeNull()
+  })
+
   // Nothing yet: point at the cases
   it("explains an empty history", async () => {
     servePlayerApi()

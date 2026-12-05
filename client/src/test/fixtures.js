@@ -72,6 +72,7 @@ export const summary = (fields = {}) => ({
   id: "s1",
   caseId: "c1",
   caseTitle: CASE.title,
+  visible: true,
   attempt: 1,
   isPractice: false,
   status: "in_progress",

@@ -414,6 +414,24 @@ describe("notes", () => {
     expect(screen.getByLabelText("New note")).toHaveValue("Check the drugs")
     screen.getByRole("heading", { name: "Your notes (0)" })
   })
+
+  // The server's note cap explains itself instead of "try again"
+  it("shows the note limit message", async () => {
+    await openPlay()
+    const message = "A session can hold up to 100 notes."
+    server.use(
+      http.post(apiUrl("/sessions/s1/notes"), () =>
+        HttpResponse.json(
+          { error: { code: "NOTE_LIMIT", message } },
+          { status: 409 },
+        ),
+      ),
+    )
+    await user.type(screen.getByLabelText("New note"), "One more")
+    await user.click(screen.getByRole("button", { name: "Add note" }))
+    await screen.findByText(message)
+    expect(screen.queryByText(/Could not save your note/)).toBeNull()
+  })
 })
 
 describe("review fixes", () => {
