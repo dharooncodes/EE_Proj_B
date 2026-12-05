@@ -13,6 +13,7 @@ from app.db.pool import create_pool
 from app.domain.terms import TERMS_VERSION
 from app.main import create_app
 from tests.helpers import SteppedUpIssuer
+from tests.images import make_image
 from tests_db.helpers import ADMIN_URL, API_URL
 
 # --- Seed accounts and orgs (supabase/seed.sql) ---
@@ -225,11 +226,11 @@ def test_pronouns(as_):
     assert error_of(too_long) == (400, "INVALID_INPUT")
 
 
-PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 64
-WEBP = b"RIFF\x10\x00\x00\x00WEBPVP8 " + b"\x00" * 64
+PNG = make_image("PNG")
+JPEG = make_image("JPEG", (300, 300))
 
 
-# A picture is stored, served back with its checked type, replaced,
+# A picture is stored re-encoded as WebP, served back, replaced,
 # private to its owner, and removed again
 def test_avatar_round_trip(as_):
     me = as_(MEMBER)
@@ -240,16 +241,19 @@ def test_avatar_round_trip(as_):
     assert saved.status_code == 200
     assert saved.json()["avatarUpdatedAt"]
     served = me.get("/me/avatar")
-    assert served.content == PNG
-    assert served.headers["content-type"] == "image/png"
+    assert served.content[8:12] == b"WEBP"
+    assert served.content != PNG
+    assert served.headers["content-type"] == "image/webp"
     assert served.headers["x-content-type-options"] == "nosniff"
     assert served.headers["content-security-policy"].startswith(
         "default-src 'none'"
     )
 
-    # The stored type comes from the bytes, not the header
-    me.put_bytes("/me/avatar", WEBP, "image/png")
-    assert me.get("/me/avatar").headers["content-type"] == "image/webp"
+    # A replacement is re-encoded too, whatever the header claimed
+    me.put_bytes("/me/avatar", JPEG, "image/png")
+    replaced = me.get("/me/avatar")
+    assert replaced.headers["content-type"] == "image/webp"
+    assert replaced.content != served.content
 
     # Another player never sees it
     assert error_of(as_(LONER).get("/me/avatar")) == (404, "NOT_FOUND")
@@ -267,6 +271,14 @@ def test_avatar_rejects_bad_files(as_):
     assert error_of(disguised) == (400, "INVALID_IMAGE")
     empty = me.put_bytes("/me/avatar", b"", "image/png")
     assert error_of(empty) == (400, "INVALID_IMAGE")
+    # PNG magic bytes with nothing real behind them
+    fake = b"\x89PNG\r\n\x1a\n" + bytes(64)
+    fake_res = me.put_bytes("/me/avatar", fake, "image/png")
+    assert error_of(fake_res) == (400, "INVALID_IMAGE")
+    # A small file that would unpack into 4 million pixels
+    bomb = make_image("PNG", (2000, 2000))
+    bomb_res = me.put_bytes("/me/avatar", bomb, "image/png")
+    assert error_of(bomb_res) == (413, "IMAGE_TOO_LARGE")
     big = me.put_bytes("/me/avatar", PNG + b"\x00" * 97 * 1024, "image/png")
     assert error_of(big) == (413, "IMAGE_TOO_LARGE")
     huge = me.put_bytes("/me/avatar", PNG + b"\x00" * 200 * 1024, "image/png")
