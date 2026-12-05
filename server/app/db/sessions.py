@@ -55,14 +55,15 @@ def lock_own_session(
 
 # All of the caller's attempts, newest first. Not filtered by case
 # visibility: a player's own history stays readable, with `visible`
-# false once the case is hidden from them (M13).
+# false once the case is hidden from them (M13). Coalesced: with no
+# org, the org test is null rather than false.
 def list_own_sessions(
     conn: Connection, user_id: UUID, org_id: UUID | None
 ) -> list[dict]:
     return conn.execute(
         f"""
         select ps.id, ps.case_id, c.title as case_title,
-               ({VISIBLE_CASE}) as visible,
+               coalesce(({VISIBLE_CASE}), false) as visible,
                c.difficulty, c.starting_moves, ps.attempt,
                ps.is_practice, ps.status,
                ps.moves_remaining, ps.points_remaining, ps.revealed_at,
