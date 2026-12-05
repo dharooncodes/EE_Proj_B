@@ -6,6 +6,7 @@ import { screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { HttpResponse, delay, http } from "msw"
 import { describe, expect, it } from "vitest"
+import { NO_PHI_NOTES } from "../components/NoPhiReminder.jsx"
 import { makeSession } from "../test/fakeAuth.js"
 import {
   BLOODS,
@@ -395,6 +396,26 @@ describe("notes", () => {
     await screen.findByText("Check the drugs")
     expect(screen.getByLabelText("New note")).toHaveValue("")
     screen.getByRole("heading", { name: "Your notes (1)" })
+  })
+
+  // H11: the note box describes itself with the no-PHI reminder
+  it("reminds players not to add real patient details", async () => {
+    const view = await openPlay()
+    expect(screen.getByLabelText("New note")).toHaveAccessibleDescription(
+      NO_PHI_NOTES,
+    )
+    const note = {
+      id: "n1",
+      body: "Check the drugs",
+      createdAt: "2026-10-30T10:10:00Z",
+      updatedAt: null,
+    }
+    view.unmount()
+    await openPlay(sessionView({ notes: [note] }))
+    await user.click(screen.getByRole("button", { name: "Edit" }))
+    expect(screen.getByLabelText("Edit note")).toHaveAccessibleDescription(
+      NO_PHI_NOTES,
+    )
   })
 
   // A failed save rolls back but keeps the text to try again

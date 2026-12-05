@@ -4,6 +4,7 @@
 
 import { useId, useState } from "react"
 import { FIELD_CLASS } from "../components/fieldStyle.js"
+import { NO_PHI_NOTES, NoPhiReminder } from "../components/NoPhiReminder.jsx"
 import { useAddNote, useDeleteNote, useEditNote } from "./playApi.js"
 
 const MAX_NOTE = 5000 // matches the API's limit
@@ -34,8 +35,10 @@ function NoteItem({ note, sessionId }) {
         <label htmlFor={label} className="sr-only">
           Edit note
         </label>
+        <NoPhiReminder id={`${label}-hint`} text={NO_PHI_NOTES} />
         <textarea
           id={label}
+          aria-describedby={`${label}-hint`}
           value={draft}
           maxLength={MAX_NOTE}
           onChange={(event) => setDraft(event.target.value)}
@@ -124,8 +127,10 @@ export function NotesPanel({ session }) {
         <label htmlFor={label} className="block text-sm text-muted">
           New note
         </label>
+        <NoPhiReminder id={`${label}-hint`} text={NO_PHI_NOTES} />
         <textarea
           id={label}
+          aria-describedby={`${label}-hint`}
           value={text}
           maxLength={MAX_NOTE}
           onChange={(event) => setText(event.target.value)}

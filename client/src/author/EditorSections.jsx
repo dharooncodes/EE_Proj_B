@@ -5,6 +5,7 @@
 //              buttons (no dragging), so it all works by keyboard.
 
 import { useContext } from "react"
+import { NoPhiReminder } from "../components/NoPhiReminder.jsx"
 import { useCategories } from "../play/playApi.js"
 import { useDisciplines } from "../lib/queries.js"
 import { LOCKED_WHEN_PLAYED, fieldId } from "./caseDoc.js"
@@ -231,6 +232,7 @@ function Basics() {
 function Patient() {
   return (
     <EditorSection id="patient" title="Patient & vitals" listPath="vitals">
+      <NoPhiReminder />
       <div className="grid gap-4 sm:grid-cols-2">
         <TextField
           label="Patient name"
@@ -279,6 +281,7 @@ function Patient() {
 function History() {
   return (
     <EditorSection id="history" title="History" listPath="history">
+      <NoPhiReminder />
       <RowList
         list="history"
         noun="Section"
@@ -307,6 +310,7 @@ function History() {
 function Timeline() {
   return (
     <EditorSection id="timeline" title="Timeline" listPath="timeline">
+      <NoPhiReminder />
       <p className="text-sm text-muted">
         Players see these in day and time order; day 1 is admission.
       </p>

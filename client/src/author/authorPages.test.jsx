@@ -7,6 +7,7 @@ import { screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { HttpResponse, http } from "msw"
 import { describe, expect, it } from "vitest"
+import { NO_PHI_AUTHOR } from "../components/NoPhiReminder.jsx"
 import { makeSession } from "../test/fakeAuth.js"
 import { DISCIPLINES, profileAs, servePlayerApi } from "../test/fixtures.js"
 import { a11yViolations, renderRoute } from "../test/render.jsx"
@@ -303,6 +304,18 @@ describe("Case editor: sections", () => {
     within(sections).getByRole("button", { name: "History" })
     await user.type(screen.getByLabelText("Title"), "New one")
     within(sections).getByRole("button", { name: "Basics, started" })
+  })
+
+  // H11: patient-facing sections remind authors not to add PHI
+  it("reminds authors not to add identifiable data", async () => {
+    serveAuthor()
+    renderRoute("/author/cases/case-1", signedIn)
+    await editorReady()
+    expect(screen.queryByText(NO_PHI_AUTHOR)).toBeNull()
+    for (const name of ["Patient & vitals", "History", "Timeline"]) {
+      await openSection(name)
+      screen.getByText(NO_PHI_AUTHOR)
+    }
   })
 
   // No axe violations in the sectioned editor
