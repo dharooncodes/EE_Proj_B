@@ -30,10 +30,11 @@ cd server && uv run pytest tests_db/test_authz_matrix.py -q
 cd server && uv run pytest tests_db/test_rls_lockdown.py -q
 ```
 
-**Pass:** `366 passed` and `141 passed` (the counts grow if routes or
-tables are added). **Failure:** any `FAILED` line names the route and
-the kind of user, e.g. `GET /org/members as player: expected 403, got
-200` — that would mean a player can see a university's member list.
+**Pass:** `526 passed` and `13 passed` (the first count grows if
+routes are added; the second checks every table inside each test).
+**Failure:** any `FAILED` line names the route and the kind of user,
+e.g. `GET /org/members as player: expected 403, got 200` — that would
+mean a player can see a university's member list.
 
 ---
 
@@ -83,7 +84,7 @@ the kind of user, e.g. `GET /org/members as player: expected 403, got
   in the briefing; hidden cases are 404).
 - [ ] **S9 · The database has its own lock (RLS)** — stops anyone
   using the public Supabase key to read data directly.
-  Run: the lockdown test above. **Pass:** `141 passed`, including
+  Run: the lockdown test above. **Pass:** `13 passed`, including
   `test_rest_api_returns_no_data_to_a_signed_in_player`.
   **Fail:** any table listed as readable or writable.
 
@@ -136,8 +137,8 @@ the kind of user, e.g. `GET /org/members as player: expected 403, got
 - [ ] **S19 · Third-party packages are kept safe** — CI's `audit` job
   is green. Locally: `npm audit --omit=dev` → `found 0
   vulnerabilities`; `cd server && uv run pip-audit` → `No known
-  vulnerabilities`. Dev-only moderate findings (minimatch via eslint)
-  are accepted and documented.
+  vulnerabilities`. Dev-only moderate findings (minimatch via eslint and
+  eslint-plugin-jsx-a11y-x) are accepted and documented.
 
 ## F. Data & privacy
 

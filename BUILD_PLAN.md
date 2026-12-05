@@ -521,7 +521,7 @@ publish, status changes recorded), S13, S14, S15.
 
 ### Phase 6 — Security review
 
-**Status:** built 2026-11-04, awaiting the second reviewer (Daniyaal)
+**Status:** built 2026-11-04, reviewed by the second reviewer (Daniyaal)
 — see [`docs/threat-model.md`](docs/threat-model.md) and
 [`docs/security-checklist.md`](docs/security-checklist.md).
 
@@ -569,6 +569,9 @@ and stats, in CI on every PR against a fresh local Supabase. It takes
 - **Backups & recovery** — confirm the database backup schedule on
   the chosen plan, write down how to restore, and do one test
   restore into staging
+- **Retention job** — schedule `python -m app.jobs.retention` to run
+  daily in production (S21); until then nothing is deleted for
+  inactivity
 - **Legal pages** — a privacy policy (what we store, why, for how
   long, how to delete it — matches S21) linked from sign-up and the
   footer; disclaimer and terms checked by a partner or legal

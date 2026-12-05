@@ -19,7 +19,7 @@
 * **FR-09:** The system shall manage **Investigation Actions** (such as reviewing blood results, checking drug charts, running ECG reports, interviewing patients, or requesting GP notes) which consume a limited resource (moves).
 
 #### 4. Assistance & Guidance
-* **FR-10:** The system shall provide built-in assistance features, such as consultant consultations (e.g., Dr. Nadia Chen) and AI-driven yes/no questioning tools (e.g., ARIA) that cost specific move points.
+* **FR-10:** The system shall provide built-in assistance features, such as consultant consultations (e.g., Dr. Nadia Chen) and rules-based yes/no questioning tools (e.g., ARIA) that cost specific move points.
 
 #### 5. Diagnosis & Decision Engine
 * **FR-11:** The system shall provide a multi-step diagnosis submission interface allowing users to select a primary hypothesis category (e.g., Drug Side Effect, Infection, Neurological, Cardiovascular, Toxic Exposure).

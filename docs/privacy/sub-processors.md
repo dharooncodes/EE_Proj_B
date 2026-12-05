@@ -8,12 +8,12 @@ list is published to university tenants (DPA, Article 28(2)) and
 linked from the privacy notice. Tell tenants before adding or changing
 a sub-processor.
 
-Last updated: 2026-11-28.
+Last updated: 2026-12-05 (doc drift, M10).
 
 ## Hosting region
 
-All tenants, public and university, are hosted in **London (UK)**
-(decision 8 in `COMPLIANCE.md`). The UK has an EU adequacy decision.
+All tenants, public and university, are hosted in **London (UK)**.
+The UK has an EU adequacy decision.
 
 ## List
 
@@ -33,7 +33,7 @@ Addendum, EU SCCs, or Data Privacy Framework certification.
 
 ## Not used
 
-- **No AI or LLM provider.** ARIA is rules-based (decision 7). Adding
+- **No AI or LLM provider.** ARIA is rules-based. Adding
   one would mean a new sub-processor, an AI disclosure and scrubbing
   free text before it is sent.
 - No analytics or advertising providers.

@@ -113,7 +113,7 @@ on `main`.
 | `npm test` | Client tests (Vitest) and server unit tests (pytest) — no database needed; the server part fails below 100% coverage of `server/app/domain` |
 | `npm run test:db` | Database and API integration tests — needs `npx supabase start` |
 | `npm run test:e2e` | Browser smoke test of the player journey (Playwright) — needs `npx supabase start`, a fresh `npx supabase db reset` and `npm run build`; starts the API and preview server itself. First time: `npx -w e2e playwright install chromium` |
-| `npm run lint` | ESLint on the client, ruff on the server |
+| `npm run lint` | ESLint on the client and e2e tests, ruff on the server |
 | `npm run format` | Format everything (Prettier + ruff) |
 | `npm run format:check` | Check formatting without changing files |
 | `npm run build` | Production build of the client |
@@ -130,7 +130,8 @@ dependency audit and a secret scan on every pull request.
 - **Retention job** (S21): `cd server && uv run --env-file .env
   python -m app.jobs.retention --dry-run` shows what the daily job
   would do (its settings are in `server/.env.example`; copy any you're
-  missing into `server/.env`). It is scheduled in Phase 7.
+  missing into `server/.env`). It is not scheduled yet: that is a
+  launch task (Phase 7b).
 
 ## 🗂️ Project Layout
 

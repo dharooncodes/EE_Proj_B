@@ -8,7 +8,7 @@ Update it in the same commit as any migration, API field or browser
 storage key that adds, changes or removes personal data. The privacy
 notice and the university DPA are built from it.
 
-Last checked against the code: 2026-12-01 (two-step reset, M4).
+Last checked against the code: 2026-12-05 (doc drift, M10).
 
 ## Roles
 
@@ -16,8 +16,7 @@ Last checked against the code: 2026-12-01 (two-step reset, M4).
   the **controller**.
 - **University tenants** (`organizations.type = 'university'`) enrol
   students with a join code and write their own cases. We are the
-  **processor**; the university is the controller and sets retention
-  (decision 3 in `COMPLIANCE.md`).
+  **processor**; the university is the controller and sets retention.
 - Cases are fictional or anonymised. Patient fields on `cases` are
   made up and are **not** personal data; the publish attestation (C3)
   guards against real patient data entering.
@@ -34,14 +33,14 @@ users the basis is the university's instructions (Article 28).
 | `auth.audit_log_entries` | actor id and email, IP, event | Security of sign-in | Legitimate interest | 90 days |
 | `auth.users` without a profile | email | Sign-ups that never finished | Contract | 30 days |
 | `users` | id, email, role, organization_id | Account and access control | Contract | Account life |
-| `users` | display_name, pronouns (optional) | How we address the user | Contract (user-supplied, optional) | Account life |
+| `users` | display_name, pronouns (optional) | How we address the user | Contract (user-supplied, optional); NEEDS LEGAL REVIEW: Consent is arguable | Account life |
 | `users` | accepted_terms_at, terms_version (C1) | Proof of acceptance, and of which version | Legal obligation / legitimate interest | Account life |
 | `terms_acceptances` (L1) | user id, terms version, minimum age confirmed, accepted at; one row per acceptance | History of every acceptance, as the terms change | Legal obligation / legitimate interest | Account life (deleted with the account); included in the user's own export. Opening the app without accepting still counts as activity for the inactivity rule |
 | `users` | age_confirmed_at, confirmed_min_age (C2) | Proof the user confirmed the minimum age; no date of birth | Legal obligation (Art. 8) | Account life |
 | `users` | last_active_at, retention_warned_at | Retention job | Legal obligation (storage limitation) | Account life |
 | `users` | ecg_enabled, font | Display preferences | Contract | Account life |
 | `users` | leaderboard_nickname (generated, never typed), leaderboard_opt_in_at (M1) | Optional leaderboard: players on the same board, and a university's staff on its own, see the nickname and points only | Consent (opt-in in Settings) | Nickname: account life, cleared on changing organisation. Opt-in time: cleared on opting out or changing organisation or role. Left out of the university export. Pseudonymous, not anonymous: an org admin who changes a member's role or membership could infer their nickname from the board (such changes are recorded in `role_changes` and `audit_events`) |
-| `user_avatars` | image (at most 96 KB) | Optional profile picture | Consent (user uploads it) | Until removed or account deleted |
+| `user_avatars` | image (at most 96 KB), content_type, updated_at | Optional profile picture | Consent (user uploads it) | Until removed or account deleted |
 | `player_sessions`, `session_actions`, `submissions` | case played, moves, answer, confidence, score, timestamps, practice flag | The game and scores | Contract | Account life |
 | `session_notes`, `session_questions` | free text the player types | Case notes and ARIA questions | Contract | Account life |
 | `role_changes` | who changed whose role or org, when | Audit (S4) | Legitimate interest | Kept; actor set to null on deletion |
@@ -101,4 +100,4 @@ deleted on a date its email didn't give. **NEEDS LEGAL REVIEW.**
 | Access / portability (Art. 15, 20) | "Download my data" on the Profile page and on the changed-terms screen: `GET /me/export` returns every `users`, `user_avatars`, session, role-change, case-status, case-report and terms-acceptance row about the user as JSON (H1, L1). Sign-in records held by Supabase Auth are on request, as are audit-log rows about the user (such as a two-step reset) |
 | Rectification (Art. 16) | Profile page: display name, pronouns, avatar, settings; Settings: new leaderboard name or opt out |
 | Erasure (Art. 17) | `DELETE /me` (password re-entered) |
-| University instructions | Internal admin "Export" (`GET /admin/orgs/{id}/export`: members, cases, every member attempt) then "Delete" (`DELETE /admin/orgs/{id}`, exact name typed + recent password): deletes the org's cases and all attempts on them, every member account, its role history and the org; one `audit_events` row with counts (H2, decision 1) |
+| University instructions | Internal admin "Export" (`GET /admin/orgs/{id}/export`: members, cases, every member attempt) then "Delete" (`DELETE /admin/orgs/{id}`, exact name typed + recent password): deletes the org's cases and all attempts on them, every member account, its role history and the org; one `audit_events` row with counts (H2) |
