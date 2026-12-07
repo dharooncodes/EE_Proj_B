@@ -197,6 +197,15 @@ One more definer function there deletes nothing:
 authenticator (two-step sign-in) without reading `auth.mfa_factors`.
 Only the API role can call it.
 
+`before_user_created` is the sign-up hook (H10). It reads no tables, so
+it is not `security definer`. Only Supabase Auth can run it. It
+refuses an account unless the sign-up declares the terms and the
+minimum age. `config.toml` enables it for the local stack only: **on a
+hosted project, enable it under Authentication → Hooks** (Before User
+Created, Postgres function `app_private.before_user_created`). Dashboard
+or admin API invites are refused too, as they carry no consent;
+"Create new user" skips the hook.
+
 All periods live in the one-row `retention_policy` table, which no app
 role can read or change; only a migration does. One that changes the
 idle or notice days must also clear `users.retention_warned_at` for
