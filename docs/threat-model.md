@@ -76,6 +76,7 @@ shouldn't), **D**enial of service (stopping others using it),
 | I | Errors revealing internals | Generic messages; 500 logs type + stack only (S20) | `tests/test_errors.py`, matrix log check |
 | D | Flooding the API | The token is verified once per request; anything without a valid one (no header, junk or forged) is limited per IP on every path except `/health`, valid ones per user, so junk from one machine can't lock out others behind the same IP; 429 + Retry-After (S16). Forged key ids refetch the JWKS at most every 30 s with a 5 s timeout; a full limiter table logs a warning; 100 notes per session (M17) | `tests/test_security.py`, `tests/test_auth.py`, `tests/test_ratelimit.py` |
 | D | Guessing join codes | 10 guesses an hour per user (S16) | `tests/test_security.py::test_route_limits_per_hour` |
+| T | Calling Supabase Auth directly to sign up without accepting the terms or confirming age | A `before_user_created` hook refuses the account (H10); a hosted project must enable it in its dashboard | `test_signup_hook.py` |
 | E | Signing up as an author or admin | Sign-up always makes a player; roles only from our table (S3, S4) | `test_api.py`, matrix |
 | E | A player using staff, org-admin or admin routes | Role checks → 403 (S4, S5) | matrix (every staff/org/admin row) |
 | E | Two admins demoting each other to zero admins | Advisory lock + "at least one admin" rule | `test_account_api.py::test_stale_admin_cannot_demote_the_last_other_admin` |

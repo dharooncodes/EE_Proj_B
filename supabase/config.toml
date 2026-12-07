@@ -322,11 +322,11 @@ max_frequency = "5s"
 # duration.
 # inactivity_timeout = "8h"
 
-# This hook runs before a new user is created and allows developers to reject
-# the request based on the incoming user object.
-# [auth.hook.before_user_created]
-# enabled = true
-# uri = "pg-functions://postgres/auth/before-user-created-hook"
+# Refuses a sign-up that doesn't declare the terms and age (H10). A
+# hosted project enables the same function in its dashboard.
+[auth.hook.before_user_created]
+enabled = true
+uri = "pg-functions://postgres/app_private/before_user_created"
 
 # This hook runs before a token is issued and allows you to add additional
 # claims based on the authentication method used.

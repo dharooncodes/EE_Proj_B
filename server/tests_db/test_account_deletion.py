@@ -69,6 +69,7 @@ EXPECTED_EXECUTE = {
     "service_role": set(),
     "app_api": API_FUNCTIONS,
     "retention_job": JOB_FUNCTIONS,
+    "supabase_auth_admin": {"app_private.before_user_created(jsonb)"},
 }
 
 # --- Helpers ---
