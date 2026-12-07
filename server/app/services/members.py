@@ -134,11 +134,11 @@ def set_pronouns(
 
 
 # Store the caller's profile picture after checking it really is a
-# small PNG, JPEG or WebP; returns the updated profile
+# small PNG, JPEG or WebP and re-encoding it; returns the profile
 def save_avatar(pool: ConnectionPool, user: Actor, data: bytes) -> dict:
-    content_type = check_avatar(data)
+    content_type, clean = check_avatar(data)
     with transaction(pool) as conn:
-        db.save_avatar(conn, user.id, content_type, data)
+        db.save_avatar(conn, user.id, content_type, clean)
         return db.find_profile(conn, user.id)
 
 

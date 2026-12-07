@@ -14,6 +14,7 @@ from app.api.ratelimit import DATA_EXPORTS, RateLimiter
 from app.db.pool import create_pool
 from app.main import create_app
 from tests.helpers import TestIssuer
+from tests.images import make_image
 from tests_db.helpers import API_URL, email_for
 
 ADMIN_ID = "11111111-1111-4111-8111-000000000001"
@@ -25,7 +26,7 @@ ACTION_ID = "33333333-3333-4333-8333-000000000001"
 ME = "dddddddd-dddd-4ddd-8ddd-000000000001"
 OTHER = "dddddddd-dddd-4ddd-8ddd-000000000002"
 
-PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 64
+PNG = make_image("PNG")
 
 # --- Setup ---
 
@@ -151,8 +152,10 @@ def test_export_holds_everything_about_the_user(client, issuer, committed):
     assert profile["pronouns"] == "they/them"
     assert profile["organization"] is None
     assert profile["settings"] == {"ecgEnabled": True, "font": "classic"}
-    assert base64.b64decode(data["avatar"]["dataBase64"]) == PNG
-    assert data["avatar"]["contentType"] == "image/png"
+    # The export holds the re-encoded picture that is stored and served
+    stored = me("GET", "/me/avatar").content
+    assert base64.b64decode(data["avatar"]["dataBase64"]) == stored
+    assert data["avatar"]["contentType"] == "image/webp"
 
     [session] = data["sessions"]
     assert session["id"] == sid
