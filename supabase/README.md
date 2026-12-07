@@ -197,6 +197,13 @@ One more definer function there deletes nothing:
 authenticator (two-step sign-in) without reading `auth.mfa_factors`.
 Only the API role can call it.
 
+`keep_admin_factor` is a trigger on `auth.mfa_factors`: Supabase Auth
+can't remove an internal admin's last authenticator. The admin reset
+and account deletion still can. Removing the factor from the dashboard
+or admin API, or soft-deleting that admin, is refused too: use the
+in-app reset. **On a hosted project, check the
+migration was allowed to create it.**
+
 `before_user_created` is the sign-up hook (H10). It reads no tables, so
 it is not `security definer`. Only Supabase Auth can run it. It
 refuses an account unless the sign-up declares the terms and the
