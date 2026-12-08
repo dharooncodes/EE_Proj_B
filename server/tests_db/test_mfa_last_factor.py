@@ -27,6 +27,7 @@ from tests_db.test_api import (
 )
 
 INTERNAL_ORG_ID = "00000000-0000-4000-8000-000000000001"
+NORTHFIELD_ID = "00000000-0000-4000-8000-000000000002"
 PASSWORD = "Diagnosis-local-1"  # gitleaks:allow
 SECRET = "JBSWY3DPEHPK3PXP"  # what enrol() stores; gitleaks:allow
 
@@ -97,7 +98,10 @@ def make_signed_up():
                 [
                     user_id,
                     role,
-                    INTERNAL_ORG_ID if role == "admin" else None,
+                    {
+                        "admin": INTERNAL_ORG_ID,
+                        "org_admin": NORTHFIELD_ID,
+                    }.get(role),
                     email,
                     TERMS_VERSION,
                 ],
@@ -161,17 +165,20 @@ def factors_left(user_id: str) -> int:
         ).fetchone()[0]
 
 
-# Even with the code entered, an admin's only authenticator stays
-def test_admin_keeps_the_last_authenticator(make_signed_up):
-    admin, [only] = make_signed_up("admin")
+# Even with the code entered, the only authenticator of an admin or org
+# admin stays
+@pytest.mark.parametrize("role", ["admin", "org_admin"])
+def test_staff_keep_the_last_authenticator(make_signed_up, role):
+    admin, [only] = make_signed_up(role)
     res = unenrol(aal2_token(admin, only), only)
     assert_refused(res)
     assert factors_left(admin) == 1
 
 
 # With a second one, either can go, but not both
-def test_admin_can_remove_a_spare(make_signed_up):
-    admin, [first, spare] = make_signed_up("admin", factors=2)
+@pytest.mark.parametrize("role", ["admin", "org_admin"])
+def test_staff_can_remove_a_spare(make_signed_up, role):
+    admin, [first, spare] = make_signed_up(role, factors=2)
     token = aal2_token(admin, first)
     res = unenrol(token, spare)
     assert res.status_code == 200, res.text
@@ -180,16 +187,20 @@ def test_admin_can_remove_a_spare(make_signed_up):
 
 
 # A removal made while the account is being promoted waits, then is
-# refused, so no admin ends up without an authenticator
-def test_removal_waits_for_a_promotion(make_signed_up):
+# refused, so no admin or org admin ends up without an authenticator
+@pytest.mark.parametrize(
+    "role, org_id",
+    [("admin", INTERNAL_ORG_ID), ("org_admin", NORTHFIELD_ID)],
+)
+def test_removal_waits_for_a_promotion(make_signed_up, role, org_id):
     player, [only] = make_signed_up("player")
     token = aal2_token(player, only)
     with ThreadPoolExecutor(max_workers=1) as threads:
         with psycopg.connect(ADMIN_URL) as conn:
             conn.execute(
-                "update users set role = 'admin', organization_id = %s"
+                "update users set role = %s, organization_id = %s"
                 " where id = %s",
-                [INTERNAL_ORG_ID, player],
+                [role, org_id, player],
             )
             removal = threads.submit(unenrol, token, only)
             time.sleep(1)

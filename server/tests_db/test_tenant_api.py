@@ -21,6 +21,7 @@ from tests_db.helpers import (
     ADMIN_URL,
     API_URL,
     email_for,
+    enrol,
     error_code,
     make_account,
 )
@@ -104,6 +105,7 @@ class World:
         make_account(conn, STUDENT, org_id=self.doomed)
         make_account(conn, WRITER, role="author", org_id=self.doomed)
         make_account(conn, ORG_ADMIN, role="org_admin", org_id=self.doomed)
+        enrol(conn, ORG_ADMIN)
         make_account(conn, KEPT_STUDENT, org_id=self.kept)
         make_account(conn, FORMER)
         for from_org, to_org, reason in (

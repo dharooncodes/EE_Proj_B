@@ -18,6 +18,7 @@ from fastapi.testclient import TestClient
 from psycopg.rows import dict_row
 
 from app.db.pool import create_pool
+from app.domain.membership import MFA_REQUIRED_ROLES
 from app.domain.terms import TERMS_VERSION
 from app.main import create_app
 from tests.helpers import SteppedUpIssuer
@@ -322,6 +323,7 @@ def build_world(db, client, issuer) -> World:
     }
     owner = account(db, "author", orgs["u1"])
     approver = account(db, "org_admin", orgs["u1"])
+    enrol(db, approver)
     published = create_case(client, issuer, owner, refs)
     move(client, issuer, owner, published, "in_review")
     move(client, issuer, approver, published, "published")
@@ -872,7 +874,7 @@ def make_cell(db, world: World, persona: str) -> Cell:
         return Cell(ANON, None, None, None)
     role, org_key = PERSONAS[persona]
     user_id = account(db, role, world.orgs[org_key] if org_key else None)
-    if role == "admin":
+    if role in MFA_REQUIRED_ROLES:
         enrol(db, user_id)
     own_session = session(db, user_id)
     return Cell(persona, user_id, own_session, note(db, own_session))

@@ -35,13 +35,13 @@ export function MfaChallenge({ onVerified }) {
   )
 }
 
-// For an admin with no authenticator yet
+// For an admin or org admin with no authenticator yet
 export function MfaSetupRequired({ onDone }) {
   return (
     <Screen
       title="Set up two-step sign-in"
-      intro="Admin accounts must use a second step, because they can see
-        every user. This takes about a minute."
+      intro="Your account can see other people's data, so it must use a
+        second step. This takes about a minute."
     >
       <MfaSetup onDone={onDone} />
     </Screen>

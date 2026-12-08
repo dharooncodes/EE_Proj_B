@@ -145,14 +145,14 @@ describe("signing in from a public page", () => {
   }
 
   // Nothing on a public page would say that setup is owed
-  it("sends an admin who owes setup to the setup screen", async () => {
+  it("sends staff who owe setup to the setup screen", async () => {
     servePlayerApi({ profile: PROFILE })
     server.use(
       http.get(apiUrl("/me"), () => refusal(403, "MFA_SETUP_REQUIRED")),
     )
     const { router } = await signInFromAbout()
     await screen.findByRole("heading", { name: "Set up two-step sign-in" })
-    expect(router.state.location.pathname).toBe("/admin")
+    expect(router.state.location.pathname).toBe("/profile")
   })
 
   // Everyone else goes back where they were
@@ -235,6 +235,7 @@ describe("guarded pages", () => {
       "JBSW Y3DP EHPK 3PXP",
     )
     expect(await a11yViolations(container)).toEqual([])
+    expect(screen.getByText(/see other people's data/)).toBeVisible()
 
     await enterCode(screen, "Turn on two-step sign-in")
     await screen.findByRole("heading", { name: /Pick your specialty/ })
@@ -309,7 +310,7 @@ describe("Profile two-step sign-in", () => {
     expect(fakeAuth.refreshSession).toHaveBeenCalled()
   })
 
-  // The /org callout reads the profile, so a change must refetch it
+  // The profile reports enrolment, so a change must refetch it
   it("refetches the profile after a removal", async () => {
     setFactors([makeFactor()])
     const { section } = await openSection()
@@ -332,10 +333,10 @@ describe("Profile two-step sign-in", () => {
     await waitFor(() => expect(reads).toBeGreaterThan(0))
   })
 
-  // An admin cannot remove their only authenticator
-  it("keeps an admin's last authenticator", async () => {
+  // Staff cannot remove their only authenticator
+  it.each(["admin", "org_admin"])("keeps the last for %s", async (role) => {
     setFactors([makeFactor()])
-    const { section } = await openSection(profileAs("admin"))
+    const { section } = await openSection(profileAs(role))
     expect(
       await section.findByRole("button", { name: "Remove Authenticator" }),
     ).toBeDisabled()

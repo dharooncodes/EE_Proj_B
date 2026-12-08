@@ -20,6 +20,7 @@ from app.db.users import (
     refresh_email,
     touch_activity,
 )
+from app.domain.membership import MFA_REQUIRED_ROLES
 from app.domain.models import Actor
 from app.domain.reports import HANDLER_ROLES
 from app.domain.terms import needs_acceptance
@@ -100,22 +101,23 @@ def current_user_id(
 
 
 # Second step for the account in row (M4). An account with a verified
-# authenticator needs an aal2 session; an admin needs both, so a token
-# from before a reset can't keep admin access. 403 rather than 401, so
-# the client asks for the code instead of signing out.
+# authenticator needs an aal2 session; an admin or org admin needs both,
+# so a token from before a reset can't keep that access. 403 rather than
+# 401, so the client asks for the code instead of signing out.
 def require_second_step(identity: Identity, row: dict) -> None:
-    unenrolled_admin = row["role"] == "admin" and not row["mfa_enrolled"]
-    if identity.aal == "aal2" and not unenrolled_admin:
+    required = row["role"] in MFA_REQUIRED_ROLES
+    if identity.aal == "aal2" and (row["mfa_enrolled"] or not required):
         return
     if row["mfa_enrolled"]:
         raise HttpError(
             403, "MFA_REQUIRED", "Enter your authenticator code to continue"
         )
-    if row["role"] == "admin":
+    if required:
         raise HttpError(
             403,
             "MFA_SETUP_REQUIRED",
-            "Admins must set up two-step sign-in",
+            "Your account must use two-step sign-in, because it can see"
+            " other people's data",
         )
 
 

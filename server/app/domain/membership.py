@@ -38,6 +38,10 @@ ORG_NOUNS = MappingProxyType(
     {"internal": "an internal org", "university": "a university"}
 )
 
+# Roles that must use two-step sign-in, because they can see other
+# people's data (M4, H20)
+MFA_REQUIRED_ROLES = frozenset({"admin", "org_admin"})
+
 # What an org admin may hand out inside their own org
 ORG_ADMIN_GRANTS = ("player", "author")
 

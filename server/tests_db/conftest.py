@@ -18,6 +18,7 @@ from tests_db.helpers import (
 )
 
 SEED_ADMIN_ID = "11111111-1111-4111-8111-000000000001"
+SEED_ORG_ADMIN_ID = "11111111-1111-4111-8111-000000000005"
 
 
 # Connection whose whole test runs in one transaction, always rolled
@@ -100,23 +101,26 @@ def committed():
             rows.clean()
 
 
-# The seed admin needs an authenticator for the API to serve it. A
-# fresh database has none, so add one for the run; a developer's own
-# is left alone.
+# The seed admin and org admin need an authenticator for the API to
+# serve them. A fresh database has none, so add them for the run; a
+# developer's own are left alone.
 @pytest.fixture(scope="session", autouse=True)
-def enrolled_seed_admin():
+def enrolled_seed_staff():
     with psycopg.connect(ADMIN_URL, autocommit=True) as conn:
-        enrolled = conn.execute(
-            "select app_private.mfa_enrolled(%s)", [SEED_ADMIN_ID]
-        ).fetchone()[0]
-        added = None if enrolled else enrol(conn, SEED_ADMIN_ID)
+        added = []
         try:
+            for user_id in (SEED_ADMIN_ID, SEED_ORG_ADMIN_ID):
+                enrolled = conn.execute(
+                    "select app_private.mfa_enrolled(%s)", [user_id]
+                ).fetchone()[0]
+                if not enrolled:
+                    added.append(enrol(conn, user_id))
             yield
         finally:
-            if added:
-                conn.execute(
-                    "delete from auth.mfa_factors where id = %s", [added]
-                )
+            conn.execute(
+                "delete from auth.mfa_factors where id = any(%s::uuid[])",
+                [added],
+            )
 
 
 # Audit rows any test writes through the API are removed after the

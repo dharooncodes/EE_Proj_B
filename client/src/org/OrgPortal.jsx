@@ -5,7 +5,6 @@
 //              retention period. Staff only; loaded on demand.
 
 import { useState } from "react"
-import { Link } from "react-router"
 import { TableScroll } from "../components/TableScroll.jsx"
 import { useProfile } from "../auth/profile.js"
 import { ConfirmDialog } from "../components/ConfirmDialog.jsx"
@@ -307,29 +306,6 @@ function Retention({ org }) {
   )
 }
 
-// Asks a university admin without two-step sign-in to set it up (M4);
-// advice only, so it stays until they do
-function TwoStepCallout() {
-  const { data: profile } = useProfile()
-  // Only org admins reach this page (ORG_ADMIN_ROLES)
-  if (!profile || profile.mfaEnrolled) return null
-  return (
-    <p
-      role="note"
-      className="rounded-xl border border-line-strong bg-panel p-4 text-sm"
-    >
-      Your account can manage your students&apos; accounts.{" "}
-      <Link
-        to="/profile#two-step"
-        className="font-semibold text-accent underline"
-      >
-        Set up two-step sign-in
-      </Link>{" "}
-      to protect them.
-    </p>
-  )
-}
-
 // The partner portal
 export function OrgPortal() {
   const org = useOwnOrg()
@@ -340,7 +316,6 @@ export function OrgPortal() {
         accent="Portal"
         subtitle={org.data?.name ?? "Your university"}
       />
-      <TwoStepCallout />
       {org.isPending && <Loading />}
       {org.isError && (
         <LoadError

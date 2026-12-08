@@ -24,6 +24,7 @@ from tests_db.helpers import (
     JOB_URL,
     WARN_DAYS,
     email_for,
+    enrol,
     error_code,
     make_account,
 )
@@ -168,6 +169,7 @@ def test_set_retention_refuses_unknown_org_and_non_admins(admin, two_orgs):
     a, _b = two_orgs
     assert error_code(admin, SET, [MISSING, ADMIN_ID, 365]) == MISSING_ORG
     make_account(admin, BOSS, role="org_admin", org_id=a)
+    enrol(admin, BOSS)
     assert error_code(admin, SET, [a, BOSS, 365]) == NOT_ADMIN
 
 
@@ -529,6 +531,7 @@ def api_org(committed):
     org = new_university(committed.conn)
     try:
         committed.account(BOSS, role="org_admin", org_id=org)
+        enrol(committed.conn, BOSS)
         committed.account(MINE, org_id=org)
         yield org
     finally:

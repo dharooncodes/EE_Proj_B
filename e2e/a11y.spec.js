@@ -21,7 +21,8 @@ const NARROW = { width: 320, height: 640 }
 const MAX_TABS = 80
 // The key the run enrolled the seed admin with, kept for the next run
 const AUTH_DIR = new URL("./.auth/", import.meta.url)
-const ADMIN_KEY = new URL("admin-totp", AUTH_DIR)
+// Seed accounts that must use two-step sign-in (M4, H20)
+const TWO_STEP = ["admin", "orgadmin"]
 
 // --- Pages ---
 
@@ -181,9 +182,10 @@ async function audit(page, { name, open }, titles) {
   })
 }
 
-// Two-step sign-in for the admin (M4): set up an authenticator the
+// Two-step sign-in for staff accounts (M4): set up an authenticator the
 // first time, enter its code after that. Both screens are checked.
-async function secondStep(page) {
+async function secondStep(page, account) {
+  const keyFile = new URL(`${account}-totp`, AUTH_DIR)
   const field = page.getByLabel(/6-digit code/)
   await expect(field).toBeVisible()
   const shown = page.getByTestId("totp-secret")
@@ -196,11 +198,11 @@ async function secondStep(page) {
     ).not.toHaveJSProperty("naturalWidth", 0)
   } else {
     expect(
-      existsSync(ADMIN_KEY),
-      "admin has an authenticator this run didn't make: run " +
+      existsSync(keyFile),
+      `${account} has an authenticator this run didn't make: run ` +
         "reset-admin-mfa.sql",
     ).toBe(true)
-    secret = readFileSync(ADMIN_KEY, "utf8").trim()
+    secret = readFileSync(keyFile, "utf8").trim()
   }
   expect.soft(await violations(page), "second step axe").toEqual([])
   await page.setViewportSize(NARROW)
@@ -214,7 +216,7 @@ async function secondStep(page) {
   await expect(field).toHaveCount(0)
   if (settingUp) {
     mkdirSync(AUTH_DIR, { recursive: true })
-    writeFileSync(ADMIN_KEY, secret)
+    writeFileSync(keyFile, secret)
   }
 }
 
@@ -226,7 +228,7 @@ async function signIn(browser, baseURL, account) {
   await page.getByLabel("Email").fill(`${account}@example.com`)
   await page.getByLabel("Password", { exact: true }).fill(PASSWORD)
   await page.getByRole("button", { name: "Sign in", exact: true }).click()
-  if (account === "admin") await secondStep(page)
+  if (TWO_STEP.includes(account)) await secondStep(page, account)
   await expect(page.getByRole("button", { name: "Account menu" })).toBeVisible()
   const state = await context.storageState()
   await context.close()

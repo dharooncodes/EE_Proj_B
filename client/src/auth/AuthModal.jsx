@@ -112,8 +112,8 @@ function useAuthForm() {
 
 // --- Views ---
 
-// True for an admin who has yet to add an authenticator (M4). Any other
-// answer, or none, leaves the destination to the page itself
+// True for staff who have yet to add a required authenticator (M4).
+// Any other answer, or none, leaves the destination to the page itself
 const owesSetup = () =>
   api("/me").then(
     () => false,
@@ -121,8 +121,8 @@ const owesSetup = () =>
   )
 
 // Email + password sign-in, then a code if the account uses two-step
-// sign-in (M4); goes to ?next= on success, except that an admin still
-// to set it up goes to /admin, as public pages would not say so
+// sign-in (M4); goes to ?next= on success, except that staff still to
+// set it up go to /profile, as public pages would not say so
 function LoginForm({ onForgot, codeStep, setCodeStep }) {
   const navigate = useNavigate()
   const [params] = useSearchParams()
@@ -154,7 +154,7 @@ function LoginForm({ onForgot, codeStep, setCodeStep }) {
         }),
       async () => {
         if (await needsCode()) setCodeStep(true)
-        else if (await owesSetup()) navigate("/admin", { replace: true })
+        else if (await owesSetup()) navigate("/profile", { replace: true })
         else finish()
       },
     )
