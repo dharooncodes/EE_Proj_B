@@ -16,7 +16,7 @@ from psycopg.rows import dict_row
 from app.db.pool import create_pool
 from app.main import create_app
 from tests.helpers import SteppedUpIssuer
-from tests_db.helpers import ADMIN_URL, API_URL, error_code, make_account
+from tests_db.helpers import ADMIN_URL, API_URL, enrol, error_code, make_account
 
 ADMIN = "11111111-1111-4111-8111-000000000001"
 AUTHOR = "11111111-1111-4111-8111-000000000002"  # Northfield
@@ -46,6 +46,7 @@ def admin_db():
 @pytest.fixture(scope="module")
 def northfield_public(admin_db):
     make_account(admin_db, SOUTH_ADMIN, role="org_admin", org_id=SOUTHBANK)
+    enrol(admin_db, SOUTH_ADMIN)
     case_id = admin_db.execute(
         """
         insert into cases

@@ -63,8 +63,8 @@ def make_account(
     return user_id
 
 
-# Give user_id a verified authenticator, as every admin the API serves
-# must have one (M4); returns its id
+# Give user_id a verified authenticator, as every admin and org admin
+# the API serves must have one (M4, H20); returns its id
 def enrol(conn, user_id: str) -> str:
     factor_id = str(uuid.uuid4())
     conn.execute(

@@ -26,6 +26,7 @@ from tests_db.test_api import (
 )
 
 INTERNAL_ORG_ID = "00000000-0000-4000-8000-000000000001"
+NORTHFIELD_ID = "00000000-0000-4000-8000-000000000002"
 
 # --- Setup ---
 
@@ -57,9 +58,11 @@ def headers(issuer, user_id: str, aal: str | None = "aal1"):
     return issuer.auth(user_id, claims=claims)
 
 
-# A committed account; admins belong to the internal org
+# A committed account; admins belong to the internal org, org admins to
+# the seed university
 def account(committed, role: str = "player") -> str:
-    org_id = INTERNAL_ORG_ID if role == "admin" else None
+    orgs = {"admin": INTERNAL_ORG_ID, "org_admin": NORTHFIELD_ID}
+    org_id = orgs.get(role)
     return committed.account(str(uuid.uuid4()), role=role, org_id=org_id)
 
 
@@ -86,11 +89,16 @@ def get(client, auth, path: str = "/me"):
 # --- Admins ---
 
 
-# An admin with no authenticator is told to set one up
-@pytest.mark.parametrize("path", ["/me", "/admin/users", "/cases"])
-def test_admin_without_factor_must_set_up(client, issuer, committed, path):
-    admin = account(committed, "admin")
-    reply = get(client, headers(issuer, admin), path)
+# An admin or org admin with no authenticator is told to set one up,
+# even on a token that says aal2
+@pytest.mark.parametrize("aal", ["aal1", "aal2"])
+@pytest.mark.parametrize("role", ["admin", "org_admin"])
+@pytest.mark.parametrize("path", ["/me", "/admin/users", "/org", "/cases"])
+def test_staff_without_factor_must_set_up(
+    client, issuer, committed, path, role, aal
+):
+    user_id = account(committed, role)
+    reply = get(client, headers(issuer, user_id, aal), path)
     assert reply == (403, "MFA_SETUP_REQUIRED")
 
 
@@ -150,7 +158,7 @@ def test_unverified_factor_is_not_enforced(client, issuer, committed):
 # own schema; POST /me needs a valid body and has its own test. The
 # password was typed just now, as by someone who stole it, so routes
 # that want a recent one get as far as the code check.
-@pytest.mark.parametrize("role", ["player", "admin"])
+@pytest.mark.parametrize("role", ["player", "admin", "org_admin"])
 def test_every_route_needs_the_code(client, issuer, committed, role):
     user_id = account(committed, role)
     factor(committed.conn, user_id)

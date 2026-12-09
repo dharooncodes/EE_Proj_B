@@ -15,7 +15,7 @@ from app.domain.models import Actor
 from app.main import create_app
 from app.services import leaderboard
 from tests.helpers import SteppedUpIssuer
-from tests_db.helpers import API_URL, email_for, error_code
+from tests_db.helpers import API_URL, email_for, enrol, error_code
 
 ADMIN_ID = "11111111-1111-4111-8111-000000000001"
 INTERNAL_ORG = "00000000-0000-4000-8000-000000000001"
@@ -90,9 +90,12 @@ class World:
 
     # A new account in org (None = public)
     def account(self, org_id: str | None = None, role: str = "player") -> str:
-        return self.committed.account(
+        user_id = self.committed.account(
             str(uuid.uuid4()), org_id=org_id, role=role
         )
+        if role == "org_admin":
+            enrol(self.committed.conn, user_id)
+        return user_id
 
     # A new player with these scored attempts, listed under a unique
     # name unless listed=False; returns (id, nickname)

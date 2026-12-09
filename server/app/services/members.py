@@ -31,6 +31,8 @@ from app.domain.audit import role_change_summary
 from app.domain.avatars import check_avatar
 from app.domain.errors import DomainError
 from app.domain.membership import (
+    MFA_REQUIRED_ROLES,
+    RANK,
     change_role,
     format_join_code,
     join,
@@ -279,6 +281,22 @@ def org_detail(pool: ConnectionPool, org_id: UUID) -> dict:
         return _org_view(row) | {"members": db.list_members(conn, org_id)}
 
 
+# Raise if role needs two-step sign-in and the account has none, unless
+# it already holds that role or a higher one: otherwise their password
+# alone could set up the first authenticator on that account (M4, H20)
+def _require_enrolled(conn: Connection, target: Actor, role: str) -> None:
+    if (
+        role in MFA_REQUIRED_ROLES
+        and RANK[target.role] < RANK[role]
+        and not mfa_enrolled(conn, target.id)
+    ):
+        raise DomainError(
+            "MFA_SETUP_FIRST",
+            "They must set up two-step sign-in before they can be an admin"
+            " or org admin",
+        )
+
+
 # Provision a university with a join code, optionally making an
 # existing account (found by email) its first org admin
 def create_org(
@@ -330,6 +348,7 @@ def create_org(
                     "That account is an internal admin; change their role"
                     " from the user list instead",
                 )
+            _require_enrolled(conn, target, "org_admin")
             to_org = Org(org_id, "university")
             _apply(
                 conn, change_role(user, target, "org_admin", to_org, utc_now())
@@ -376,17 +395,7 @@ def place_user(
             raise DomainError(
                 "LAST_ADMIN", "The platform needs at least one internal admin"
             )
-        # Otherwise their password alone could set up the first
-        # authenticator on an admin account (M4)
-        if (
-            role == "admin"
-            and target.role != "admin"
-            and not mfa_enrolled(conn, target_id)
-        ):
-            raise DomainError(
-                "MFA_SETUP_FIRST",
-                "They must set up two-step sign-in before they can be an admin",
-            )
+        _require_enrolled(conn, target, role)
         _apply(conn, change)
         return db.find_profile(conn, target_id)
 

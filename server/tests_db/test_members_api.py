@@ -14,7 +14,7 @@ from app.domain.terms import TERMS_VERSION
 from app.main import create_app
 from tests.helpers import SteppedUpIssuer
 from tests.images import make_image
-from tests_db.helpers import ADMIN_URL, API_URL
+from tests_db.helpers import ADMIN_URL, API_URL, enrol
 
 # --- Seed accounts and orgs (supabase/seed.sql) ---
 
@@ -422,6 +422,7 @@ def test_stats(as_, admin_db):
 
 # Provision a university and make an existing account its org admin
 def test_create_org(as_, admin_db):
+    enrol(admin_db, LONER)
     res = as_(ADMIN).post(
         "/admin/orgs",
         {

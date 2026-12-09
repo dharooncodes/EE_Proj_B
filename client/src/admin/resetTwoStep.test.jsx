@@ -1,7 +1,7 @@
 // Author:      Wajid Ali Saleem Chaudhry
 // Description: Tests for two-step sign-in around the staff pages (M4):
-//              the command centre's column and reset, its audit row,
-//              the university admin's callout and the Profile link.
+//              the command centre's column and reset, its audit row
+//              and the link to the Profile section.
 
 import { screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
@@ -177,50 +177,6 @@ describe("the command centre's two-step column", () => {
       "Reset two-step sign-in",
       "1 authenticator removed, 2 sessions ended",
     ])
-  })
-})
-
-// The partner portal for this profile
-function servePortal(profile) {
-  servePlayerApi({ profile })
-  server.use(
-    http.get(apiUrl("/org"), () =>
-      HttpResponse.json({
-        id: "o1",
-        name: "Northfield University",
-        type: "university",
-        joinCode: "NRTH-FD26",
-        joinCodeRotatedAt: null,
-        memberCount: 1,
-        roleCounts: { org_admin: 1 },
-        retentionIdleDays: null,
-        effectiveIdleDays: 730,
-        leaderboardEnabled: false,
-      }),
-    ),
-    http.get(apiUrl("/org/members"), () => HttpResponse.json([])),
-  )
-}
-
-const CALLOUT_LINK = { name: "Set up two-step sign-in" }
-
-describe("the university admin's callout", () => {
-  // An org admin without it is pointed at Profile
-  it("links to the setup until it is done", async () => {
-    servePortal(profileAs("org_admin"))
-    renderRoute("/org", signedIn)
-    expect(await screen.findByRole("link", CALLOUT_LINK)).toHaveAttribute(
-      "href",
-      "/profile#two-step",
-    )
-  })
-
-  // Once set up there is nothing to ask
-  it("is gone once it is set up", async () => {
-    servePortal({ ...profileAs("org_admin"), mfaEnrolled: true })
-    renderRoute("/org", signedIn)
-    await screen.findByRole("heading", { name: "Members" })
-    expect(screen.queryByRole("link", CALLOUT_LINK)).toBeNull()
   })
 })
 

@@ -20,9 +20,7 @@ const DATE = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium" })
 // What the section adds for this role
 const ADVICE = {
   admin: "Admin accounts must keep at least one authenticator.",
-  org_admin:
-    "Recommended for university admins, because you can manage your " +
-    "students' accounts.",
+  org_admin: "University admin accounts must keep at least one authenticator.",
 }
 
 // One authenticator with its Remove button
@@ -70,7 +68,7 @@ export function TwoStepSection({ profile }) {
   // Fetch the list again after a change
   const reload = () => queryClient.invalidateQueries({ queryKey: FACTORS_KEY })
 
-  // The profile says whether two-step is set up (the /org callout)
+  // The profile says whether two-step is set up
   const reloadProfile = () =>
     queryClient.invalidateQueries({ queryKey: PROFILE_KEY })
 
@@ -113,7 +111,8 @@ export function TwoStepSection({ profile }) {
   }
 
   const list = factors.data ?? []
-  const lastAdmin = profile.role === "admin" && list.length === 1
+  const lastRequired =
+    ["admin", "org_admin"].includes(profile.role) && list.length === 1
 
   return (
     <section
@@ -143,7 +142,7 @@ export function TwoStepSection({ profile }) {
             <FactorRow
               key={factor.id}
               factor={factor}
-              locked={lastAdmin}
+              locked={lastRequired}
               onRemove={setRemoving}
             />
           ))}

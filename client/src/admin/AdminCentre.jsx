@@ -143,7 +143,8 @@ function ProvisionDialog({ open, onClose }) {
               First org admin&apos;s email (optional)
             </label>
             <p className="text-xs text-muted">
-              Must be an existing account; they become its org admin.
+              Must be an existing account with two-step sign-in turned on; they
+              become its org admin.
             </p>
             <input
               id={emailId}

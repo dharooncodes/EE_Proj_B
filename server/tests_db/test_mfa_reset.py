@@ -13,7 +13,14 @@ from app.db.pool import create_pool
 from app.main import create_app
 from tests.helpers import TestIssuer
 from tests_db.helpers import API_URL, email_for, error_code
-from tests_db.test_mfa import INTERNAL_ORG_ID, account, factor, get, headers
+from tests_db.test_mfa import (
+    INTERNAL_ORG_ID,
+    NORTHFIELD_ID,
+    account,
+    factor,
+    get,
+    headers,
+)
 
 RESET_SQL = "select app_private.reset_mfa(%s, %s)"
 
@@ -158,6 +165,17 @@ def test_reset_admin_loses_access_at_once(client, issuer, committed):
     assert reply == (403, "MFA_SETUP_REQUIRED")
 
 
+# A reset org admin must set up again too
+def test_reset_org_admin_must_set_up_again(client, issuer, committed):
+    admin = enrolled_admin(committed)
+    boss = account(committed, "org_admin")
+    factor(committed.conn, boss)
+    held = headers(issuer, boss, "aal2")
+    assert get(client, held, "/org") == (200, None)
+    assert reset(client, typed(issuer, admin), boss).status_code == 200
+    assert get(client, held, "/org") == (403, "MFA_SETUP_REQUIRED")
+
+
 # A password typed over 10 minutes ago is not enough
 def test_reset_needs_a_recent_password(client, issuer, committed):
     admin = enrolled_admin(committed)
@@ -176,6 +194,9 @@ def test_only_internal_admins_reset(client, issuer, committed, role):
     caller = committed.account(str(uuid.uuid4()), role=role, org_id=org_id)
     target = account(committed)
     factor(committed.conn, target)
+    # So the role check answers, not the second step
+    if role == "org_admin":
+        factor(committed.conn, caller)
     res = reset(client, typed(issuer, caller), target)
     assert error_of(res) == (403, "FORBIDDEN")
     assert count(committed.conn, "auth.mfa_factors", "user_id", target) == 1
@@ -251,12 +272,14 @@ def test_enrolment_is_reported(client, issuer, committed):
         assert [u["mfaEnrolled"] for u in page["users"]] == [enrolled]
 
 
-# --- Becoming an admin ---
+# --- Becoming an admin or org admin ---
+
+STAFF_ORGS = {"admin": INTERNAL_ORG_ID, "org_admin": NORTHFIELD_ID}
 
 
-# Ask to place target in the internal org as an admin
-def promote(client, auth, target: str):
-    body = {"role": "admin", "organizationId": INTERNAL_ORG_ID}
+# Ask to place target in this role, in the org that role belongs to
+def promote(client, auth, target: str, role: str = "admin"):
+    body = {"role": role, "organizationId": STAFF_ORGS[role]}
     return client.patch(f"/admin/users/{target}", json=body, headers=auth)
 
 
@@ -268,28 +291,63 @@ def role_of(conn, user_id: str) -> str:
 
 
 # Without a verified factor the promotion is refused and nothing moves
+@pytest.mark.parametrize("role", ["admin", "org_admin"])
 @pytest.mark.parametrize("status", [None, "unverified"])
-def test_promotion_needs_two_step(client, issuer, committed, status):
+def test_promotion_needs_two_step(client, issuer, committed, status, role):
     admin = enrolled_admin(committed)
     player = account(committed)
     if status:
         factor(committed.conn, player, status)
-    res = promote(client, headers(issuer, admin, "aal2"), player)
+    res = promote(client, headers(issuer, admin, "aal2"), player, role)
     assert error_of(res) == (409, "MFA_SETUP_FIRST")
     assert role_of(committed.conn, player) == "player"
 
 
 # With one, it goes through; demoting never asks
-def test_enrolled_account_can_become_admin(client, issuer, committed):
+@pytest.mark.parametrize("role", ["admin", "org_admin"])
+def test_enrolled_account_can_be_promoted(client, issuer, committed, role):
     admin = enrolled_admin(committed)
     player = account(committed)
     factor(committed.conn, player)
     auth = headers(issuer, admin, "aal2")
-    assert promote(client, auth, player).status_code == 200
-    assert role_of(committed.conn, player) == "admin"
+    assert promote(client, auth, player, role).status_code == 200
+    assert role_of(committed.conn, player) == role
     demoted = client.patch(
         f"/admin/users/{player}",
         json={"role": "player", "organizationId": None},
         headers=auth,
     )
     assert demoted.status_code == 200
+
+
+# A step up from org admin to admin still needs it
+def test_org_admin_needs_two_step_to_become_admin(client, issuer, committed):
+    admin = enrolled_admin(committed)
+    boss = account(committed, "org_admin")
+    res = promote(client, headers(issuer, admin, "aal2"), boss)
+    assert error_of(res) == (409, "MFA_SETUP_FIRST")
+    assert role_of(committed.conn, boss) == "org_admin"
+
+
+# A step down is not asked, with or without an authenticator
+def test_admin_can_become_org_admin(client, issuer, committed):
+    admin = enrolled_admin(committed)
+    colleague = account(committed, "admin")
+    auth = headers(issuer, admin, "aal2")
+    res = promote(client, auth, colleague, "org_admin")
+    assert res.status_code == 200
+    assert role_of(committed.conn, colleague) == "org_admin"
+
+
+# Naming a first org admin on a new university needs it too, and a
+# refusal creates no university
+def test_new_org_admin_needs_two_step(client, issuer, committed):
+    admin = enrolled_admin(committed)
+    player = account(committed)
+    name = f"Unenrolled School {player}"
+    body = {"name": name, "orgAdminEmail": email_for(player)}
+    auth = headers(issuer, admin, "aal2")
+    res = client.post("/admin/orgs", json=body, headers=auth)
+    assert error_of(res) == (409, "MFA_SETUP_FIRST")
+    assert count(committed.conn, "organizations", "name", name) == 0
+    assert role_of(committed.conn, player) == "player"
