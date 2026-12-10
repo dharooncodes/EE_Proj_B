@@ -136,13 +136,13 @@ def test_delete_stays_open(stale, client, issuer):
 # Raising the minimum age asks everyone below it again
 def test_raised_minimum_asks_again(committed, me, app):
     committed.account(ME)
-    app.state.min_age = 18
+    app.state.min_age = 21
     profile = me("GET", "/me").json()
-    assert (profile["needsTermsAcceptance"], profile["minAge"]) == (True, 18)
+    assert (profile["needsTermsAcceptance"], profile["minAge"]) == (True, 21)
     assert code_of(me("GET", "/me/stats")) == "TERMS_OUTDATED"
 
     # The screen confirms the minimum the profile gave it
-    res = me("POST", "/me/accept-terms", ACCEPT | {"confirmedMinAge": 18})
+    res = me("POST", "/me/accept-terms", ACCEPT | {"confirmedMinAge": 21})
     assert res.json()["needsTermsAcceptance"] is False
 
 
@@ -152,7 +152,7 @@ def test_raised_minimum_asks_again(committed, me, app):
 # Accepting the current terms opens the app and adds a history row,
 # keeping the old one
 def test_accept_again(stale, me):
-    res = me("POST", "/me/accept-terms", ACCEPT | {"confirmedMinAge": 16})
+    res = me("POST", "/me/accept-terms", ACCEPT | {"confirmedMinAge": 18})
     assert res.status_code == 200
     body = res.json()
     assert (body["termsVersion"], body["needsTermsAcceptance"]) == (
@@ -166,12 +166,12 @@ def test_accept_again(stale, me):
         " from users where id = %s",
         [ME],
     ).fetchone()
-    assert row == {"confirmed_min_age": 16, "at": True}
+    assert row == {"confirmed_min_age": 18, "at": True}
     # The first row is the profile's creation, on the current terms,
     # before the test made them old
     assert history(stale.conn) == [
-        {"terms_version": TERMS_VERSION, "confirmed_min_age": 16},
-        {"terms_version": TERMS_VERSION, "confirmed_min_age": 16},
+        {"terms_version": TERMS_VERSION, "confirmed_min_age": 18},
+        {"terms_version": TERMS_VERSION, "confirmed_min_age": 18},
     ]
 
 
@@ -180,12 +180,13 @@ def test_accept_again(stale, me):
     ("body", "expected"),
     [
         (
-            ACCEPT | {"termsVersion": OLD_TERMS, "confirmedMinAge": 16},
+            ACCEPT | {"termsVersion": OLD_TERMS, "confirmedMinAge": 18},
             (409, "TERMS_CHANGED"),
         ),
         (ACCEPT | {"confirmedMinAge": 13}, (403, "AGE_REQUIREMENT")),
+        (ACCEPT | {"confirmedMinAge": 17}, (403, "AGE_REQUIREMENT")),
         (
-            ACCEPT | {"acceptedTerms": False, "confirmedMinAge": 16},
+            ACCEPT | {"acceptedTerms": False, "confirmedMinAge": 18},
             (400, "INVALID_INPUT"),
         ),
     ],
@@ -200,7 +201,7 @@ def test_refused_acceptance(stale, me, body, expected):
 # Accepting with nothing owed changes nothing and adds no history
 def test_accept_when_current_is_a_no_op(committed, me):
     committed.account(ME)
-    res = me("POST", "/me/accept-terms", ACCEPT | {"confirmedMinAge": 16})
+    res = me("POST", "/me/accept-terms", ACCEPT | {"confirmedMinAge": 18})
     assert res.json()["needsTermsAcceptance"] is False
     assert len(history(committed.conn)) == 1
 
@@ -208,13 +209,13 @@ def test_accept_when_current_is_a_no_op(committed, me):
 # Without a profile there is nothing to accept again: sign up first
 def test_accept_needs_a_profile(committed, me):
     committed.account(ME, profile=False)
-    res = me("POST", "/me/accept-terms", ACCEPT | {"confirmedMinAge": 16})
+    res = me("POST", "/me/accept-terms", ACCEPT | {"confirmedMinAge": 18})
     assert code_of(res) == "PROFILE_REQUIRED"
 
 
 # The export lists every acceptance (L1)
 def test_export_lists_acceptances(stale, me):
-    me("POST", "/me/accept-terms", ACCEPT | {"confirmedMinAge": 16})
+    me("POST", "/me/accept-terms", ACCEPT | {"confirmedMinAge": 18})
     export = me("GET", "/me/export").json()
     versions = [row["termsVersion"] for row in export["termsAcceptances"]]
     assert versions == [TERMS_VERSION, TERMS_VERSION]

@@ -29,18 +29,18 @@ def test_stale_version():
 
 # Current terms and an age at or over the minimum: nothing to ask
 def test_up_to_date():
-    assert not needs_acceptance(TERMS_VERSION, 16, 16)
-    assert not needs_acceptance(TERMS_VERSION, 18, 16)
+    assert not needs_acceptance(TERMS_VERSION, 18, 18)
+    assert not needs_acceptance(TERMS_VERSION, 21, 18)
 
 
 # Old or unrecorded terms, no age on record, or a raised minimum age
 @pytest.mark.parametrize(
     ("version", "age", "minimum"),
     [
-        ("2026-01-01", 16, 16),
-        (None, 16, 16),
-        (TERMS_VERSION, None, 16),
-        (TERMS_VERSION, 16, 18),
+        ("2026-01-01", 18, 18),
+        (None, 18, 18),
+        (TERMS_VERSION, None, 18),
+        (TERMS_VERSION, 18, 21),
     ],
 )
 def test_must_accept_again(version, age, minimum):

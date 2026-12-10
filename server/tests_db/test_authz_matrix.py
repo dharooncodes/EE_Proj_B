@@ -497,7 +497,7 @@ ROWS = [
             {
                 "acceptedTerms": True,
                 "termsVersion": TERMS,
-                "confirmedMinAge": 16,
+                "confirmedMinAge": 18,
             }
         ),
     ),
@@ -511,7 +511,7 @@ ROWS = [
             {
                 "acceptedTerms": True,
                 "termsVersion": TERMS,
-                "confirmedMinAge": 16,
+                "confirmedMinAge": 18,
             }
         ),
     ),

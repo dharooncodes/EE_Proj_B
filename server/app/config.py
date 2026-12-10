@@ -20,7 +20,7 @@ class AuthSettings:
 
 # Everything the server needs to start. api_docs serves the
 # interactive API docs — for local development only (API_DOCS=1).
-# min_age is the sign-up age gate (MIN_AGE, default 16, never < 13).
+# min_age is the sign-up age gate (MIN_AGE, default 18, never < 13).
 @dataclass(frozen=True)
 class Settings:
     database_url: str

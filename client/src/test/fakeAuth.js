@@ -20,7 +20,7 @@ export function makeSession({ accepted = true } = {}) {
         ? {
             accepted_terms: true,
             terms_version: TERMS_VERSION,
-            age_confirmed: 16,
+            age_confirmed: 18,
           }
         : {},
     },

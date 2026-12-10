@@ -6,8 +6,10 @@ from app.domain.errors import DomainError
 
 # No deployment may set a lower minimum (UK/EU Article 8, US COPPA)
 MIN_AGE_FLOOR = 13
-# The default minimum: the EU age of digital consent (decision 4)
-DEFAULT_MIN_AGE = 16
+# The default minimum: 18+ for everyone (decision D-A, compliance H9)
+# MIN_AGE may go above 18 but not below it: the sign-up hook
+# requires 18 whatever the API setting says
+DEFAULT_MIN_AGE = 18
 
 
 # The configured minimum age, or ValueError if it is below the floor

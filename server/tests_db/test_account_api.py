@@ -129,7 +129,7 @@ def test_leftover_token_after_deletion(client, issuer, committed):
         json={
             "acceptedTerms": True,
             "termsVersion": TERMS,
-            "confirmedMinAge": 16,
+            "confirmedMinAge": 18,
         },
         headers=auth,
     )

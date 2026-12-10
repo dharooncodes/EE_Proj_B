@@ -9,7 +9,7 @@ from app.domain.errors import DomainError
 # privacy, terms, cookie or DPA page or the disclaimer changes, not
 # the accessibility statement (signed-in users then accept again, L1).
 # supabase/seed.sql names the same version for the seed accounts.
-TERMS_VERSION = "2026-12-04-draft"
+TERMS_VERSION = "2026-12-10-draft"
 
 
 # Raise unless the user accepted the current version (a stale page
