@@ -27,8 +27,8 @@
     "node": ">=20"
   },
   "devDependencies": {
-    "concurrently": "^10.0.7",
-    "prettier": "^3.10.1",
-    "supabase": "^3.4.0"
+    "concurrently": "^10.1.0",
+    "prettier": "^3.10.2",
+    "supabase": "^3.5.0"
   }
 }
