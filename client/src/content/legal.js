@@ -10,7 +10,7 @@
 // Must equal server/app/domain/terms.py TERMS_VERSION; bump both when
 // the privacy, terms, cookie or DPA page or the disclaimer changes. The
 // accessibility statement is not something users accept: no bump.
-export const TERMS_VERSION = "2026-12-04-draft"
+export const TERMS_VERSION = "2026-12-10-draft"
 
 // Shown in square brackets wherever a lawyer or the company must fill
 // something in
@@ -54,7 +54,7 @@ export const LEGAL_PAGES = {
             "board are shown the nickname and points and nothing else; " +
             "a university's board is seen only by its own members.",
           "Records: each time you accepted these terms and which " +
-            "version, and that you confirmed you are 16 or over. We never " +
+            "version, and that you confirmed you are 18 or over. We never " +
             "ask for your date of birth.",
           "Two-step sign-in, if you turn it on: your authenticator's " +
             "name and its secret key. Staff can see whether it is on, " +
@@ -178,7 +178,7 @@ export const LEGAL_PAGES = {
       {
         heading: "Who can use it",
         items: [
-          "You must be 16 or over.",
+          "You must be 18 or over.",
           "One account per person. Keep your password to yourself.",
           "University accounts are also subject to your university's " +
             "rules.",

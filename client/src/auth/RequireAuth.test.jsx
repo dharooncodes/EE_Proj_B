@@ -16,7 +16,7 @@ import { TERMS_VERSION } from "../content/legal.js"
 const CREATED = {
   acceptedTerms: true,
   termsVersion: TERMS_VERSION,
-  confirmedMinAge: 16,
+  confirmedMinAge: 18,
 }
 
 const PROFILE = { id: "u1", role: "player", organizationId: null }
@@ -92,7 +92,7 @@ describe("RequireAuth", () => {
     )
     expect(proceed).toBeDisabled()
     await userEvent.click(
-      screen.getByRole("checkbox", { name: "I am 16 or over." }),
+      screen.getByRole("checkbox", { name: "I am 18 or over." }),
     )
     await userEvent.click(proceed)
     await screen.findByRole("heading", { name: /Pick your specialty/ })
@@ -118,7 +118,7 @@ describe("RequireAuth", () => {
         HttpResponse.json({
           ...PROFILE,
           email: "p@example.com",
-          minAge: 18,
+          minAge: 21,
           needsTermsAcceptance: accepted.length === 0,
         }),
       ),
@@ -136,11 +136,11 @@ describe("RequireAuth", () => {
       screen.getByRole("checkbox", { name: /accept the disclaimer/ }),
     )
     await userEvent.click(
-      screen.getByRole("checkbox", { name: "I am 18 or over." }),
+      screen.getByRole("checkbox", { name: "I am 21 or over." }),
     )
     await userEvent.click(screen.getByRole("button", { name: "Continue" }))
     await screen.findByRole("heading", { name: /Pick your specialty/ })
-    expect(accepted).toEqual([{ ...CREATED, confirmedMinAge: 18 }])
+    expect(accepted).toEqual([{ ...CREATED, confirmedMinAge: 21 }])
   })
 
   // The server's minimum is higher than the one shown: say so, no profile
@@ -157,7 +157,7 @@ describe("RequireAuth", () => {
           {
             error: {
               code: "AGE_REQUIREMENT",
-              message: "You must be 18 or over to use Diagnosis Unknown",
+              message: "You must be 21 or over to use Diagnosis Unknown",
             },
           },
           { status: 403 },
@@ -166,7 +166,7 @@ describe("RequireAuth", () => {
     )
     renderRoute("/disciplines", { session: makeSession() })
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      "You must be 18 or over",
+      "You must be 21 or over",
     )
     screen.getByRole("button", { name: "Continue" })
   })

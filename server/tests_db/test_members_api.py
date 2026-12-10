@@ -83,7 +83,7 @@ def create_accounts(admin_db):
               id, organization_id, role, email, display_name,
               accepted_terms_at, terms_version, age_confirmed_at,
               confirmed_min_age
-            ) values (%s, %s, %s, %s, %s, now(), %s, now(), 16)
+            ) values (%s, %s, %s, %s, %s, now(), %s, now(), 18)
             """,
             [user_id, org, role, email, name, TERMS_VERSION],
         )

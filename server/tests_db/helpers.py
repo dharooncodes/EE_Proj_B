@@ -57,7 +57,7 @@ def make_account(
         conn.execute(
             "insert into users (id, role, organization_id, accepted_terms_at,"
             " email, terms_version, age_confirmed_at, confirmed_min_age)"
-            " values (%s, %s, %s, now(), %s, %s, now(), 16)",
+            " values (%s, %s, %s, now(), %s, %s, now(), 18)",
             [user_id, role, org_id, email, TERMS_VERSION],
         )
     return user_id

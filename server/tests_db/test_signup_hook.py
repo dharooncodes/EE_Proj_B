@@ -23,7 +23,7 @@ CALL = "select app_private.before_user_created(%s) as reply"
 CONSENT = {
     "accepted_terms": True,
     "terms_version": TERMS_VERSION,
-    "age_confirmed": 16,
+    "age_confirmed": 18,
 }
 
 
@@ -48,8 +48,8 @@ def test_consent_is_accepted(admin, extra):
         "yes",
         CONSENT | {"accepted_terms": False},
         CONSENT | {"accepted_terms": "true"},
-        CONSENT | {"age_confirmed": 15},
-        CONSENT | {"age_confirmed": "16"},
+        CONSENT | {"age_confirmed": 17},
+        CONSENT | {"age_confirmed": "18"},
         CONSENT | {"age_confirmed": None},
         CONSENT | {"terms_version": "  "},
         CONSENT | {"terms_version": "x" * 41},

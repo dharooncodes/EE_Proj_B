@@ -41,7 +41,7 @@ describe("register", () => {
     )
     expect(submit).toBeDisabled()
     await user.click(
-      within(dialog).getByRole("checkbox", { name: "I am 16 or over." }),
+      within(dialog).getByRole("checkbox", { name: "I am 18 or over." }),
     )
     expect(submit).toBeDisabled()
 
@@ -60,7 +60,7 @@ describe("register", () => {
       within(dialog).getByRole("checkbox", { name: /accept the disclaimer/ }),
     )
     await user.click(
-      within(dialog).getByRole("checkbox", { name: "I am 16 or over." }),
+      within(dialog).getByRole("checkbox", { name: "I am 18 or over." }),
     )
     await user.click(
       within(dialog).getByRole("button", { name: "Complete CAPTCHA" }),
@@ -79,7 +79,7 @@ describe("register", () => {
         data: {
           accepted_terms: true,
           terms_version: TERMS_VERSION,
-          age_confirmed: 16,
+          age_confirmed: 18,
         },
       },
     })
@@ -187,7 +187,7 @@ describe("modal", () => {
       within(modal("Sign in")).getByRole("tab", { name: "Register" }),
     )
     within(modal("Register")).getByRole("checkbox", {
-      name: "I am 16 or over.",
+      name: "I am 18 or over.",
     })
 
     await user.click(

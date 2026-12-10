@@ -12,10 +12,10 @@ ENV = {
 }
 
 
-# Defaults: no API docs, minimum age 16; the JWKS URL loses the slash
+# Defaults: no API docs, minimum age 18; the JWKS URL loses the slash
 def test_settings_defaults():
     settings = load_settings(ENV)
-    assert settings.min_age == 16
+    assert settings.min_age == 18
     assert settings.api_docs is False
     assert settings.auth.issuer == "http://127.0.0.1:54321/auth/v1"
 

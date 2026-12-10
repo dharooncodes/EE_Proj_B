@@ -261,7 +261,7 @@ def test_repeat_sign_up_needs_the_code(client, issuer, committed):
     body = {
         "acceptedTerms": True,
         "termsVersion": TERMS_VERSION,
-        "confirmedMinAge": 16,
+        "confirmedMinAge": 18,
     }
     res = client.post("/me", json=body, headers=headers(issuer, player))
     assert res.status_code == 403
