@@ -24,7 +24,7 @@ class NewReport(ApiModel):
 
 
 class ResolveReport(ApiModel):
-    note: text(500) | None = None
+    note: text(500) | None = None  # the reporter sees it in their export
 
 
 # --- Responses ---

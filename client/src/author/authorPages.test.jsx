@@ -740,6 +740,7 @@ describe("Case editor: clinical review (H6)", () => {
     serveAuthor({
       doc: {
         ...DOC,
+        status: "published",
         canRecordReview: false,
         clinicalReviewerName: "Dr Ada",
         clinicalReviewerCredentials: "MRCP",
@@ -752,6 +753,9 @@ describe("Case editor: clinical review (H6)", () => {
     await editorReady()
     const panel = screen.getByRole("region", { name: "Clinical review" })
     expect(within(panel).getByText(/Was due by/)).toBeInTheDocument()
+    expect(
+      within(panel).getByText(/only an admin can change its review/),
+    ).toBeInTheDocument()
     expect(
       within(panel).queryByRole("button", { name: "Save review" }),
     ).toBeNull()

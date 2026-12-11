@@ -34,6 +34,7 @@ function ResolveDialog({ report, onClose }) {
   const [note, setNote] = useState("")
   const resolve = useResolveReport()
   const noteId = useId()
+  const helpId = useId()
 
   // Close and clear
   const close = () => {
@@ -58,10 +59,14 @@ function ResolveDialog({ report, onClose }) {
       >
         <div className="space-y-1">
           <label htmlFor={noteId} className="text-sm font-bold">
-            Note for other admins (optional)
+            Note (optional)
           </label>
+          <p id={helpId} className="text-xs text-muted">
+            The person who reported this can see the note in their data export.
+          </p>
           <textarea
             id={noteId}
+            aria-describedby={helpId}
             rows={3}
             maxLength={NOTE_MAX}
             value={note}

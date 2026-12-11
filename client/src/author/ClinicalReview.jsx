@@ -91,6 +91,11 @@ export function ClinicalReview({ doc }) {
         <ReviewStateChip state={doc.reviewState} />
       </div>
       <ReviewSummary doc={doc} />
+      {!doc.canRecordReview && doc.status !== "draft" && (
+        <p className="text-sm text-muted">
+          Once a case is submitted, only an admin can change its review.
+        </p>
+      )}
       {doc.canRecordReview && (
         <form onSubmit={submit} className="space-y-3">
           <p className="text-xs text-muted">

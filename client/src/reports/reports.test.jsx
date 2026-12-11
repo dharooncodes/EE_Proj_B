@@ -150,16 +150,17 @@ describe("Report queue", () => {
     expect(await a11yViolations(container)).toEqual([])
   })
 
-  // Resolving sends the note
+  // Resolving sends the note, after warning who else can read it
   it("resolves with a note", async () => {
     const { moves } = serveQueue()
     renderWithQuery(<ReportQueue />)
     await user.click(await screen.findByRole("button", { name: "Resolve" }))
     const dialog = await screen.findByRole("dialog")
-    await user.type(
-      within(dialog).getByLabelText("Note for other admins (optional)"),
-      "Fixed",
+    const note = within(dialog).getByLabelText("Note (optional)")
+    expect(note).toHaveAccessibleDescription(
+      "The person who reported this can see the note in their data export.",
     )
+    await user.type(note, "Fixed")
     await user.click(within(dialog).getByRole("button", { name: "Resolve" }))
     await vi.waitFor(() =>
       expect(moves).toEqual([["r1", "resolve", { note: "Fixed" }]]),

@@ -61,7 +61,8 @@ def list_reports(
     return reports.queue(pool, user, status, page)
 
 
-# Mark a report resolved, with an optional note for other handlers
+# Mark a report resolved, with an optional note. Handlers see it, and
+# so does the reporter in their data export.
 @router.post("/reports/{report_id}/resolve", response_model=ReportItem)
 def resolve_report(
     body: ResolveReport,

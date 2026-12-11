@@ -587,11 +587,6 @@ def test_clinical_review_required_to_publish(as_, refs):
     path = f"/author/cases/{case_id}"
     assert case["reviewState"] == "missing"
     assert case["canRecordReview"] is True
-    move(as_, AUTHOR, case_id, "in_review")
-    publish = {"to": "published", "attestNoPatientData": True}
-    res = as_(ORG_ADMIN).post(f"{path}/status", publish)
-    assert error_of(res) == (409, "CLINICAL_REVIEW_REQUIRED")
-
     url = f"{path}/clinical-review"
     tomorrow = today() + timedelta(days=1)
     assert error_of(as_(AUTHOR).put(url, review_body(tomorrow))) == (
@@ -608,8 +603,15 @@ def test_clinical_review_required_to_publish(as_, refs):
     )
     assert error_of(as_(RIVAL).put(url, review_body())) == (404, "NOT_FOUND")
 
-    # An author records it while the case is in review
-    reviewed = review(as_, AUTHOR, case_id)
+    move(as_, AUTHOR, case_id, "in_review")
+    publish = {"to": "published", "attestNoPatientData": True}
+    res = as_(ORG_ADMIN).post(f"{path}/status", publish)
+    assert error_of(res) == (409, "CLINICAL_REVIEW_REQUIRED")
+
+    # Once submitted, only an admin records it
+    res = as_(AUTHOR).put(url, review_body())
+    assert error_of(res) == (403, "REVIEW_LOCKED")
+    reviewed = review(as_, ORG_ADMIN, case_id)
     assert reviewed["clinicalReviewerName"] == "Dr Ada Reviewer"
     assert reviewed["clinicalReviewedOn"] == today().isoformat()
     assert reviewed["reviewState"] == "current"
@@ -685,6 +687,28 @@ def test_overdue_review_flag_and_re_review(as_, refs, admin_db):
     renewed = review(as_, ORG_ADMIN, case_id)
     assert renewed["reviewState"] == "current"
     assert renewed["status"] == "published"
+
+
+# An author's recorded review is frozen once they submit the case,
+# and again after publishing; the university admin can still change it
+def test_author_cannot_change_review_after_submit(as_, refs):
+    case = create(as_, AUTHOR, ready_doc(refs))
+    case_id = case["id"]
+    path = f"/author/cases/{case_id}"
+    url = f"{path}/clinical-review"
+    review(as_, AUTHOR, case_id)
+    other = review_body(reviewerName="Dr Other")
+
+    move(as_, AUTHOR, case_id, "in_review")
+    assert error_of(as_(AUTHOR).put(url, other)) == (403, "REVIEW_LOCKED")
+    assert as_(AUTHOR).get(path).json()["canRecordReview"] is False
+    assert as_(ORG_ADMIN).get(path).json()["canRecordReview"] is True
+
+    move(as_, ORG_ADMIN, case_id, "published")
+    assert error_of(as_(AUTHOR).put(url, other)) == (403, "REVIEW_LOCKED")
+    renewed = as_(ORG_ADMIN).put(url, other)
+    assert renewed.status_code == 200, renewed.text
+    assert renewed.json()["clinicalReviewerName"] == "Dr Other"
 
 
 # Staff list rows carry the review state and due date

@@ -66,7 +66,8 @@ def check_publishable_review(case: CaseForReview, today: date) -> None:
 
 
 # Raise unless this actor may record the case's review: staff of the
-# owning org, or an internal admin for any case
+# owning org, or an internal admin for any case. Authors only while it
+# is a draft; once submitted it takes an org_admin or admin.
 def assert_can_record_review(case: CaseForReview, actor: Actor) -> None:
     if actor.role not in REVIEW_ROLES:
         raise DomainError("FORBIDDEN", "Only staff can record a review")
@@ -74,3 +75,8 @@ def assert_can_record_review(case: CaseForReview, actor: Actor) -> None:
         case.organization_id
     ):
         raise DomainError("FORBIDDEN", "Case belongs to another org")
+    if actor.role == "author" and case.status != "draft":
+        raise DomainError(
+            "REVIEW_LOCKED",
+            "Once a case is submitted, only an admin can change its review",
+        )

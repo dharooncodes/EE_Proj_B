@@ -84,8 +84,8 @@ export const useGivePublicConsent = (id) =>
     }),
   )
 
-// Record who clinically reviewed the case and when (H6); allowed in
-// any status, so a published case can be re-reviewed in place
+// Record who clinically reviewed the case and when (H6). Authors only
+// on drafts; admins can re-review a published case in place
 export const useRecordClinicalReview = (id) =>
   useCaseWrite(({ name, credentials, reviewedOn }) =>
     api(`/author/cases/${id}/clinical-review`, {
