@@ -3,6 +3,7 @@
 #              arithmetic, overdue state, valid review dates and who
 #              may record a review.
 
+from dataclasses import replace
 from datetime import date
 
 import pytest
@@ -98,7 +99,29 @@ def test_invalid_review_dates(reviewed_on, changed_on, code):
     ],
 )
 def test_staff_may_record(actor):
-    assert_can_record_review(CASE, actor)
+    assert_can_record_review(replace(CASE, status="draft"), actor)
+
+
+# Admins may still record once the case is submitted or live
+@pytest.mark.parametrize("status", ["in_review", "published"])
+@pytest.mark.parametrize(
+    "actor",
+    [
+        Actor("u2", "org_admin", UNI),
+        Actor("u3", "admin", "org-internal"),
+    ],
+)
+def test_admins_may_record_after_submit(actor, status):
+    assert_can_record_review(replace(CASE, status=status), actor)
+
+
+# An author's say over the review ends when the case is submitted
+@pytest.mark.parametrize("status", ["in_review", "published"])
+def test_author_locked_after_submit(status):
+    with raises_domain("REVIEW_LOCKED"):
+        assert_can_record_review(
+            replace(CASE, status=status), Actor("u1", "author", UNI)
+        )
 
 
 # Players, and staff of another org, may not

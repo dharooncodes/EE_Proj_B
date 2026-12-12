@@ -373,9 +373,10 @@ def give_public_consent(
         )
 
 
-# Record who clinically reviewed the case and when (H6). Allowed in
-# any status, so a published case can be re-reviewed without going
-# back to draft; the date must cover the current content.
+# Record who clinically reviewed the case and when (H6). Authors only
+# on drafts; admins in any status, so a published case can be
+# re-reviewed without going back to draft. The date must cover the
+# current content.
 def record_clinical_review(
     pool: ConnectionPool,
     case_id: UUID,

@@ -48,6 +48,7 @@ def not_found(what: str) -> HttpError:
 # conflict; everything else a rule refuses is a 409
 DOMAIN_STATUS = {
     "FORBIDDEN": 403,
+    "REVIEW_LOCKED": 403,
     "PUBLIC_NEEDS_ADMIN": 403,
     "PUBLIC_CONSENT_REQUIRED": 409,
     "LICENCE_REQUIRED": 400,
