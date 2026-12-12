@@ -94,11 +94,11 @@ def set_retention(
 )
 def export_org(
     response: Response,
-    _user: Actor = Admin,
+    user: Actor = Admin,
     org_id: UUID = Depends(org_id_param),
     pool: ConnectionPool = Pool,
 ):
-    data = tenants.export_org(pool, org_id)
+    data = tenants.export_org(pool, org_id, user.id)
     day = data["exported_at"].date().isoformat()
     response.headers["Content-Disposition"] = (
         f'attachment; filename="org-export-{org_id}-{day}.json"'

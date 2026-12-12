@@ -106,4 +106,5 @@ def test_full_table_warns_once_per_window(clock, caplog):
         clock.now += 60
         limiter.hit(one, "a")
         limiter.hit(one, "b")
-    assert len(caplog.records) == 2
+    assert len(caplog.records) == 3
+    assert "let_through=3" in caplog.records[1].getMessage()

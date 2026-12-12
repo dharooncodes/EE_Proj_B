@@ -233,7 +233,7 @@ def export_me(
     user: Actor = Depends(current_user_any_terms),
     pool: ConnectionPool = Depends(get_pool),
 ):
-    data = export.export_data(pool, user.id)
+    data = export.export_data(pool, user)
     day = data["exported_at"].date().isoformat()
     response.headers["Content-Disposition"] = (
         f'attachment; filename="diagnosis-unknown-data-{day}.json"'

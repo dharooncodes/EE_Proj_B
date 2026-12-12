@@ -9,7 +9,9 @@ from uuid import UUID
 from app.api.schemas import ApiModel, OrgRef
 
 # The part of an action before the dot, to filter by
-AuditGroup = Literal["case", "case_report", "member", "mfa", "org", "retention"]
+AuditGroup = Literal[
+    "case", "case_report", "member", "mfa", "org", "retention", "user"
+]
 
 
 # Who did it, by name; null for the retention job or a deleted account

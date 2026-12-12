@@ -30,6 +30,7 @@ const GROUPS = [
   ["mfa", "Two-step sign-in"],
   ["org", "Organisations"],
   ["retention", "Retention"],
+  ["user", "Users"],
 ]
 
 // One audit row

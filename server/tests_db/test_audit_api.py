@@ -265,6 +265,32 @@ def test_rotate_code(client, admin_db, since):
     assert res.json()["joinCode"] not in str(row["summary"])
 
 
+# A personal export is logged with its subject, and no data
+def test_user_export(client, admin_db, since):
+    res = call(client, STUDENT, "get", "/me/export")
+    assert res.status_code == 200
+    (row,) = rows_since(admin_db, since, "user.export")
+    assert str(row["actor_id"]) == STUDENT
+    assert row["target_type"] == "user"
+    assert row["target_id"] is None
+    assert row["summary"] == {}
+
+
+# An org export is logged with counts only, and a missing org with none
+def test_org_export(client, admin_db, since):
+    res = call(client, ADMIN, "get", f"/admin/orgs/{NORTHFIELD}/export")
+    assert res.status_code == 200
+    (row,) = rows_since(admin_db, since, "org.export")
+    assert row["target_type"] == "organization"
+    assert str(row["target_id"]) == NORTHFIELD
+    assert str(row["organization_id"]) == NORTHFIELD
+    assert set(row["summary"]) == {"members", "cases", "attempts"}
+    assert row["summary"]["members"] == len(res.json()["members"])
+    missing = call(client, ADMIN, "get", f"/admin/orgs/{uuid.uuid4()}/export")
+    assert missing.status_code == 404
+    assert len(rows_since(admin_db, since, "org.export")) == 1
+
+
 # Provisioning a university logs its name
 def test_org_create(client, admin_db, since):
     name = f"Audit Uni {uuid.uuid4().hex[:8]}"

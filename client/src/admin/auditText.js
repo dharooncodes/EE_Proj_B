@@ -92,6 +92,15 @@ export function describe({ action, summary }) {
           `${counted(summary.cases, "case")}, ` +
           `${counted(summary.attemptsOnCases, "attempt")} on them`,
       ]
+    case "org.export":
+      return [
+        "Exported a university's data",
+        `${counted(summary.members, "member")}, ` +
+          `${counted(summary.cases, "case")}, ` +
+          `${counted(summary.attempts, "attempt")}`,
+      ]
+    case "user.export":
+      return ["Exported their own data", ""]
     case "member.role_change":
       return [
         `Changed a role from ${roleLabel(summary.fromRole)} to ` +

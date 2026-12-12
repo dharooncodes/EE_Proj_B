@@ -14,6 +14,7 @@ from app.api.errors import (
     CatchUnexpected,
     register_error_handlers,
 )
+from app.api.logs import RequestId, configure_logging
 from app.api.ratelimit import RateLimiter
 from app.api.routes import (
     admin,
@@ -77,6 +78,7 @@ def create_app(
 
     register_error_handlers(app)
     # The last one added runs first, so requests pass through, in order:
+    # RequestId (one id on every log line and reply, H19) ->
     # SecurityHeaders (stamps every reply, S16) -> CatchUnexpected (any
     # crash below becomes a clean 500, S20) -> BodySizeLimit (413
     # before a body is read, S13) -> AnonymousRateLimit (verifies the
@@ -85,6 +87,7 @@ def create_app(
     app.add_middleware(BodySizeLimit)
     app.add_middleware(CatchUnexpected)
     app.add_middleware(SecurityHeaders)
+    app.add_middleware(RequestId)
     return app
 
 
@@ -101,6 +104,7 @@ def build_app() -> FastAPI:
         pool.close()
 
     install_access_log_filter()
+    configure_logging()
     return create_app(
         pool,
         TokenVerifier(settings.auth),

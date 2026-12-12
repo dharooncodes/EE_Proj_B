@@ -60,6 +60,8 @@ class RateLimiter:
         self._windows: dict[str, tuple[int, dict[str, int]]] = {}
         # New keys let through because a table was full
         self.overflowed = 0
+        # limit name -> new keys let through in its current window
+        self._let_through: dict[str, int] = {}
         # (limit name, window) pairs already warned about, so a flood
         # logs once per window rather than once per request
         self._warned: set[tuple[str, int]] = set()
@@ -74,6 +76,13 @@ class RateLimiter:
         with self._lock:
             current, counts = self._windows.get(limit.name, (None, {}))
             if current != window:
+                skipped = self._let_through.pop(limit.name, 0)
+                if skipped:
+                    log.warning(
+                        "rate limit window closed: limit=%s let_through=%d",
+                        limit.name,
+                        skipped,
+                    )
                 counts = {}
                 self._windows[limit.name] = (window, counts)
                 self._warned = {w for w in self._warned if w[0] != limit.name}
@@ -81,6 +90,9 @@ class RateLimiter:
                 # Fail open: never block everyone because of a flood,
                 # but say so — limits are off for new keys (M17)
                 self.overflowed += 1
+                self._let_through[limit.name] = (
+                    self._let_through.get(limit.name, 0) + 1
+                )
                 if (limit.name, window) not in self._warned:
                     self._warned.add((limit.name, window))
                     log.warning(

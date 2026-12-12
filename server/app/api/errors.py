@@ -12,9 +12,13 @@ from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
+from app.api.logs import log_denial
 from app.domain.errors import CaseProblemsError, DomainError
 
 log = logging.getLogger("app")
+
+# Statuses that mean a request was refused; each is logged (H19)
+DENIED_STATUSES = (401, 403, 429)
 
 # Requests bigger than this are refused (S13)
 MAX_BODY_BYTES = 100 * 1024
@@ -99,7 +103,9 @@ def error_response(
 
 # Our own HTTP errors pass straight through. A 401 must name the auth
 # scheme the client should use (RFC 9110 §15.5.2, RFC 6750 §3).
-def _http_error(_request: Request, error: HttpError) -> JSONResponse:
+def _http_error(request: Request, error: HttpError) -> JSONResponse:
+    if error.status in DENIED_STATUSES:
+        log_denial(request.scope, error.status, error.code)
     headers = dict(error.headers)
     if error.status == 401:
         headers["WWW-Authenticate"] = "Bearer"
@@ -138,8 +144,10 @@ def rate_limited_response(retry_after: int) -> JSONResponse:
 
 
 # A broken game or authoring rule -> 403 / 400 / 409 / 422
-def _domain_error(_request: Request, error: DomainError) -> JSONResponse:
+def _domain_error(request: Request, error: DomainError) -> JSONResponse:
     status = DOMAIN_STATUS.get(error.code, 409)
+    if status in DENIED_STATUSES:
+        log_denial(request.scope, status, error.code)
     problems = None
     if isinstance(error, CaseProblemsError):
         problems = [problem._asdict() for problem in error.problems]
