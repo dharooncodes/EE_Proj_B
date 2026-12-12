@@ -202,6 +202,15 @@ describe("describe", () => {
     [{ action: "org.create", summary: { name: "Uni" } }, "Provisioned Uni", ""],
     [{ action: "org.rotate_code", summary: {} }, "Rotated the join code", ""],
     [
+      {
+        action: "org.export",
+        summary: { members: 1, cases: 2, attempts: 3 },
+      },
+      "Exported a university's data",
+      "1 member, 2 cases, 3 attempts",
+    ],
+    [{ action: "user.export", summary: {} }, "Exported their own data", ""],
+    [
       { action: "org.retention_change", summary: { from: null, to: 1095 } },
       "Changed the idle-account deletion period",
       "From the platform default to 3 years",

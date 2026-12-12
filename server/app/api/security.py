@@ -12,14 +12,12 @@ from starlette.datastructures import MutableHeaders
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from app.api.errors import rate_limited_response
+from app.api.logs import IDENTITY_KEY, log_denial
 from app.api.ratelimit import ANONYMOUS, RateLimiter
 from app.auth.tokens import Identity, InvalidTokenError, TokenVerifier
 
 # "Bearer <token>"; the scheme name is case-insensitive (RFC 7235)
 BEARER = re.compile(r"^Bearer ([A-Za-z0-9._~+/=-]+)$", re.IGNORECASE)
-
-# Where the verified identity waits for current_identity
-IDENTITY_KEY = "identity"
 
 # The API only ever returns JSON: nothing may run, load or embed it.
 # Cache-Control keeps personal data out of shared caches.
@@ -101,6 +99,7 @@ class AnonymousRateLimit:
             limiter: RateLimiter = scope["app"].state.limiter
             retry = limiter.hit(ANONYMOUS, client_ip(scope))
             if retry is not None:
+                log_denial(scope, 429, "RATE_LIMITED")
                 response = rate_limited_response(retry)
                 return await response(scope, receive, send)
         await self.app(scope, receive, send)

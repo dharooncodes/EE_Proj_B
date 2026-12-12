@@ -106,7 +106,7 @@ shouldn't), **D**enial of service (stopping others using it),
 |---|---|---|---|
 | I | Keeping personal data forever | Self-service delete; accounts idle 2 years (a university may set 1 to 6) deleted after a 30-day warning; abandoned sign-ups after 30 days; auth audit rows after 90 days (S21) | `test_retention_job.py`, `test_account_deletion.py`, `test_retention_policy.py` |
 | I | Deleted users' email/IP left in Supabase's audit log | Purged with the account | `test_account_deletion.py::test_delete_account_removes_personal_data` |
-| I | Tokens, emails or passwords in logs | Access log drops query strings and IPs; 500s log type + stack; job logs counts only (S20) | matrix log check, `test_security.py`, `test_retention_job.py::test_logs_hold_counts_but_no_personal_data` |
+| I | Tokens, emails or passwords in logs | Access log drops query strings and IPs; 500s log type + stack; job logs counts only; refusals (401/403/429) log status, code, method, path and user id under a request ID, never IP, email or token (S20, H19) | matrix log check, `test_security.py`, `test_logs.py`, `test_retention_job.py::test_logs_hold_counts_but_no_personal_data` |
 | I | Secrets committed to git | `.env` ignored; gitleaks on every PR and over the full history (S17) | CI `secrets` job; full-history scan 2026-11-04: 99 commits, no leaks |
 | R | "I never approved that case" / "I never promoted them" | Status changes and role changes are recorded with who and when (S4, S12) | `test_author_api.py`, `test_members_api.py` |
 

@@ -10,9 +10,11 @@ from uuid import UUID
 from psycopg_pool import ConnectionPool
 
 from app.api.errors import not_found
+from app.db import audit
 from app.db import export as db
 from app.db.members import find_avatar
 from app.db.pool import transaction
+from app.domain.models import Actor
 from app.services.clock import utc_now
 
 # Shown at the top of the file so it explains itself
@@ -73,14 +75,14 @@ def _session(row: dict, actions, notes, questions) -> dict:
     }
 
 
-# Everything stored about user_id, shaped as DataExport
-def export_data(pool: ConnectionPool, user_id: UUID) -> dict:
+# Everything stored about the user, shaped as DataExport; the export
+# is recorded in the audit log in the same transaction (H19)
+def export_data(pool: ConnectionPool, user: Actor) -> dict:
+    user_id = user.id
     with transaction(pool) as conn:
         # One snapshot for every query: a move made mid-export can't
         # leave the file with an action whose attempt is missing
-        conn.execute(
-            "set transaction isolation level repeatable read, read only"
-        )
+        conn.execute("set transaction isolation level repeatable read")
         profile = db.find_profile(conn, user_id)
         if profile is None:
             raise not_found("Profile")
@@ -94,6 +96,15 @@ def export_data(pool: ConnectionPool, user_id: UUID) -> dict:
         authored = db.find_authored_cases(conn, user_id)
         reports = db.find_case_reports(conn, user_id)
         acceptances = db.find_terms_acceptances(conn, user_id)
+        audit.record(
+            conn,
+            user_id,
+            "user.export",
+            "user",
+            None,
+            user.organization_id,
+            {},
+        )
 
     return {
         "exported_at": utc_now(),

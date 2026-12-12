@@ -10,7 +10,7 @@ from psycopg import errors as pg_errors
 from psycopg_pool import ConnectionPool
 
 from app.api.errors import HttpError, not_found
-from app.db import authoring
+from app.db import audit, authoring
 from app.db import tenants as db
 from app.db.pool import transaction
 from app.domain.errors import DomainError
@@ -78,13 +78,12 @@ def _case(conn, org_id: UUID, row: dict) -> dict:
 
 
 # Everything held for the university org_id, shaped as OrgExport; a
-# 404 for a missing org
-def export_org(pool: ConnectionPool, org_id: UUID) -> dict:
+# 404 for a missing org. Recorded in the audit log, with counts only,
+# in the same transaction (H19).
+def export_org(pool: ConnectionPool, org_id: UUID, actor_id: UUID) -> dict:
     with transaction(pool) as conn:
         # One snapshot, so members, cases and attempts agree
-        conn.execute(
-            "set transaction isolation level repeatable read, read only"
-        )
+        conn.execute("set transaction isolation level repeatable read")
         org = db.find_org(conn, org_id)
         if org is None:
             raise not_found("Organisation")
@@ -97,6 +96,19 @@ def export_org(pool: ConnectionPool, org_id: UUID) -> dict:
         notes = _by_session(db.find_member_notes(conn, org_id))
         questions = _by_session(db.find_member_questions(conn, org_id))
         outside = db.find_outside_plays(conn, org_id)
+        audit.record(
+            conn,
+            actor_id,
+            "org.export",
+            "organization",
+            org_id,
+            org_id,
+            {
+                "members": len(members),
+                "cases": len(cases),
+                "attempts": len(attempts),
+            },
+        )
     return {
         "exported_at": utc_now(),
         "about": ABOUT,

@@ -97,7 +97,7 @@ deleted on a date its email didn't give. **NEEDS LEGAL REVIEW.**
 
 | Right | How today |
 |---|---|
-| Access / portability (Art. 15, 20) | "Download my data" on the Profile page and on the changed-terms screen: `GET /me/export` returns every `users`, `user_avatars`, session, role-change, case-status, case-report and terms-acceptance row about the user as JSON (H1, L1). Sign-in records held by Supabase Auth are on request, as are audit-log rows about the user (such as a two-step reset) |
+| Access / portability (Art. 15, 20) | "Download my data" on the Profile page and on the changed-terms screen: `GET /me/export` returns every `users`, `user_avatars`, session, role-change, case-status, case-report and terms-acceptance row about the user as JSON (H1, L1). Each export is recorded in `audit_events` (`user.export`; `org.export` with counts, H19). Sign-in records held by Supabase Auth are on request, as are audit-log rows about the user (such as a two-step reset) |
 | Rectification (Art. 16) | Profile page: display name, pronouns, avatar, settings; Settings: new leaderboard name or opt out |
 | Erasure (Art. 17) | `DELETE /me` (password re-entered) |
 | University instructions | Internal admin "Export" (`GET /admin/orgs/{id}/export`: members, cases, every member attempt) then "Delete" (`DELETE /admin/orgs/{id}`, exact name typed + recent password): deletes the org's cases and all attempts on them, every member account, its role history and the org; one `audit_events` row with counts (H2) |
