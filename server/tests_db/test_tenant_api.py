@@ -349,6 +349,22 @@ def test_delete_removes_the_university_only(client, issuer, world):
     assert gone.status_code == 404
 
 
+# Audit rows about a deleted member lose the member's id
+def test_delete_clears_audit_targets_of_members(client, issuer, world):
+    row = world.conn.execute(
+        "insert into audit_events (actor_id, action, target_type,"
+        " target_id) values (%s, 'member.role_change', 'user', %s)"
+        " returning id",
+        [ADMIN_ID, STUDENT],
+    ).fetchone()
+    res = delete(client, issuer, world.doomed, world.doomed_name)
+    assert res.status_code == 200
+    assert not world.count("audit_events", "target_id = %s", [STUDENT])
+    assert world.count("audit_events", "id = %s", [row["id"]]) == 1
+    cleared = "id = %s and target_id is null"
+    assert world.count("audit_events", cleared, [row["id"]]) == 1
+
+
 # A wrong or wrongly-cased name deletes nothing
 @pytest.mark.parametrize("typed", ["Doomed", "doomed university"])
 def test_delete_needs_the_exact_name(client, issuer, world, typed):

@@ -10,7 +10,7 @@
 // Must equal server/app/domain/terms.py TERMS_VERSION; bump both when
 // the privacy, terms, cookie or DPA page or the disclaimer changes. The
 // accessibility statement is not something users accept: no bump.
-export const TERMS_VERSION = "2026-12-10-draft"
+export const TERMS_VERSION = "2026-12-20-draft"
 
 // Shown in square brackets wherever a lawyer or the company must fill
 // something in
@@ -110,12 +110,12 @@ export const LEGAL_PAGES = {
             "days.",
           "Case reports: until 1 year after they are resolved, or sooner " +
             "if the case is deleted.",
-          "Audit log: 1 year. When you delete your account, entries for " +
-            "actions you took no longer point to you, but entries about " +
-            "a change to your account keep your account's id (never " +
-            "your name or email) until they reach 1 year.",
+          "Audit log: 1 year. When your account is deleted, entries for " +
+            "actions you took, and entries about a change to your " +
+            "account, no longer point to you. They never held your " +
+            "name or email.",
           "Records of who created or changed a case or a role are kept; " +
-            "when you delete your account the link to you is removed " +
+            "when your account is deleted the link to you is removed " +
             "from them.",
           "Reviewer credits: as long as the case exists.",
           "Backups: deleted data stays in our database provider's " +

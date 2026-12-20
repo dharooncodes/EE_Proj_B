@@ -235,6 +235,33 @@ def test_delete_account_removes_personal_data(committed):
     ).fetchone() == {"changed_by": None, "note": "Kept note"}
 
 
+# Audit rows about the deleted account lose its id; others keep theirs
+def test_delete_account_clears_audit_target_id(committed):
+    committed.account(GONE, role="author", org_id=INTERNAL_ORG_ID)
+    committed.account(OTHER)
+    conn = committed.conn
+    sql = (
+        "insert into audit_events (actor_id, action, target_type,"
+        " target_id) values (%s, 'member.role_change', 'user', %s)"
+        " returning id"
+    )
+    about_gone = conn.execute(sql, [ADMIN_ID, GONE]).fetchone()["id"]
+    about_other = conn.execute(sql, [ADMIN_ID, OTHER]).fetchone()["id"]
+
+    with live(API_URL) as api:
+        api.execute("select app_private.delete_account(%s)", [GONE])
+
+    read = (
+        "select actor_id::text actor_id, target_id::text target_id"
+        " from audit_events where id = %s"
+    )
+    assert conn.execute(read, [about_gone]).fetchone() == {
+        "actor_id": ADMIN_ID,
+        "target_id": None,
+    }
+    assert conn.execute(read, [about_other]).fetchone()["target_id"] == OTHER
+
+
 # The database itself refuses to delete the last admin
 def test_delete_account_refuses_last_internal_admin(api):
     sql = "select app_private.delete_account(%s)"
