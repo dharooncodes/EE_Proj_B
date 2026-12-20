@@ -2,8 +2,10 @@
 # Description: The retention job end to end against the local Supabase
 #              stack, as its own retention_job login (S21): warnings,
 #              deletions, the last-admin exemption, caps, dry runs,
-#              failed sends, log contents (S20) and a real Mailpit send.
+#              failed sends, the one-run-at-a-time lock, log contents
+#              (S20) and a real Mailpit send.
 
+import contextlib
 import json
 import logging
 import time
@@ -15,6 +17,8 @@ import pytest
 from psycopg.rows import dict_row
 
 from app.config import MailSettings
+from app.db import retention as db
+from app.db.retention import RUN_LOCK_KEY
 from app.jobs.mailer import MailUnavailableError, SmtpMailer
 from app.jobs.retention import RunReport, run
 from tests_db.helpers import IDLE_DAYS, JOB_URL, WARN_DAYS, email_for
@@ -98,6 +102,78 @@ def email_of(user_id: str) -> str:
 
 WARN_AT = IDLE_DAYS - WARN_DAYS + 1  # just past the warning point
 DUE = IDLE_DAYS + 1  # just past two years
+
+# --- One run at a time ---
+
+
+# A second connection holds the run lock until the block ends
+@contextlib.contextmanager
+def run_lock_held():
+    with psycopg.connect(JOB_URL, autocommit=True) as other:
+        other.execute("select pg_advisory_lock(%s)", [RUN_LOCK_KEY])
+        yield
+
+
+# While another run holds the lock, a run skips: nothing sent or marked
+def test_a_second_run_skips_while_one_is_running(committed, job_conn):
+    idle_account(committed, IDLE, WARN_AT)
+    mailer = FakeMailer()
+    start = committed.conn.execute("select clock_timestamp() as t").fetchone()[
+        "t"
+    ]
+
+    with run_lock_held():
+        report = run(job_conn, mailer, SITE)
+
+    assert report == RunReport(skipped=True)
+    assert mailer.sent == []
+    assert state(committed.conn, IDLE) == (True, False)
+    n = committed.conn.execute(
+        "select count(*) as n from audit_events"
+        " where occurred_at >= %s and action = 'retention.run'",
+        [start],
+    ).fetchone()["n"]
+    assert n == 0
+
+
+# Can another session take the run lock right now?
+def lock_is_free() -> bool:
+    with psycopg.connect(JOB_URL, autocommit=True) as other:
+        return other.execute(
+            "select pg_try_advisory_lock(%s)", [RUN_LOCK_KEY]
+        ).fetchone()[0]
+
+
+# A finished run gives the lock back
+def test_a_run_releases_the_lock(committed, job_conn):
+    idle_account(committed, IDLE, WARN_AT)
+
+    assert run(job_conn, FakeMailer(), SITE).skipped is False
+    assert lock_is_free()
+
+
+# A run that fails still gives the lock back
+def test_a_failed_run_releases_the_lock(job_conn, monkeypatch):
+    def boom(conn, cap):
+        raise RuntimeError("purge failed")
+
+    monkeypatch.setattr(db, "purge_orphans", boom)
+
+    with pytest.raises(RuntimeError):
+        run(job_conn, FakeMailer(), SITE)
+    assert lock_is_free()
+
+
+# A dry run changes nothing, so it doesn't need the lock
+def test_a_dry_run_ignores_the_lock(committed, job_conn):
+    idle_account(committed, IDLE, WARN_AT)
+
+    with run_lock_held():
+        report = run(job_conn, FakeMailer(), SITE, dry_run=True)
+
+    assert report.skipped is False
+    assert report.warned == 1
+
 
 # --- Warnings ---
 
