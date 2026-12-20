@@ -6,6 +6,7 @@
 import { screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { HttpResponse, http } from "msw"
+import { Blob as NodeBlob } from "node:buffer"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { AvatarError, shrinkToSquare } from "../lib/avatarImage.js"
 import { authFailure, fakeAuth, makeSession } from "../test/fakeAuth.js"
@@ -24,8 +25,9 @@ const user = userEvent.setup()
 const PICTURE_TIME = "2026-11-26T12:00:00Z"
 
 beforeEach(() => {
+  // Node's Blob, not jsdom's: fetch can't read the bytes of a jsdom Blob
   shrinkToSquare.mockResolvedValue(
-    new Blob(["webp-bytes"], { type: "image/webp" }),
+    new NodeBlob(["webp-bytes"], { type: "image/webp" }),
   )
 })
 
@@ -93,9 +95,12 @@ describe("Profile picture", () => {
       http.get(
         apiUrl("/me/avatar"),
         () =>
-          new HttpResponse(new Blob(["webp-bytes"], { type: "image/webp" }), {
-            headers: { "Content-Type": "image/webp" },
-          }),
+          new HttpResponse(
+            new NodeBlob(["webp-bytes"], { type: "image/webp" }),
+            {
+              headers: { "Content-Type": "image/webp" },
+            },
+          ),
       ),
     )
     const { container } = renderRoute("/profile", signedIn)
