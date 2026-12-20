@@ -10,11 +10,14 @@ import pytest
 from psycopg.rows import dict_row
 
 from tests_db.helpers import (
+    ADMIN_URL,
     API_URL,
     AUTH_AUDIT_DAYS,
     IDLE_DAYS,
     JOB_URL,
+    TERMS_VERSION,
     WARN_DAYS,
+    email_for,
     error_code,
 )
 
@@ -483,6 +486,38 @@ def test_purge_removes_only_old_accounts_without_profile(committed):
     assert account_rows(conn, ORPHAN) == GONE_ROWS
     assert account_rows(conn, OTHER)["auth"] == 1
     assert account_rows(conn, GONE)["auth"] == 1
+
+
+# A sign-up still in progress (its profile insert locks the auth row)
+# is skipped, not waited on or deleted; once the profile commits the
+# account survives, with its audit rows
+def test_purge_spares_an_account_being_signed_up(committed):
+    committed.account(ORPHAN, profile=False, created_at="2020-01-01")
+    audit_row(committed.conn, ORPHAN)
+    with psycopg.connect(ADMIN_URL, row_factory=dict_row) as signup:
+        signup.execute(
+            "insert into users (id, role, accepted_terms_at, email,"
+            " terms_version, age_confirmed_at, confirmed_min_age)"
+            " values (%s, 'player', now(), %s, %s, now(), 18)",
+            [ORPHAN, email_for(ORPHAN), TERMS_VERSION],
+        )
+        # A lock timeout makes a missing SKIP LOCKED fail, not hang
+        with psycopg.connect(
+            JOB_URL,
+            row_factory=dict_row,
+            autocommit=True,
+            options="-c lock_timeout=2s",
+        ) as job:
+            job.execute("select app_private.purge_orphan_auth_users(500)")
+        assert account_rows(committed.conn, ORPHAN)["auth"] == 1
+        signup.commit()
+    with live(JOB_URL) as job:
+        job.execute("select app_private.purge_orphan_auth_users(500)")
+    assert account_rows(committed.conn, ORPHAN) == {
+        "auth": 1,
+        "profile": 1,
+        "audit": 1,
+    }
 
 
 # The purge stops at its cap

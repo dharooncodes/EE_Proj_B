@@ -8,6 +8,10 @@ from uuid import UUID
 from psycopg import Connection
 from psycopg.types.json import Jsonb
 
+# Session advisory lock key for one run at a time (lock_admins uses
+# 6021001). Session-level, because the job connection is autocommit.
+RUN_LOCK_KEY = 6021002
+
 # An account's own periods, from retention_policy and its university
 _IDLE = "app_private.idle_days(organization_id)"
 _NOTICE = "app_private.warn_days()"
@@ -100,3 +104,21 @@ def trim_case_reports(conn: Connection) -> int:
 # Write one retention.run audit row holding this run's counts
 def record_run(conn: Connection, counts: dict[str, int]) -> None:
     conn.execute("select app_private.record_retention_run(%s)", [Jsonb(counts)])
+
+
+# Take the one-run-at-a-time lock without waiting; False if another run
+# holds it
+def try_run_lock(conn: Connection) -> bool:
+    row = conn.execute(
+        "select pg_try_advisory_lock(%s) as got", [RUN_LOCK_KEY]
+    ).fetchone()
+    return row["got"]
+
+
+# Give the one-run-at-a-time lock back; False if this session didn't
+# hold it (for example a pooled connection moved to another backend)
+def release_run_lock(conn: Connection) -> bool:
+    row = conn.execute(
+        "select pg_advisory_unlock(%s) as freed", [RUN_LOCK_KEY]
+    ).fetchone()
+    return row["freed"]

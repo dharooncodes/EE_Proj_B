@@ -45,6 +45,7 @@ class RunReport(NamedTuple):
     events_trimmed: int = 0
     reports_trimmed: int = 0
     dry_run: bool = False
+    skipped: bool = False
 
 
 # Is this account the last internal admin (never warned or deleted)?
@@ -132,7 +133,41 @@ def _delete(
 
 # One full run. conn must be an autocommit connection as the
 # retention_job role; nothing is written or sent when dry_run is set.
+# A real run holds a session lock, so overlapping runs can't send
+# duplicate warnings; the later one skips and reports skipped=True.
 def run(
+    conn: Connection,
+    mailer: Mailer,
+    site_url: str,
+    now: datetime | None = None,
+    dry_run: bool = False,
+    cap: int = RUN_CAP,
+) -> RunReport:
+    if dry_run:
+        return _run(conn, mailer, site_url, now, dry_run, cap)
+    if not db.try_run_lock(conn):
+        log.warning("retention run skipped: another run is in progress")
+        return RunReport(skipped=True)
+    try:
+        return _run(conn, mailer, site_url, now, dry_run, cap)
+    finally:
+        _release_lock(conn)
+
+
+# Free the run lock without hiding the run's own error. A lock that
+# won't free would make every later run skip, so say so loudly.
+def _release_lock(conn: Connection) -> None:
+    try:
+        freed = db.release_run_lock(conn)
+    except psycopg.Error as error:
+        log.warning("retention run lock not released: %s", type(error).__name__)
+        return
+    if not freed:
+        log.warning("retention run lock was not held at release")
+
+
+# The run itself, once the lock (if any) is held
+def _run(
     conn: Connection,
     mailer: Mailer,
     site_url: str,
@@ -196,7 +231,7 @@ def run(
 
 
 # Command-line entry point; exit code 1 when any warning failed to
-# send, so the scheduler can alert someone
+# send, so the scheduler can alert someone (a skipped run exits 0)
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="python -m app.jobs.retention")
     parser.add_argument(
