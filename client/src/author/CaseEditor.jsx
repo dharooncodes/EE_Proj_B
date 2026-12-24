@@ -4,6 +4,7 @@
 //              document; refusals come back as a list of problems that
 //              open their section and focus the input. Staff only.
 
+import { onlineManager } from "@tanstack/react-query"
 import { useEffect, useMemo, useReducer, useRef, useState } from "react"
 import { flushSync } from "react-dom"
 import { Link, useBlocker, useNavigate, useParams } from "react-router"
@@ -175,22 +176,22 @@ function SectionLink({ section, active, problems, started, onOpen }) {
 function EditorForm({ doc }) {
   const navigate = useNavigate()
   const skipGuard = useRef(false)
+  // The version the form was filled from; saves name it, so a newer
+  // one on the server is never overwritten unseen
+  const [base, setBase] = useState(doc)
   const initial = useMemo(
-    () => (doc ? fromServer(doc) : emptyDocument()),
-    [doc],
+    () => (base ? fromServer(base) : emptyDocument()),
+    [base],
   )
   const [state, dispatch] = useReducer(caseReducer, initial)
   const [problems, setProblems] = useState(null)
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [confirmSubmit, setConfirmSubmit] = useState(false)
+  const [confirmReload, setConfirmReload] = useState(false)
+  // Loading the latest version: null, "loading" or "failed"
+  const [reloading, setReloading] = useState(null)
+  const heading = useRef(null)
   const [current, setCurrent] = useState(SECTIONS[0].id)
-
-  // A newer server version (after a save or reload) replaces the form
-  const [seenVersion, setSeenVersion] = useState(doc?.version)
-  if (doc && doc.version !== seenVersion) {
-    setSeenVersion(doc.version)
-    dispatch({ type: "reset", state: initial })
-  }
 
   const create = useCreateCase()
   const save = useSaveCase(doc?.id)
@@ -201,18 +202,42 @@ function EditorForm({ doc }) {
     create.isPending ||
     save.isPending ||
     changeStatus.isPending ||
-    remove.isPending
+    remove.isPending ||
+    reloading === "loading"
 
   const body = toSaveBody(state)
   const dirty = JSON.stringify(body) !== JSON.stringify(toSaveBody(initial))
+
+  // Refill the form from a saved version, dropping unsaved changes
+  const adopt = (saved) => {
+    setBase(saved)
+    setProblems(null)
+    setReloading(null)
+    dispatch({ type: "reset", state: fromServer(saved) })
+  }
+
+  // Our own save always refills the form. Anyone else's newer version
+  // does only when there is nothing unsaved to lose. While a save is
+  // in flight, a newer version may be our own, so wait for the reply.
+  const newer = doc !== null && doc.version > base.version
+  if (doc && save.data?.version > base.version) adopt(save.data)
+  else if (newer && !dirty) adopt(doc)
+
   usePageTitle(doc && `Editing: ${state.title.trim() || "Untitled case"}`)
   const blocker = useUnsavedGuard(dirty, skipGuard)
   const readOnly = doc !== null && doc.status !== "draft"
   const statusBar = useScrollClearance("top")
+  // A refused save has its own message, and must not hide later errors
   const lastError = [create, save, changeStatus, remove].find(
-    (m) => m.isError,
+    (m) => m.isError && m.error.code !== "EDIT_CONFLICT",
   )?.error
-  const conflict = lastError?.code === "EDIT_CONFLICT"
+  // A refused save counts only until the form moves to a newer version
+  const conflict =
+    (save.error?.code === "EDIT_CONFLICT" &&
+      save.variables?.version === base.version) ||
+    (newer && dirty && !save.isPending)
+  // Deleted, or no longer ours to see, since it was opened
+  const gone = latest.error?.status === 404
 
   // Save (or create) after the form's own checks; resolves to the
   // saved document, or null if nothing was sent or it failed
@@ -230,7 +255,7 @@ function EditorForm({ doc }) {
         navigate(`/author/cases/${created.id}`, { replace: true })
         return created
       }
-      return await save.mutateAsync({ ...body, version: doc.version })
+      return await save.mutateAsync({ ...body, version: base.version })
     } catch (error) {
       setProblems(problemsOf(error))
       return null
@@ -249,11 +274,24 @@ function EditorForm({ doc }) {
     }
   }
 
-  // Drop this form's changes for the newest saved version
-  const reload = () => {
+  // Drop this form's changes for the newest saved version. If it can't
+  // be loaded, the changes stay and the conflict message says so.
+  // Offline, a refetch would wait and drop them later, so don't start.
+  const reload = async () => {
+    setConfirmReload(false)
+    if (!onlineManager.isOnline()) {
+      setReloading("failed")
+      return
+    }
+    setReloading("loading")
+    const result = await latest.refetch()
+    if (!result.isSuccess) {
+      setReloading("failed")
+      return
+    }
     save.reset()
-    setProblems(null)
-    latest.refetch()
+    adopt(result.data)
+    heading.current?.focus() // the button that had focus is gone
   }
 
   // Delete the draft and go back to the list
@@ -277,9 +315,22 @@ function EditorForm({ doc }) {
       ),
       readOnly,
       played: doc?.hasAttempts ?? false,
-      saving: create.isPending || save.isPending,
+      saving:
+        create.isPending ||
+        save.isPending ||
+        changeStatus.isPending ||
+        reloading === "loading",
     }),
-    [state, problems, readOnly, doc, create.isPending, save.isPending],
+    [
+      state,
+      problems,
+      readOnly,
+      doc,
+      create.isPending,
+      save.isPending,
+      changeStatus.isPending,
+      reloading,
+    ],
   )
   const canSubmit = doc?.nextStatuses.includes("in_review")
   const canDelete = doc && doc.status === "draft" && !doc.hasAttempts
@@ -303,6 +354,8 @@ function EditorForm({ doc }) {
     flushSync(() => setCurrent(sectionOf(path)))
     document.getElementById(fieldId(path))?.focus()
   }
+
+  if (gone && !dirty) return <NotFound what="case" />
 
   return (
     <EditorContext.Provider value={context}>
@@ -342,7 +395,7 @@ function EditorForm({ doc }) {
               <button
                 type="button"
                 onClick={() => setConfirmSubmit(true)}
-                disabled={busy}
+                disabled={busy || conflict || gone}
                 className={PRIMARY}
               >
                 Submit for review
@@ -352,7 +405,7 @@ function EditorForm({ doc }) {
               <button
                 type="button"
                 onClick={() => setConfirmDelete(true)}
-                disabled={busy}
+                disabled={busy || conflict || gone}
                 className={`${BUTTON} border border-danger text-danger`}
               >
                 Delete
@@ -368,18 +421,26 @@ function EditorForm({ doc }) {
               rounded-2xl border border-line bg-panel/95 p-4
               backdrop-blur-md"
           >
-            <h1 className="mr-auto font-serif text-2xl font-black">
+            <h1
+              ref={heading}
+              tabIndex={-1}
+              className="mr-auto font-serif text-2xl font-black"
+            >
               {state.title.trim() || (doc ? "Untitled case" : "New case")}
             </h1>
             {doc && <CaseStatusChip status={doc.status} />}
             <p role="status" className="text-sm text-muted">
-              {dirty ? "Unsaved changes" : doc ? `Saved · v${doc.version}` : ""}
+              {dirty
+                ? "Unsaved changes"
+                : doc
+                  ? `Saved · v${base.version}`
+                  : ""}
             </p>
             {!readOnly && (
               <button
                 type="button"
                 onClick={saveNow}
-                disabled={busy || (doc && !dirty)}
+                disabled={busy || conflict || gone || (doc && !dirty)}
                 className={doc ? SECONDARY : PRIMARY}
               >
                 {doc ? "Save" : "Create draft"}
@@ -405,18 +466,58 @@ function EditorForm({ doc }) {
               difficulty, costs or what reveals each symptom.
             </p>
           )}
-          {conflict && (
+          {readOnly && dirty && !conflict && !gone && (
+            <p
+              role="alert"
+              className="rounded-xl border border-danger bg-panel p-4 text-sm"
+            >
+              The case was locked before you saved, so your changes can&apos;t
+              be saved now. Copy anything you want to keep before you leave.
+            </p>
+          )}
+          {gone && (
             <div
               role="alert"
               className="flex flex-wrap items-center gap-3 rounded-xl border
                 border-danger bg-panel p-4 text-sm"
             >
               <p className="mr-auto">
-                Someone else saved this case since you opened it. Reload to see
-                their changes (yours will be lost).
+                This case is no longer available, so your changes can&apos;t be
+                saved. Copy anything you want to keep before you leave.
               </p>
-              <button type="button" onClick={reload} className={SECONDARY}>
-                Reload
+              <button
+                type="button"
+                onClick={() => latest.refetch()}
+                disabled={busy || latest.isFetching}
+                className={SECONDARY}
+              >
+                Check again
+              </button>
+            </div>
+          )}
+          {conflict && !gone && (
+            <div
+              role="alert"
+              className="flex flex-wrap items-center gap-3 rounded-xl border
+                border-danger bg-panel p-4 text-sm"
+            >
+              <p className="mr-auto">
+                A newer version of this case was saved since you opened it, so
+                your changes can&apos;t be saved. Copy anything you want to
+                keep, then load the latest version.
+                {reloading === "failed" && (
+                  <span className="mt-1 block text-danger">
+                    Could not load the latest version. Please try again.
+                  </span>
+                )}
+              </p>
+              <button
+                type="button"
+                onClick={() => setConfirmReload(true)}
+                disabled={busy}
+                className={SECONDARY}
+              >
+                {reloading === "loading" ? "Loading…" : "Load latest version"}
               </button>
             </div>
           )}
@@ -431,7 +532,7 @@ function EditorForm({ doc }) {
               }
             />
           )}
-          {lastError && !problems && !conflict && (
+          {lastError && !problems && (
             <p role="alert" className="text-sm text-danger">
               {errorText(lastError)}
             </p>
@@ -485,6 +586,15 @@ function EditorForm({ doc }) {
         The draft and everything in it will be gone for good.
       </ConfirmDialog>
       <ConfirmDialog
+        open={confirmReload}
+        title="Load the latest version?"
+        confirmLabel="Load latest"
+        onConfirm={reload}
+        onCancel={() => setConfirmReload(false)}
+      >
+        Your unsaved changes to this case will be lost.
+      </ConfirmDialog>
+      <ConfirmDialog
         open={blocker.state === "blocked"}
         title="Leave without saving?"
         confirmLabel="Leave"
@@ -499,20 +609,19 @@ function EditorForm({ doc }) {
 
 // --- Pages ---
 
-// An existing case: load it, then edit it
+// An existing case: load it, then edit it. Once loaded, the form stays
+// up even if a later refetch fails, so unsaved changes survive.
 function ExistingCase({ caseId }) {
   const query = useAuthorCase(caseId)
+  if (query.data) return <EditorForm doc={query.data} />
   if (query.isPending) return <Loading />
   if (query.error?.status === 404) return <NotFound what="case" />
-  if (query.isError) {
-    return (
-      <LoadError
-        message="Could not load this case."
-        onRetry={() => query.refetch()}
-      />
-    )
-  }
-  return <EditorForm doc={query.data} />
+  return (
+    <LoadError
+      message="Could not load this case."
+      onRetry={() => query.refetch()}
+    />
+  )
 }
 
 // /author/cases/new and /author/cases/:caseId
