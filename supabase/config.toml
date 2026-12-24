@@ -270,6 +270,9 @@ enable_confirmations = true
 # If enabled, users will need to reauthenticate or have logged in recently to
 # change their password.
 secure_password_change = true
+# Changing a password also needs the current one, unless the session came
+# from an emailed reset link. Set the same in the hosted dashboard.
+require_current_password = true
 # Controls the minimum amount of time that must pass before sending another
 # signup confirmation or password reset email.
 max_frequency = "1s"
@@ -314,13 +317,14 @@ max_frequency = "5s"
 # [auth.sms.test_otp]
 # 4152127777 = "123456"
 
-# Configure logged in session timeouts.
-# [auth.sessions]
-# Force log out after the specified duration.
-# timebox = "24h"
-# Force log out if the user has been inactive longer than the specified
-# duration.
-# inactivity_timeout = "8h"
+# Session limits, checked when a session refreshes (at least hourly).
+# Hosted projects need the Pro plan, and set these in the dashboard.
+[auth.sessions]
+# Sign out this long after signing in
+timebox = "24h"
+# Sign out after this long without a refresh; only a visible tab
+# refreshes
+inactivity_timeout = "8h"
 
 # Refuses a sign-up that doesn't declare the terms and age (H10). A
 # hosted project enables the same function in its dashboard.

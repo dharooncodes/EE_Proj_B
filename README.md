@@ -75,7 +75,8 @@ npm run dev
 
 Stop the database with `npx supabase stop` when you're done. After
 pulling Phase 6, run `npx supabase stop` and `npx supabase start` once
-so Mailpit's SMTP port (54325) is exposed.
+so Mailpit's SMTP port (54325) is exposed. Do the same after any change
+to `supabase/config.toml`, which is only read at start.
 
 ### Database
 

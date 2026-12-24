@@ -203,6 +203,7 @@ describe("Change password", () => {
     })
     expect(fakeAuth.updateUser).toHaveBeenCalledWith({
       password: "a-new-passphrase",
+      current_password: "old-password",
     })
     expect(fakeAuth.signOut).toHaveBeenCalledWith({ scope: "others" })
     expect(screen.getByLabelText("Current password")).toHaveValue("")

@@ -5,7 +5,12 @@
 import { screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { beforeEach, describe, expect, it } from "vitest"
-import { authFailure, fakeAuth, makeSession } from "../test/fakeAuth.js"
+import {
+  authFailure,
+  fakeAuth,
+  makeSession,
+  setSignedInBy,
+} from "../test/fakeAuth.js"
 import { servePlayerApi } from "../test/fixtures.js"
 import { renderRoute } from "../test/render.jsx"
 
@@ -38,6 +43,34 @@ describe("AuthCallback", () => {
 })
 
 describe("ResetPassword", () => {
+  beforeEach(() => setSignedInBy("recovery"))
+
+  // A normal sign-in, or a link opened long ago, gets no form
+  it.each([
+    ["password", 0],
+    ["recovery", 61],
+  ])("offers no form after %s, %i minutes ago", async (method, minutes) => {
+    setSignedInBy(method, minutes)
+    renderRoute("/reset-password", { session: makeSession() })
+    await screen.findByRole("heading", { name: "Open your reset link" })
+    screen.getByRole("link", { name: "Go to your profile" })
+    expect(screen.queryByLabelText(/New password/)).not.toBeInTheDocument()
+  })
+
+  // The session can be replaced by another tab: Supabase then refuses
+  it("explains a refusal for want of the old password", async () => {
+    fakeAuth.updateUser.mockResolvedValue(
+      authFailure("current_password_required"),
+    )
+    renderRoute("/reset-password", { session: makeSession() })
+    await userEvent.type(
+      await screen.findByLabelText(/New password/),
+      "brand-new-pw",
+    )
+    await userEvent.click(screen.getByRole("button", { name: "Save password" }))
+    await screen.findByRole("heading", { name: "Open your reset link" })
+  })
+
   // Without the link's session there is nothing to reset
   it("explains a dead link", async () => {
     renderRoute("/reset-password")

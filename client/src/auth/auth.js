@@ -40,6 +40,7 @@ const MESSAGES = {
   captcha_failed: "The human check failed. Please try it again.",
   weak_password: "Choose a longer password (at least 8 characters).",
   same_password: "Your new password must differ from the old one.",
+  current_password_invalid: "Your current password is wrong.",
   mfa_verification_failed:
     "That code didn't work. Wait for the next one and try again.",
   mfa_challenge_expired: "That took too long. Enter the current code.",

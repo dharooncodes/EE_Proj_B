@@ -2,6 +2,7 @@
 // Description: Two-step sign-in with an authenticator app (M4) — the
 //              Supabase Auth MFA calls the app uses. The API enforces
 //              the rule; this only asks for the code at the right time.
+//              Also tells a reset-link session from a normal sign-in.
 
 import { useQuery } from "@tanstack/react-query"
 import { authClient } from "../lib/authClient.js"
@@ -10,6 +11,10 @@ export const FACTORS_KEY = ["mfa", "factors"]
 
 // The name an authenticator app shows beside the code
 const ISSUER = "Diagnosis Unknown"
+
+// How long after opening a reset link its form is offered. Generous, so
+// a device clock that is a little wrong doesn't refuse a new link.
+const RESET_LINK_SECONDS = 60 * 60
 
 // An Auth result's data; throws its error, as react-query expects
 async function unwrap(call) {
@@ -25,6 +30,21 @@ export async function needsCode() {
   try {
     const level = await unwrap(authClient.mfa.getAuthenticatorAssuranceLevel())
     return level.currentLevel === "aal1" && level.nextLevel === "aal2"
+  } catch {
+    return false
+  }
+}
+
+// True if this session was opened by an emailed reset link not long
+// ago. Only a hint for the page: Supabase itself refuses a new password
+// without the current one in any other session (supabase/config.toml).
+export async function fromResetLink() {
+  try {
+    const level = await unwrap(authClient.mfa.getAuthenticatorAssuranceLevel())
+    const oldest = Date.now() / 1000 - RESET_LINK_SECONDS
+    return level.currentAuthenticationMethods.some(
+      ({ method, timestamp }) => method === "recovery" && timestamp > oldest,
+    )
   } catch {
     return false
   }

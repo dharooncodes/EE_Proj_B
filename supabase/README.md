@@ -213,6 +213,11 @@ Created, Postgres function `app_private.before_user_created`). Dashboard
 or admin API invites are refused too, as they carry no consent;
 "Create new user" skips the hook.
 
+`config.toml` also makes a password change ask for the current one and
+limits sessions to 24 hours, or 8 without a refresh. **On a hosted
+project, set all three in the Auth settings**; the session limits need
+the Pro plan.
+
 All periods live in the one-row `retention_policy` table, which no app
 role can read or change; only a migration does. One that changes the
 idle or notice days must also clear `users.retention_warned_at` for
