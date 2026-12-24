@@ -585,7 +585,7 @@ def test_org_export(client, issuer, world):
     )
     assert res.status_code == 200, res.text
     data = res.json()
-    assert data["version"] == 2
+    assert data["version"] == 3
     assert data["organization"]["leaderboardEnabled"] is True
     assert len(data["members"]) == 1
     # The university sees its board, so a nickname beside an email would

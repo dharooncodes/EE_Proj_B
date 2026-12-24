@@ -20,7 +20,7 @@ from app.api.author_schemas import (
 from app.api.schemas import ApiModel
 
 # Lets a reader of an old file know which shape it has
-ORG_EXPORT_VERSION = 2
+ORG_EXPORT_VERSION = 3
 
 # --- Requests ---
 
@@ -72,7 +72,18 @@ class ExportStatusChange(ApiModel):
     changed_by: UUID | None
 
 
-# A case in the editor's document format, plus its history
+# A problem reported on a case (H5); who sent it is never included
+class ExportReport(ApiModel):
+    case_version: int
+    category: str
+    details: str
+    status: str
+    resolution_note: str | None
+    created_at: datetime
+    resolved_at: datetime | None
+
+
+# A case in the editor's document format, plus its history and reports
 class ExportCase(ApiModel):
     id: UUID
     status: str
@@ -97,12 +108,15 @@ class ExportCase(ApiModel):
     clinical_reviewer_credentials: str | None
     clinical_reviewed_on: date | None
     content_changed_at: datetime
+    # When the university approved it for the public library (H4)
+    public_consent_at: datetime | None
     history: list[HistoryOut]
     vitals: list[VitalOut]
     timeline: list[TimelineOut]
     actions: list[ActionOut]
     symptoms: list[SymptomOutFull]
     status_changes: list[ExportStatusChange]
+    reports: list[ExportReport]
 
 
 class ExportCaseRef(ApiModel):
@@ -110,8 +124,14 @@ class ExportCaseRef(ApiModel):
     title: str
 
 
+# An attempted case; no title while another university has withdrawn it
+class ExportAttemptCase(ApiModel):
+    id: UUID
+    title: str | None
+
+
 class ExportMove(ApiModel):
-    label: str
+    label: str | None  # null when the case's title is
     kind: str
     spent_at: datetime
 
@@ -138,7 +158,7 @@ class ExportQuestion(ApiModel):
 class ExportAttempt(ApiModel):
     id: UUID
     user_id: UUID
-    case: ExportCaseRef
+    case: ExportAttemptCase
     attempt: int
     is_practice: bool
     status: str
@@ -154,7 +174,7 @@ class ExportAttempt(ApiModel):
     questions: list[ExportQuestion]
 
 
-# Plays of one org case by people outside the org: counts only
+# Plays of one org case that aren't in `attempts`: counts only
 class ExportOutsidePlays(ApiModel):
     case: ExportCaseRef
     attempts: int

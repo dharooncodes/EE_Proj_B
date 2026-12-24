@@ -46,6 +46,7 @@ PERSONAS = {
     "author": ("author", "u1"),
     "orgadmin": ("org_admin", "u1"),
     "author2": ("author", "u2"),
+    "orgadmin2": ("org_admin", "u2"),
     "admin": ("admin", "int"),
 }
 ALL = (ANON, *PERSONAS)
@@ -65,18 +66,22 @@ def expect(signed_in, **overrides) -> dict:
 EVERYONE = expect(OK)
 NOBODY_ELSE = expect(404)  # someone else's session or note
 PLAYERS_DENIED = {"noorg": 403, "player": 403}
+RIVALS_404 = {"author2": 404, "orgadmin2": 404}  # u2's staff
 # Author routes on a Northfield-like (u1) case
-U1_CASE = expect(OK, author2=404, **PLAYERS_DENIED)
+U1_CASE = expect(OK, **RIVALS_404, **PLAYERS_DENIED)
 # Playing a u1 org-only published case
-U1_PLAY = expect(OK, noorg=404, author2=404, admin=404)
-ORG_ADMIN_ONLY = expect(403, orgadmin=OK)
+U1_PLAY = expect(OK, noorg=404, admin=404, **RIVALS_404)
+ORG_ADMIN_ONLY = expect(403, orgadmin=OK, orgadmin2=OK)
+# Managing a member of u1, or of u2: that org's own admin only
+U1_MEMBER = expect(403, orgadmin=OK, orgadmin2=404)
+U2_MEMBER = expect(403, orgadmin=404, orgadmin2=OK)
 # Approving a u1 public case for the library: its org admin only (H4)
-U1_CONSENT = expect(403, orgadmin=OK, author2=404)
+U1_CONSENT = expect(403, orgadmin=OK, **RIVALS_404)
 ADMIN_ONLY = expect(403, admin=OK)
 # Case report queues (H5): org admins and internal admins only
-HANDLERS = expect(403, orgadmin=OK, admin=OK)
+HANDLERS = expect(403, orgadmin=OK, orgadmin2=OK, admin=OK)
 # A report on a u1 org-only case: its org admin only (decision 21)
-U1_REPORT = expect(403, orgadmin=OK, admin=404)
+U1_REPORT = expect(403, orgadmin=OK, orgadmin2=404, admin=404)
 
 # --- World ---
 
@@ -756,31 +761,31 @@ ROWS = [
     Row("rotate code", "POST", "/org/join-code", ORG_ADMIN_ONLY),
     Row("members", "GET", "/org/members", ORG_ADMIN_ONLY),
     Row(
-        "promote own member",
+        "promote u1 member",
         "PATCH",
         "/org/members/{user_id}",
-        ORG_ADMIN_ONLY,
+        U1_MEMBER,
         fresh_member("u1", {"role": "author"}),
     ),
     Row(
-        "promote other org's member",
+        "promote u2 member",
         "PATCH",
         "/org/members/{user_id}",
-        expect(403, orgadmin=404),
+        U2_MEMBER,
         fresh_member("u2", {"role": "author"}),
     ),
     Row(
-        "remove own member",
+        "remove u1 member",
         "DELETE",
         "/org/members/{user_id}",
-        ORG_ADMIN_ONLY,
+        U1_MEMBER,
         fresh_member("u1"),
     ),
     Row(
-        "remove other org's member",
+        "remove u2 member",
         "DELETE",
         "/org/members/{user_id}",
-        expect(403, orgadmin=404),
+        U2_MEMBER,
         fresh_member("u2"),
     ),
     # Internal admin centre
