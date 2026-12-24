@@ -86,7 +86,7 @@ function Preview({ preview }) {
           Preview — not playable
         </p>
         <CaseStatusChip status={preview.status} />
-        <ReviewActions caseInfo={preview} />
+        <ReviewActions caseInfo={preview} canApprove />
       </div>
       <CaseBrief brief={preview} />
       <p

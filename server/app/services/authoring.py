@@ -144,6 +144,17 @@ def _visible(row: dict | None, user: Actor) -> dict:
     return row
 
 
+# Refuse a caller acting on an older version than the locked row's:
+# they haven't seen what they would overwrite, submit or approve
+def _check_seen(row: dict, version: int) -> None:
+    if row["version"] != version:
+        raise DomainError(
+            "EDIT_CONFLICT",
+            "This case has changed since you opened it. Check the latest"
+            " version, then try again.",
+        )
+
+
 # 400 unless the document's discipline and answer exist
 def _check_references(conn: Connection, doc: CaseDocument) -> None:
     if not db.discipline_exists(conn, doc.discipline_id):
@@ -266,10 +277,7 @@ def save_case(
     check_draft(doc)
     with transaction(pool) as conn:
         row = _visible(db.lock_case(conn, case_id), user)
-        if row["version"] != version:
-            raise DomainError(
-                "EDIT_CONFLICT", "Someone else saved this case; reload it"
-            )
+        _check_seen(row, version)
         if row["status"] != "draft":
             raise DomainError("CASE_LOCKED", "Only drafts can be edited")
         _check_references(conn, doc)
@@ -314,16 +322,19 @@ def delete_case(pool: ConnectionPool, case_id: UUID, user: Actor) -> None:
 
 # Move a case along its lifecycle (S12). Submitting or publishing
 # needs a complete case; sending one back needs a note for the author.
+# version: the one the caller saw (EDIT_CONFLICT if it has changed).
 def change_status(
     pool: ConnectionPool,
     case_id: UUID,
     user: Actor,
+    version: int,
     to: str,
     note: str | None,
     attested: bool = False,
 ) -> None:
     with transaction(pool) as conn:
         row = _visible(db.lock_case(conn, case_id), user)
+        _check_seen(row, version)
         _, change = transition_case_status(
             _for_review(row), to, user, utc_now(), attested
         )
@@ -350,12 +361,18 @@ def change_status(
 
 # The owning university's admin approves an in-review public case for
 # the public library (H4), agreeing to the content licence in the
-# terms. An internal admin can publish it only after this.
+# terms. An internal admin can publish it only after this. version:
+# the one the caller saw (EDIT_CONFLICT if it has changed).
 def give_public_consent(
-    pool: ConnectionPool, case_id: UUID, user: Actor, agreed: bool
+    pool: ConnectionPool,
+    case_id: UUID,
+    user: Actor,
+    version: int,
+    agreed: bool,
 ) -> None:
     with transaction(pool) as conn:
         row = _visible(db.lock_case(conn, case_id), user)
+        _check_seen(row, version)
         assert_can_give_public_consent(_for_review(row), user)
         if not agreed:
             raise DomainError(
@@ -376,17 +393,20 @@ def give_public_consent(
 # Record who clinically reviewed the case and when (H6). Authors only
 # on drafts; admins in any status, so a published case can be
 # re-reviewed without going back to draft. The date must cover the
-# current content.
+# current content, and version must be the one the caller saw
+# (EDIT_CONFLICT if it has changed).
 def record_clinical_review(
     pool: ConnectionPool,
     case_id: UUID,
     user: Actor,
+    version: int,
     name: str,
     credentials: str,
     reviewed_on: date,
 ) -> None:
     with transaction(pool) as conn:
         row = _visible(db.lock_case(conn, case_id), user)
+        _check_seen(row, version)
         assert_can_record_review(_for_review(row), user)
         check_review_date(reviewed_on, _utc_day(row), utc_now().date())
         changed = [

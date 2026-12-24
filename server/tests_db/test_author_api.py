@@ -238,19 +238,27 @@ def today():
     return datetime.now(UTC).date()
 
 
-# A clinical review body dated `on` (today unless told otherwise)
+# A clinical review body dated `on` (today unless told otherwise) for
+# a never-saved case; pass version for a later one
 def review_body(on=None, **overrides):
     return {
+        "version": 1,
         "reviewerName": "Dr Ada Reviewer",
         "reviewerCredentials": "MBBS, MRCP",
         "reviewedOn": (on or today()).isoformat(),
     } | overrides
 
 
+# The case's current version, as user_id sees it
+def version_of(as_, user_id, case_id):
+    return as_(user_id).get(f"/author/cases/{case_id}").json()["version"]
+
+
 # Record a clinical review (H6) as user_id, expecting success
 def review(as_, user_id, case_id, on=None):
     res = as_(user_id).put(
-        f"/author/cases/{case_id}/clinical-review", review_body(on)
+        f"/author/cases/{case_id}/clinical-review",
+        review_body(on, version=version_of(as_, user_id, case_id)),
     )
     assert res.status_code == 200, res.text
     return res.json()
@@ -265,7 +273,12 @@ def move(as_, user_id, case_id, to, note=None):
     attest = to in ("in_review", "published")
     res = as_(user_id).post(
         f"/author/cases/{case_id}/status",
-        {"to": to, "note": note, "attestNoPatientData": attest},
+        {
+            "version": version_of(as_, user_id, case_id),
+            "to": to,
+            "note": note,
+            "attestNoPatientData": attest,
+        },
     )
     assert res.status_code == 200, res.text
     return res.json()
@@ -341,7 +354,7 @@ def test_other_org_cannot_see_or_edit(as_, refs, rival_id):
         rival.get(path),
         rival.put(path, as_save(case, title="Taken over")),
         rival.delete(path),
-        rival.post(f"{path}/status", {"to": "in_review"}),
+        rival.post(f"{path}/status", {"version": 1, "to": "in_review"}),
         rival.get(f"{path}/history"),
         rival.get(f"{path}/preview"),
     ):
@@ -411,6 +424,39 @@ def test_stale_version(as_, refs):
     assert as_(AUTHOR).get(path).json()["title"] == "First"
 
 
+# Submitting, approving, sending back or recording a review for an old
+# version is refused and changes nothing; so is naming no version
+def test_review_actions_need_the_seen_version(as_, refs):
+    case = create(as_, AUTHOR, ready_doc(refs, visibility="public"))
+    case_id = case["id"]
+    path = f"/author/cases/{case_id}"
+    saved = as_(AUTHOR).put(path, as_save(case, title="Newer"))
+    assert saved.json()["version"] == 2
+
+    # Each write naming version 1, then none
+    def refused(who, method, action, body):
+        send = getattr(as_(who), method)
+        stale = send(f"{path}/{action}", body | {"version": 1})
+        assert error_of(stale) == (409, "EDIT_CONFLICT")
+        assert error_of(send(f"{path}/{action}", body))[0] == 400
+
+    submit = {"to": "in_review", "attestNoPatientData": True}
+    refused(AUTHOR, "post", "status", submit)
+    unversioned = review_body()
+    del unversioned["version"]
+    refused(AUTHOR, "put", "clinical-review", unversioned)
+    after = as_(AUTHOR).get(path).json()
+    assert (after["status"], after["reviewState"]) == ("draft", "missing")
+
+    move(as_, AUTHOR, case_id, "in_review")
+    publish = {"to": "published", "attestNoPatientData": True}
+    refused(ADMIN, "post", "status", publish)
+    refused(ORG_ADMIN, "post", "status", {"to": "draft", "note": "Fix it"})
+    refused(ORG_ADMIN, "post", "public-consent", {"agreeLicence": True})
+    after = as_(AUTHOR).get(path).json()
+    assert (after["status"], after["publicConsentAt"]) == ("in_review", None)
+
+
 # A draft nobody played can be deleted; then it's gone
 def test_delete_draft(as_, refs):
     case = create(as_, AUTHOR, draft_doc(refs))
@@ -430,7 +476,7 @@ def test_review_lifecycle(as_, refs):
     path = f"/author/cases/{case_id}"
 
     # An incomplete case can't go to review; every gap is listed
-    attested = {"to": "in_review", "attestNoPatientData": True}
+    attested = {"version": 1, "to": "in_review", "attestNoPatientData": True}
     res = as_(AUTHOR).post(f"{path}/status", attested)
     assert error_of(res) == (422, "CASE_NOT_READY")
     assert "correctCategoryId" in problem_fields(res)
@@ -438,16 +484,18 @@ def test_review_lifecycle(as_, refs):
     filled = as_(AUTHOR).put(path, as_save(case, **ready_doc(refs)))
     assert filled.status_code == 200, filled.text
     # Submitting without the no-patient-information tick is refused
-    bare = as_(AUTHOR).post(f"{path}/status", {"to": "in_review"})
+    bare = as_(AUTHOR).post(f"{path}/status", {"version": 2, "to": "in_review"})
     assert error_of(bare) == (400, "ATTESTATION_REQUIRED")
     move(as_, AUTHOR, case_id, "in_review")
     locked = as_(AUTHOR).put(path, as_save(as_(AUTHOR).get(path).json()))
     assert error_of(locked) == (409, "CASE_LOCKED")
 
     # Authors can't approve; rejecting needs a note
-    approve = as_(AUTHOR).post(f"{path}/status", {"to": "published"})
+    approve = as_(AUTHOR).post(
+        f"{path}/status", {"version": 2, "to": "published"}
+    )
     assert error_of(approve) == (403, "FORBIDDEN")
-    bare = as_(ORG_ADMIN).post(f"{path}/status", {"to": "draft"})
+    bare = as_(ORG_ADMIN).post(f"{path}/status", {"version": 2, "to": "draft"})
     assert error_of(bare) == (400, "NOTE_REQUIRED")
     move(as_, ORG_ADMIN, case_id, "draft", "Add the ECG result")
 
@@ -489,8 +537,8 @@ def test_review_lifecycle(as_, refs):
 def test_public_needs_consent_then_internal_admin(as_, refs):
     case = create(as_, AUTHOR, ready_doc(refs, visibility="public"))
     path = f"/author/cases/{case['id']}"
-    publish = {"to": "published", "attestNoPatientData": True}
-    agree = {"agreeLicence": True}
+    publish = {"version": 1, "to": "published", "attestNoPatientData": True}
+    agree = {"version": 1, "agreeLicence": True}
     move(as_, AUTHOR, case["id"], "in_review")
 
     waiting = as_(ADMIN).get(path).json()
@@ -504,7 +552,7 @@ def test_public_needs_consent_then_internal_admin(as_, refs):
     for who in (AUTHOR, ADMIN):
         res = as_(who).post(f"{path}/public-consent", agree)
         assert error_of(res) == (403, "FORBIDDEN")
-    res = as_(ORG_ADMIN).post(f"{path}/public-consent", {})
+    res = as_(ORG_ADMIN).post(f"{path}/public-consent", {"version": 1})
     assert error_of(res) == (400, "LICENCE_REQUIRED")
     res = as_(ORG_ADMIN).post(f"{path}/public-consent", agree)
     assert res.status_code == 200, res.text
@@ -525,7 +573,8 @@ def test_org_case_needs_no_consent(as_, refs):
     case = create(as_, AUTHOR, ready_doc(refs))
     path = f"/author/cases/{case['id']}"
     move(as_, AUTHOR, case["id"], "in_review")
-    res = as_(ORG_ADMIN).post(f"{path}/public-consent", {"agreeLicence": True})
+    agree = {"version": 1, "agreeLicence": True}
+    res = as_(ORG_ADMIN).post(f"{path}/public-consent", agree)
     assert error_of(res) == (409, "CONSENT_NOT_NEEDED")
 
 
@@ -541,7 +590,7 @@ def test_preview(as_, refs):
     case = create(as_, AUTHOR, ready_doc(refs))
     preview = as_(ORG_ADMIN).get(f"/author/cases/{case['id']}/preview")
     body = preview.json()
-    assert body["status"] == "draft"
+    assert (body["status"], body["version"]) == ("draft", 1)
     assert body["actions"][0]["resultBody"] == "Clot"
     assert body["correctCategory"]["id"] == refs["answer"]
     assert body["discipline"]["slug"] == "internal-medicine"
@@ -615,7 +664,7 @@ def test_clinical_review_required_to_publish(as_, refs):
     assert error_of(as_(RIVAL).put(url, review_body())) == (404, "NOT_FOUND")
 
     move(as_, AUTHOR, case_id, "in_review")
-    publish = {"to": "published", "attestNoPatientData": True}
+    publish = {"version": 1, "to": "published", "attestNoPatientData": True}
     res = as_(ORG_ADMIN).post(f"{path}/status", publish)
     assert error_of(res) == (409, "CLINICAL_REVIEW_REQUIRED")
 
@@ -667,7 +716,12 @@ def test_review_must_postdate_last_edit(as_, refs, admin_db):
     assert edited.json()["contentChangedAt"] > before
     move(as_, AUTHOR, case_id, "in_review")
     res = as_(ORG_ADMIN).post(
-        f"{path}/status", {"to": "published", "attestNoPatientData": True}
+        f"{path}/status",
+        {
+            "version": edited.json()["version"],
+            "to": "published",
+            "attestNoPatientData": True,
+        },
     )
     assert error_of(res) == (409, "REVIEW_BEFORE_EDIT")
 
