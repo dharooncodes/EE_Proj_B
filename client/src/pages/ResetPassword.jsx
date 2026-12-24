@@ -11,18 +11,42 @@ import {
   useAuth,
 } from "../auth/auth.js"
 import { CodeForm } from "../auth/CodeForm.jsx"
-import { needsCode } from "../auth/mfa.js"
+import { fromResetLink, needsCode } from "../auth/mfa.js"
 import { FIELD_CLASS } from "../components/fieldStyle.js"
 import { Loading } from "../components/Loading.jsx"
 import { authClient } from "../lib/authClient.js"
 
-// New-password form, or a dead-link message without a session
+// Signed in, but not by a recent reset link: say where to go instead
+function NotFromLink() {
+  return (
+    <section className="m-auto max-w-md space-y-4 p-6 text-center">
+      <h1 className="font-serif text-2xl uppercase tracking-wide">
+        Open your reset link
+      </h1>
+      <p className="text-muted">
+        This page only works from a new password reset email. If you know your
+        current password, change it on your profile. If you don&apos;t, sign out
+        and choose &ldquo;Forgot password&rdquo;.
+      </p>
+      <Link
+        to="/profile"
+        className="font-semibold uppercase tracking-wider text-accent
+          hover:underline"
+      >
+        Go to your profile
+      </Link>
+    </section>
+  )
+}
+
+// New-password form, or a message when no reset link opened it
 export function ResetPassword() {
   const { ready, session } = useAuth()
   const navigate = useNavigate()
   const [error, setError] = useState(null)
   const [busy, setBusy] = useState(false)
   const [codeStep, setCodeStep] = useState(null) // null = not known yet
+  const [allowed, setAllowed] = useState(false) // opened by a reset link
   const [saved, setSaved] = useState(false) // only sign-out left to do
   const id = useId()
   const userId = session?.user.id
@@ -31,7 +55,13 @@ export function ResetPassword() {
   // password: ask for the code first (M4)
   useEffect(() => {
     let live = true
-    if (userId) needsCode().then((owed) => live && setCodeStep(owed))
+    if (userId) {
+      Promise.all([fromResetLink(), needsCode()]).then(([linked, owed]) => {
+        if (!live) return
+        setAllowed(linked)
+        setCodeStep(owed)
+      })
+    }
     return () => {
       live = false
     }
@@ -60,6 +90,7 @@ export function ResetPassword() {
 
   // No form until we know, or a quick submit would be refused
   if (codeStep === null) return <Loading />
+  if (!allowed) return <NotFromLink />
 
   if (codeStep) {
     return (
@@ -95,7 +126,9 @@ export function ResetPassword() {
     setError(null)
     const failure = await save(password)
     setBusy(false)
-    if (failure) setError(authErrorMessage(failure))
+    // Another tab replaced the reset link's session with a normal one
+    if (failure?.code === "current_password_required") setAllowed(false)
+    else if (failure) setError(authErrorMessage(failure))
     else navigate("/disciplines", { replace: true })
   }
 

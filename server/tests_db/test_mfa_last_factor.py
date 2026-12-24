@@ -1,6 +1,7 @@
 # Author:      Wajid Ali Saleem Chaudhry
 # Description: An admin's last authenticator (M4), removed through the
-#              real local Supabase Auth, which the API never sees.
+#              real local Supabase Auth, which the API never sees; and
+#              what Auth asks for before it changes a password.
 
 import base64
 import functools
@@ -114,9 +115,8 @@ def make_signed_up():
             conn.execute("delete from auth.users where id = any(%s)", [made])
 
 
-# Sign in with the password, then the code: an aal2 access token
-def aal2_token(user_id: str, factor_id: str) -> str:
-    key = local_anon_key()
+# Sign in with the password alone: an aal1 access token
+def aal1_token(user_id: str) -> str:
     with psycopg.connect(ADMIN_URL) as conn:
         email = conn.execute(
             "select email from auth.users where id = %s", [user_id]
@@ -124,7 +124,7 @@ def aal2_token(user_id: str, factor_id: str) -> str:
     login = auth_call(
         "POST",
         "token?grant_type=password",
-        key,
+        local_anon_key(),
         body={
             "email": email,
             "password": PASSWORD,
@@ -132,7 +132,13 @@ def aal2_token(user_id: str, factor_id: str) -> str:
         },
     )
     assert login.status_code == 200, login.text
-    token = login.json()["access_token"]
+    return login.json()["access_token"]
+
+
+# Sign in with the password, then the code: an aal2 access token
+def aal2_token(user_id: str, factor_id: str) -> str:
+    key = local_anon_key()
+    token = aal1_token(user_id)
     challenge = auth_call("POST", f"factors/{factor_id}/challenge", key, token)
     assert challenge.status_code == 200, challenge.text
     verified = auth_call(
@@ -223,3 +229,37 @@ def test_auth_can_still_delete_an_admin(make_signed_up):
     res = auth_call("DELETE", f"admin/users/{admin}", service_key())
     assert res.status_code == 200, res.text
     assert factors_left(admin) == 0
+
+
+# --- Changing a password ---
+
+
+# A session signed in with a password needs that password again to set
+# a new one (require_current_password in supabase/config.toml). On a
+# throwaway account: with the setting off, the change goes through.
+@pytest.mark.parametrize(
+    ("extra", "status", "code"),
+    [
+        ({}, 400, "current_password_required"),
+        (
+            {"current_password": "not-the-one"},
+            400,
+            "current_password_invalid",
+        ),
+        ({"current_password": PASSWORD}, 200, None),
+    ],
+    ids=["missing", "wrong", "right"],
+)
+def test_new_password_needs_the_current_one(
+    make_signed_up, extra, status, code
+):
+    user_id, _ = make_signed_up("player", factors=0)
+    res = auth_call(
+        "PUT",
+        "user",
+        local_anon_key(),
+        aal1_token(user_id),
+        {"password": "Another-local-1", **extra},  # gitleaks:allow
+    )
+    assert res.status_code == status, res.text
+    assert res.json().get("error_code") == code

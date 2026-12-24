@@ -105,16 +105,37 @@ export function setFactors(factors) {
   })
 }
 
-// Make the stored session owe a code, or not
-export function setOwesCode(owed) {
+let methods = [] // how the session signed in, as the token lists it
+let owesCode = false
+
+// Answer the assurance-level call from the two settings above
+function answerLevel() {
   fakeAuth.mfa.getAuthenticatorAssuranceLevel.mockResolvedValue({
-    data: { currentLevel: "aal1", nextLevel: owed ? "aal2" : "aal1" },
+    data: {
+      currentLevel: "aal1",
+      nextLevel: owesCode ? "aal2" : "aal1",
+      currentAuthenticationMethods: methods,
+    },
     error: null,
   })
 }
 
+// Make the stored session owe a code, or not
+export function setOwesCode(owed) {
+  owesCode = owed
+  answerLevel()
+}
+
+// Make the session one that signed in this way, minutes ago
+export function setSignedInBy(method, minutes = 0) {
+  const timestamp = Math.floor(Date.now() / 1000) - minutes * 60
+  methods = [{ method, timestamp }]
+  answerLevel()
+}
+
 // Default MFA answers: no authenticators, nothing owed, calls succeed
 function resetMfa() {
+  setSignedInBy("password")
   setOwesCode(false)
   setFactors([])
   fakeAuth.mfa.enroll.mockResolvedValue({

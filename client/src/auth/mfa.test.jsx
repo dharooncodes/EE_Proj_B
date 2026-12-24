@@ -14,6 +14,7 @@ import {
   makeSession,
   setFactors,
   setOwesCode,
+  setSignedInBy,
 } from "../test/fakeAuth.js"
 import { PROFILE, profileAs, servePlayerApi } from "../test/fixtures.js"
 import { a11yViolations, renderRoute } from "../test/render.jsx"
@@ -419,6 +420,7 @@ describe("code steps inside a page", () => {
     await screen.findByText(/Password changed/)
     expect(fakeAuth.updateUser).toHaveBeenCalledWith({
       password: "new-password",
+      current_password: "old-password",
     })
   })
 
@@ -464,6 +466,7 @@ describe("code steps inside a page", () => {
   // The emailed reset link alone can't change an enrolled password
   it("asks for the code before a password reset", async () => {
     setFactors([makeFactor()])
+    setSignedInBy("recovery")
     setOwesCode(true)
     servePlayerApi({ profile: PROFILE })
     renderRoute("/reset-password", signedIn)

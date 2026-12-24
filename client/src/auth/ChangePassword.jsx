@@ -73,7 +73,10 @@ export function ChangePassword({ profile }) {
 
   // Set the new password, then end the other sessions
   const change = async () => {
-    const update = await authClient.updateUser({ password: fields.next })
+    const update = await authClient.updateUser({
+      password: fields.next,
+      current_password: fields.current, // Supabase checks it again
+    })
     return update.error ?? signOutOthers()
   }
 
