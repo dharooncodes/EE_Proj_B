@@ -23,11 +23,14 @@ from app.domain.terms import TERMS_VERSION
 from app.main import create_app
 from app.services.play import ARIA_STUB_ANSWER, MAX_NOTES_PER_SESSION
 from tests.helpers import TestIssuer
-from tests_db.helpers import ADMIN_URL, API_URL
+from tests_db.helpers import ADMIN_URL, API_URL, require_local_api
 
 TERMS = TERMS_VERSION  # current terms, sent by sign-up
 
-SUPABASE_URL = os.environ.get("SUPABASE_URL", "http://127.0.0.1:54321")
+SUPABASE_URL = require_local_api(
+    "SUPABASE_URL",
+    os.environ.get("SUPABASE_URL", "http://127.0.0.1:54321"),
+)
 
 # Cloudflare's dummy token, accepted by the test secret in config.toml
 TURNSTILE_TEST_TOKEN = "XXXX.DUMMY.TOKEN.XXXX"

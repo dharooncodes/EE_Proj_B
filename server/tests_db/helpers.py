@@ -3,22 +3,59 @@
 
 import os
 import uuid
+from urllib.parse import urlsplit
 
 import psycopg
+from psycopg.conninfo import conninfo_to_dict
 
 from app.domain.terms import TERMS_VERSION
 
 # Local-only defaults from `npx supabase start` and supabase/seed.sql
 LOCAL_DB = "127.0.0.1:54322/postgres"
-ADMIN_URL = os.environ.get(
+LOCAL_HOSTS = {"127.0.0.1", "localhost", "::1"}
+
+
+# Return url if every host it names is this machine. These tests
+# delete rows for good, so anything else (or no host, which leaves the
+# choice to PGHOST) stops the run. Errors never quote the url: a typo
+# can put part of the password where the host should be.
+def require_local(name: str, url: str) -> str:
+    try:
+        params = conninfo_to_dict(url)
+    except psycopg.ProgrammingError:
+        raise RuntimeError(f"{name} is not a valid database URL") from None
+    hosts = str(params.get("host") or "").split(",")
+    # libpq connects to hostaddr, not host, when either names one
+    hostaddr = params.get("hostaddr") or os.environ.get("PGHOSTADDR")
+    if hostaddr:
+        hosts += str(hostaddr).split(",")
+    if not set(hosts) <= LOCAL_HOSTS:
+        raise RuntimeError(f"{name} must point at a local database")
+    return url
+
+
+# Return the Supabase API url if it is on this machine: some tests
+# create accounts and change passwords through it
+def require_local_api(name: str, url: str) -> str:
+    if urlsplit(url).hostname not in LOCAL_HOSTS:
+        raise RuntimeError(f"{name} must point at a local Supabase")
+    return url
+
+
+# The connection string in environment variable name, or the default
+def _database_url(name: str, default: str) -> str:
+    return require_local(name, os.environ.get(name, default))
+
+
+ADMIN_URL = _database_url(
     "TEST_ADMIN_DATABASE_URL",
     f"postgresql://postgres:postgres@{LOCAL_DB}",  # gitleaks:allow
 )
-API_URL = os.environ.get(
+API_URL = _database_url(
     "TEST_API_DATABASE_URL",
     f"postgresql://api_server:api-local-dev@{LOCAL_DB}",  # gitleaks:allow
 )
-JOB_URL = os.environ.get(
+JOB_URL = _database_url(
     "TEST_JOB_DATABASE_URL",
     f"postgresql://retention:job-local-dev@{LOCAL_DB}",  # gitleaks:allow
 )

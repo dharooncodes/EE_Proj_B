@@ -2,6 +2,7 @@
 # Description: Unit tests for the accepted terms version (compliance C1)
 #              and when a user must accept again (L1).
 
+import re
 from pathlib import Path
 
 import pytest
@@ -13,7 +14,9 @@ from app.domain.terms import (
 )
 from tests.domain.helpers import raises_domain
 
-SEED = Path(__file__).parents[3] / "supabase" / "seed.sql"
+ROOT = Path(__file__).parents[3]
+SEED = ROOT / "supabase" / "seed.sql"
+LEGAL = ROOT / "client" / "src" / "content" / "legal.js"
 
 
 # The current version is accepted
@@ -51,3 +54,12 @@ def test_must_accept_again(version, age, minimum):
 # forgets seed.sql fails here, not as a locked-out local dev stack
 def test_seed_uses_current_version():
     assert f"'{TERMS_VERSION}'" in SEED.read_text(encoding="utf-8")
+
+
+# The pages show, and sign-up sends, the version the API accepts
+def test_client_uses_current_version():
+    source = LEGAL.read_text(encoding="utf-8")
+    found = re.findall(
+        r"""^export const TERMS_VERSION = ["'](.+?)["']""", source, re.M
+    )
+    assert found == [TERMS_VERSION]
