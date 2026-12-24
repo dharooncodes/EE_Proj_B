@@ -590,6 +590,35 @@ describe("Case editor: keeping unsaved changes", () => {
     )
   })
 
+  // An old refused save must not hide why a later submit failed
+  it("shows a submit error after a conflict has cleared", async () => {
+    serveAuthor()
+    const { queryClient } = renderRoute("/author/cases/case-1", signedIn)
+    await editorReady()
+    server.use(
+      http.put(apiUrl("/author/cases/:id"), () =>
+        apiError(409, "EDIT_CONFLICT", "x"),
+      ),
+      http.get(apiUrl("/author/cases/:id"), theirs),
+      http.post(apiUrl("/author/cases/:id/status"), () =>
+        apiError(403, "FORBIDDEN", "Not allowed"),
+      ),
+    )
+    const title = screen.getByLabelText("Title")
+    await user.type(title, "!")
+    await user.click(screen.getByRole("button", { name: "Save" }))
+    await screen.findByText(/A newer version of this case was saved/)
+    await user.type(title, "{Backspace}")
+    await act(() =>
+      queryClient.refetchQueries({ queryKey: keys.authorCase("case-1") }),
+    )
+    await screen.findByDisplayValue("Their title")
+    expect(screen.queryByRole("alert")).toBeNull()
+
+    await submitForReview()
+    expect(await screen.findByRole("alert")).toBeInTheDocument()
+  })
+
   // A colleague submitted it: the text is locked but can be copied
   it("keeps the text when the case gets locked", async () => {
     await refetchWith(() =>

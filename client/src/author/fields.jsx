@@ -8,6 +8,10 @@ import { FIELD_CLASS } from "../components/fieldStyle.js"
 import { fieldId } from "./caseDoc.js"
 import { EditorContext } from "./editorShared.js"
 
+// Look of locked text. Not faded: unlike disabled fields, read-only
+// ones must still meet the contrast minimum
+const LOCKED = "read-only:enabled:border-dashed read-only:enabled:text-ink-2"
+
 // The problem for path and the ids that tie it to its input
 function useFieldState(path) {
   const { problems, readOnly, saving } = useContext(EditorContext)
@@ -67,7 +71,7 @@ export function TextField({
         aria-invalid={field.problem ? true : undefined}
         aria-describedby={field.describedBy}
         rows={multiline ? 3 : undefined}
-        className={`${FIELD_CLASS} read-only:opacity-60 disabled:opacity-60`}
+        className={`${FIELD_CLASS} ${LOCKED} disabled:opacity-60`}
         {...rest}
       />
     </FieldFrame>

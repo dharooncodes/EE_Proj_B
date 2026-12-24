@@ -227,8 +227,9 @@ function EditorForm({ doc }) {
   const blocker = useUnsavedGuard(dirty, skipGuard)
   const readOnly = doc !== null && doc.status !== "draft"
   const statusBar = useScrollClearance("top")
+  // A refused save has its own message, and must not hide later errors
   const lastError = [create, save, changeStatus, remove].find(
-    (m) => m.isError,
+    (m) => m.isError && m.error.code !== "EDIT_CONFLICT",
   )?.error
   // A refused save counts only until the form moves to a newer version
   const conflict =
@@ -314,7 +315,11 @@ function EditorForm({ doc }) {
       ),
       readOnly,
       played: doc?.hasAttempts ?? false,
-      saving: create.isPending || save.isPending || reloading === "loading",
+      saving:
+        create.isPending ||
+        save.isPending ||
+        changeStatus.isPending ||
+        reloading === "loading",
     }),
     [
       state,
@@ -323,6 +328,7 @@ function EditorForm({ doc }) {
       doc,
       create.isPending,
       save.isPending,
+      changeStatus.isPending,
       reloading,
     ],
   )
@@ -526,7 +532,7 @@ function EditorForm({ doc }) {
               }
             />
           )}
-          {lastError && !problems && lastError.code !== "EDIT_CONFLICT" && (
+          {lastError && !problems && (
             <p role="alert" className="text-sm text-danger">
               {errorText(lastError)}
             </p>
