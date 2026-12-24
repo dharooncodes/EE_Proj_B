@@ -15,7 +15,7 @@ from psycopg.rows import dict_row
 from app.db.pool import create_pool
 from app.main import create_app
 from tests.helpers import SteppedUpIssuer
-from tests_db.helpers import ADMIN_URL, API_URL
+from tests_db.helpers import ADMIN_URL, API_URL, enrol
 
 # --- Seed accounts and content (supabase/seed.sql) ---
 
@@ -25,7 +25,9 @@ OUTSIDER = "11111111-1111-4111-8111-000000000003"  # player, no org
 STUDENT = "11111111-1111-4111-8111-000000000004"  # Northfield player
 ORG_ADMIN = "11111111-1111-4111-8111-000000000005"  # Northfield
 RIVAL = "11111111-1111-4111-8111-000000000006"  # Southbank author
+RIVAL_ADMIN = "bbbbbbbb-0000-4000-8000-0000000000a1"  # Southbank admin
 NORTHFIELD = "00000000-0000-4000-8000-000000000002"
+SOUTHBANK = "00000000-0000-4000-8000-000000000003"
 SEED_CASES = [
     "22222222-2222-4222-8222-000000000001",
     "22222222-2222-4222-8222-000000000002",
@@ -316,12 +318,21 @@ def test_create_refusals(as_, refs):
 # --- Org isolation (S5) — the Phase 5 done-when ---
 
 
-# An author in another org can't list, read, save, delete, move,
+# A Southbank org admin with two-step sign-in, removed afterwards
+@pytest.fixture
+def rival_admin(committed):
+    committed.account(RIVAL_ADMIN, role="org_admin", org_id=SOUTHBANK)
+    enrol(committed.conn, RIVAL_ADMIN)
+
+
+# Another org's author or admin can't list, read, save, delete, move,
 # preview or see the history of a case — each is a plain 404
-def test_other_org_cannot_see_or_edit(as_, refs):
+@pytest.mark.usefixtures("rival_admin")
+@pytest.mark.parametrize("rival_id", [RIVAL, RIVAL_ADMIN])
+def test_other_org_cannot_see_or_edit(as_, refs, rival_id):
     case = create(as_, AUTHOR, ready_doc(refs))
     path = f"/author/cases/{case['id']}"
-    rival = as_(RIVAL)
+    rival = as_(rival_id)
 
     assert case["id"] not in [
         c["id"] for c in rival.get("/author/cases").json()

@@ -29,6 +29,7 @@ from tests_db.helpers import (
 ADMIN_ID = "11111111-1111-4111-8111-000000000001"
 INTERNAL_ORG = "00000000-0000-4000-8000-000000000001"
 PUBLIC_CASE_ID = "22222222-2222-4222-8222-000000000001"
+PUBLIC_ACTION = "33333333-3333-4333-8333-000000000003"  # its ECG
 MISSING = "00000000-0000-4000-8000-0000000000ff"
 
 # This file's accounts
@@ -37,7 +38,9 @@ WRITER = "cccccccc-cccc-4ccc-8ccc-000000000002"  # doomed org author
 ORG_ADMIN = "cccccccc-cccc-4ccc-8ccc-000000000003"  # doomed org admin
 KEPT_STUDENT = "cccccccc-cccc-4ccc-8ccc-000000000004"  # other org
 FORMER = "cccccccc-cccc-4ccc-8ccc-000000000005"  # left the doomed org
-USERS = [STUDENT, WRITER, ORG_ADMIN, KEPT_STUDENT, FORMER]
+MOVER = "cccccccc-cccc-4ccc-8ccc-000000000006"  # kept, then doomed
+UNDATED = "cccccccc-cccc-4ccc-8ccc-000000000007"  # no join on record
+USERS = [STUDENT, WRITER, ORG_ADMIN, KEPT_STUDENT, FORMER, MOVER, UNDATED]
 DOOMED_MEMBERS = {STUDENT, WRITER, ORG_ADMIN}
 
 # --- Setup ---
@@ -91,6 +94,43 @@ def attempt(conn, user_id: str, case_id: str) -> str:
     ).fetchone()["id"]
 
 
+# A failed attempt from `days_ago`, with a note; returns its id
+def past_attempt(
+    conn, user_id: str, case_id: str, days_ago: int, note: str, number=1
+) -> str:
+    session_id = conn.execute(
+        "insert into player_sessions (user_id, case_id, moves_remaining,"
+        " starting_points, points_remaining, attempt, status, started_at,"
+        " completed_at) values (%s, %s, 10, 1000, 1000, %s, 'failed',"
+        " now() - make_interval(days => %s),"
+        " now() - make_interval(days => %s)) returning id::text as id",
+        [user_id, case_id, number, days_ago, days_ago],
+    ).fetchone()["id"]
+    conn.execute(
+        "insert into session_notes (session_id, body) values (%s, %s)",
+        [session_id, note],
+    )
+    return session_id
+
+
+# Record user_id moving between orgs (None = no org) `days_ago`
+def moved(conn, user_id: str, from_org, to_org, days_ago: int = 0):
+    conn.execute(
+        "insert into role_changes (user_id, changed_by, from_role, to_role,"
+        " from_org_id, to_org_id, reason, changed_at) values (%s, %s,"
+        " 'player', 'player', %s, %s, %s,"
+        " now() - make_interval(days => %s))",
+        [
+            user_id,
+            user_id,
+            from_org,
+            to_org,
+            "join" if to_org else "leave",
+            days_ago,
+        ],
+    )
+
+
 # Two universities: "doomed" with three members, a public case they
 # wrote and attempts on it, and "kept" with a student of its own.
 # FORMER joined and left doomed, so only role history points at it.
@@ -98,6 +138,7 @@ class World:
     # Build it all through an autocommit superuser connection
     def __init__(self, conn):
         self.conn = conn
+        self.cases: list[str] = []  # every case made here
         tag = uuid.uuid4().hex[:8]
         self.doomed_name = f"Doomed University {tag}"
         self.doomed = self._org(self.doomed_name)
@@ -108,26 +149,10 @@ class World:
         enrol(conn, ORG_ADMIN)
         make_account(conn, KEPT_STUDENT, org_id=self.kept)
         make_account(conn, FORMER)
-        for from_org, to_org, reason in (
-            (None, self.doomed, "join"),
-            (self.doomed, None, "leave"),
-        ):
-            conn.execute(
-                "insert into role_changes (user_id, changed_by, from_role,"
-                " to_role, from_org_id, to_org_id, reason)"
-                " values (%s, %s, 'player', 'player', %s, %s, %s)",
-                [FORMER, FORMER, from_org, to_org, reason],
-            )
-        self.case = conn.execute(
-            "insert into cases (organization_id, created_by, title,"
-            " summary, difficulty, status, visibility, correct_category_id,"
-            " patient_name, patient_age, patient_sex, discipline_id)"
-            " select %s, %s, 'Doomed case', summary, difficulty,"
-            " 'published', 'public', correct_category_id, patient_name,"
-            " patient_age, patient_sex, discipline_id"
-            " from cases where id = %s returning id::text as id",
-            [self.doomed, WRITER, PUBLIC_CASE_ID],
-        ).fetchone()["id"]
+        moved(conn, STUDENT, None, self.doomed)
+        moved(conn, FORMER, None, self.doomed, 2)
+        moved(conn, FORMER, self.doomed, None, 1)
+        self.case = self.add_case(self.doomed, WRITER, "Doomed case")
         conn.execute(
             "insert into patient_history (case_id, section, body, position)"
             " values (%s, 'presenting', 'Cough for weeks', 1)",
@@ -148,6 +173,23 @@ class World:
             [self.outsider_public],
         )
 
+    # A copy of the seed's public case, published by an org; its id
+    def add_case(
+        self, org_id: str, author: str, title: str, visibility="public"
+    ) -> str:
+        case_id = self.conn.execute(
+            "insert into cases (organization_id, created_by, title,"
+            " summary, difficulty, status, visibility, correct_category_id,"
+            " patient_name, patient_age, patient_sex, discipline_id)"
+            " select %s, %s, %s, summary, difficulty,"
+            " 'published', %s, correct_category_id, patient_name,"
+            " patient_age, patient_sex, discipline_id"
+            " from cases where id = %s returning id::text as id",
+            [org_id, author, title, visibility, PUBLIC_CASE_ID],
+        ).fetchone()["id"]
+        self.cases.append(case_id)
+        return case_id
+
     # A new university; returns its id
     def _org(self, name: str) -> str:
         return self.conn.execute(
@@ -160,15 +202,18 @@ class World:
     def clean(self):
         orgs = [self.doomed, self.kept]
         conn = self.conn
+        # Reports outlive their reporter, so before the accounts
         conn.execute(
-            "delete from player_sessions where user_id = any(%s::uuid[])"
-            " or case_id in (select id from cases"
-            " where organization_id = any(%s::uuid[]))",
-            [USERS, orgs],
+            "delete from case_reports where reporter_id = any(%s::uuid[])",
+            [USERS],
         )
         conn.execute(
-            "delete from cases where organization_id = any(%s::uuid[])",
-            [orgs],
+            "delete from player_sessions where user_id = any(%s::uuid[])"
+            " or case_id = any(%s::uuid[])",
+            [USERS, self.cases],
+        )
+        conn.execute(
+            "delete from cases where id = any(%s::uuid[])", [self.cases]
         )
         conn.execute("delete from auth.users where id = any(%s)", [USERS])
         conn.execute(
@@ -250,6 +295,251 @@ def test_export_holds_the_university_and_no_one_else(client, issuer, world):
     text = json.dumps(data)
     for leaked in (KEPT_STUDENT, "KEPT-NOTE", FORMER, ADMIN_ID):
         assert leaked not in text
+
+
+# The doomed university's export, as an internal admin gets it
+def export(client, issuer, world) -> dict:
+    res = client.get(
+        f"/admin/orgs/{world.doomed}/export", headers=admin_auth(issuer)
+    )
+    assert res.status_code == 200, res.text
+    return res.json()
+
+
+# A member's attempts count only while they belonged to the university:
+# not as a public player, at another university or between two stays
+def test_export_keeps_to_the_time_as_a_member(client, issuer, world):
+    conn = world.conn
+    make_account(conn, MOVER, org_id=world.doomed)
+    rival_case = world.add_case(
+        world.kept, KEPT_STUDENT, "RIVAL-PRIVATE", visibility="org"
+    )
+    past_attempt(conn, MOVER, PUBLIC_CASE_ID, 20, "BEFORE-ANY")
+    moved(conn, MOVER, None, world.kept, 18)
+    rival = past_attempt(conn, MOVER, rival_case, 16, "AT-RIVAL")
+    conn.execute(
+        "insert into submissions (session_id, hypothesis_category_id,"
+        " confidence_level, is_correct, score_delta)"
+        " select %s, correct_category_id, 'certain', true, 900"
+        " from cases where id = %s",
+        [rival, rival_case],
+    )
+    moved(conn, MOVER, world.kept, None, 14)
+    past_attempt(conn, MOVER, world.case, 13, "BEFORE-JOIN")
+    moved(conn, MOVER, None, world.doomed, 12)
+    first = past_attempt(conn, MOVER, PUBLIC_CASE_ID, 10, "STAY-1", 2)
+    moved(conn, MOVER, world.doomed, None, 8)
+    past_attempt(conn, MOVER, PUBLIC_CASE_ID, 6, "BETWEEN-STAYS", 3)
+    moved(conn, MOVER, None, world.doomed, 4)
+    second = past_attempt(conn, MOVER, world.case, 2, "STAY-2", 2)
+
+    data = export(client, issuer, world)
+    mine = {a["id"] for a in data["attempts"] if a["userId"] == MOVER}
+    assert mine == {first, second}
+    text = json.dumps(data)
+    for left_out in (
+        "BEFORE-ANY",
+        "RIVAL-PRIVATE",
+        "AT-RIVAL",
+        "BEFORE-JOIN",
+        "BETWEEN-STAYS",
+    ):
+        assert left_out not in text
+    # KEPT_STUDENT's play, and MOVER's from before they joined
+    [plays] = data["outsidePlays"]
+    assert (plays["attempts"], plays["players"]) == (2, 2)
+
+
+# Whatever the join dates say, another university's org-only case is
+# left out; one it has withdrawn is there without its draft text
+@pytest.mark.parametrize(
+    ("status", "visibility", "included", "named"),
+    [
+        ("published", "public", True, True),
+        ("draft", "public", True, False),
+        ("published", "org", False, False),
+        ("draft", "org", False, False),
+    ],
+)
+def test_export_other_university_cases(
+    client, issuer, world, status, visibility, included, named
+):
+    case_id = world.add_case(world.kept, KEPT_STUDENT, "RIVAL-CASE")
+    session_id = attempt(world.conn, STUDENT, case_id)
+    action = world.conn.execute(
+        "insert into investigation_actions (case_id, kind, label, cost,"
+        " result_title, result_body, position)"
+        " values (%s, 'investigation', 'RIVAL-LABEL', 1, 'R', 'R', 1)"
+        " returning id",
+        [case_id],
+    ).fetchone()["id"]
+    world.conn.execute(
+        "insert into session_actions (session_id, case_id,"
+        " investigation_action_id) values (%s, %s, %s)",
+        [session_id, case_id, action],
+    )
+    world.conn.execute(
+        "update cases set status = 'draft', visibility = %s where id = %s",
+        [visibility, case_id],
+    )
+    if status == "published":
+        # Past the publishing triggers: only the final state matters
+        with world.conn.transaction():
+            world.conn.execute("set local session_replication_role = replica")
+            world.conn.execute(
+                "update cases set status = 'published' where id = %s",
+                [case_id],
+            )
+    data = export(client, issuer, world)
+    found = [a for a in data["attempts"] if a["id"] == session_id]
+    assert bool(found) is included
+    for exported in found:
+        [move] = exported["actions"]
+        assert exported["case"]["title"] == ("RIVAL-CASE" if named else None)
+        assert move["label"] == ("RIVAL-LABEL" if named else None)
+    text = json.dumps(data)
+    assert ("RIVAL-CASE" in text) is named
+    assert ("RIVAL-LABEL" in text) is named
+
+
+# Members' attempts on the university's own cases are always there, and
+# so are those on our own cases, even once unpublished
+@pytest.mark.parametrize("owner", ["doomed", "internal"])
+@pytest.mark.parametrize("visibility", ["public", "org"])
+@pytest.mark.parametrize("status", ["published", "draft"])
+def test_export_keeps_own_and_internal_cases(
+    client, issuer, world, owner, visibility, status
+):
+    org_id = world.doomed if owner == "doomed" else INTERNAL_ORG
+    case_id = world.add_case(org_id, ADMIN_ID, "KEPT-TITLE", visibility)
+    if status == "draft":
+        world.conn.execute(
+            "update cases set status = 'draft' where id = %s", [case_id]
+        )
+    session_id = attempt(world.conn, STUDENT, case_id)
+    data = export(client, issuer, world)
+    [found] = [a for a in data["attempts"] if a["id"] == session_id]
+    assert found["case"]["title"] == "KEPT-TITLE"
+
+
+# Deleting a university keeps the other's record of members who moved
+# straight between the two: when they joined, and when they were away
+def test_delete_keeps_other_universities_join_dates(client, issuer, world):
+    conn = world.conn
+    make_account(conn, MOVER, org_id=world.doomed)
+    moved(conn, MOVER, None, world.doomed, 12)
+    first = past_attempt(conn, MOVER, PUBLIC_CASE_ID, 10, "STAY-1")
+    moved(conn, MOVER, world.doomed, world.kept, 8)
+    past_attempt(conn, MOVER, PUBLIC_CASE_ID, 6, "WHILE-AWAY", 2)
+    moved(conn, MOVER, world.kept, world.doomed, 4)
+    second = past_attempt(conn, MOVER, PUBLIC_CASE_ID, 2, "STAY-2", 3)
+    before = export(client, issuer, world)
+
+    kept_name = conn.execute(
+        "select name from organizations where id = %s", [world.kept]
+    ).fetchone()["name"]
+    res = delete(client, issuer, world.kept, kept_name)
+    assert res.status_code == 200, res.text
+
+    after = export(client, issuer, world)
+    for data in (before, after):
+        mine = {a["id"] for a in data["attempts"] if a["userId"] == MOVER}
+        assert mine == {first, second}
+        assert "WHILE-AWAY" not in json.dumps(data)
+    joined = [
+        next(m["joinedAt"] for m in data["members"] if m["id"] == MOVER)
+        for data in (before, after)
+    ]
+    assert joined[0] is not None
+    assert joined[0] == joined[1]
+
+
+# With no join on record we can't date the membership: the member is
+# listed, their attempts are not
+def test_export_leaves_out_undated_members_attempts(client, issuer, world):
+    make_account(world.conn, UNDATED, org_id=world.doomed)
+    past_attempt(world.conn, UNDATED, PUBLIC_CASE_ID, 1, "UNDATED-NOTE")
+    data = export(client, issuer, world)
+    [member] = [m for m in data["members"] if m["id"] == UNDATED]
+    assert member["joinedAt"] is None
+    assert UNDATED not in {a["userId"] for a in data["attempts"]}
+    assert "UNDATED-NOTE" not in json.dumps(data)
+
+
+# An attempt comes with its moves, questions and answer
+def test_export_attempt_details(client, issuer, world):
+    conn = world.conn
+    session_id = world.student_public
+    conn.execute(
+        "insert into session_actions (session_id, case_id,"
+        " investigation_action_id) values (%s, %s, %s)",
+        [session_id, PUBLIC_CASE_ID, PUBLIC_ACTION],
+    )
+    conn.execute(
+        "insert into session_questions (session_id, body)"
+        " values (%s, 'STUDENT-QUESTION')",
+        [session_id],
+    )
+    conn.execute(
+        "insert into submissions (session_id, hypothesis_category_id,"
+        " confidence_level, is_correct, score_delta)"
+        " select %s, correct_category_id, 'certain', true, 700"
+        " from cases where id = %s",
+        [session_id, PUBLIC_CASE_ID],
+    )
+    data = export(client, issuer, world)
+    [found] = [a for a in data["attempts"] if a["id"] == session_id]
+    assert [a["kind"] for a in found["actions"]] == ["investigation"]
+    assert [q["body"] for q in found["questions"]] == ["STUDENT-QUESTION"]
+    assert found["submission"]["scoreDelta"] == 700
+
+
+# Cases carry their approval and problem reports. Reporters, internal
+# reviewers and authors who left are never identified.
+def test_export_case_records(client, issuer, world):
+    conn = world.conn
+    # Past the consent trigger, which wants a case in review
+    with conn.transaction():
+        conn.execute("set local session_replication_role = replica")
+        conn.execute(
+            "update cases set public_consent_at = '2026-12-01T09:00:00Z'"
+            " where id = %s",
+            [world.case],
+        )
+    conn.execute(
+        "insert into case_reports (case_id, case_version, reporter_id,"
+        " category, details, status, resolution_note, resolved_by,"
+        " resolved_at) values (%s, 1, %s, 'wording', 'A typo', 'resolved',"
+        " 'Fixed it', %s, now())",
+        [world.case, KEPT_STUDENT, ADMIN_ID],
+    )
+    conn.execute(
+        "insert into case_reports (case_id, case_version, reporter_id,"
+        " category, details) values (%s, 1, %s, 'other', 'NOT-THEIRS')",
+        [PUBLIC_CASE_ID, KEPT_STUDENT],
+    )
+    for user_id in (WRITER, ADMIN_ID):
+        conn.execute(
+            "insert into case_status_changes (case_id, changed_by,"
+            " from_status, to_status, attested_no_phi)"
+            " values (%s, %s, 'draft', 'in_review', true)",
+            [world.case, user_id],
+        )
+    old_case = world.add_case(world.doomed, FORMER, "By a former member")
+
+    data = export(client, issuer, world)
+    cases = {c["id"]: c for c in data["cases"]}
+    case = cases[world.case]
+    assert case["publicConsentAt"].startswith("2026-12-01T09:00:00")
+    [report] = case["reports"]
+    assert report["details"] == "A typo"
+    assert report["resolutionNote"] == "Fixed it"
+    assert {c["changedBy"] for c in case["statusChanges"]} == {WRITER, None}
+    assert cases[old_case]["createdBy"] is None
+    assert cases[old_case]["reports"] == []
+    text = json.dumps(data)
+    for hidden in (KEPT_STUDENT, ADMIN_ID, FORMER, "NOT-THEIRS"):
+        assert hidden not in text
 
 
 # Only internal admins may export, and a missing org is a 404

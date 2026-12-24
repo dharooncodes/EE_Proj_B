@@ -14,6 +14,38 @@ NOT_ADMIN_STATE = "DU004"
 # Members of the org under export, as a reusable condition on user ids
 MEMBER_IDS = "select id from users where organization_id = %(org_id)s"
 
+# Ids of the attempts that are the org's data: made by a current member
+# while they belonged to it, so the last move between orgs before the
+# attempt started was into this one. No join on record means no
+# attempts, as we can't tell when they joined. Another university's
+# org-only case is always left out, whatever the dates say.
+MEMBER_ATTEMPT_IDS = f"""
+    select ps.id
+      from player_sessions ps
+      join cases pc on pc.id = ps.case_id
+      join organizations po on po.id = pc.organization_id
+     where ps.user_id in ({MEMBER_IDS})
+       and (pc.organization_id = %(org_id)s
+            or pc.visibility = 'public'
+            or po.type = 'internal')
+       and (select r.to_org_id
+              from role_changes r
+             where r.user_id = ps.user_id
+               and r.from_org_id is distinct from r.to_org_id
+               and r.changed_at <= ps.started_at
+             order by r.changed_at desc
+             limit 1) = %(org_id)s
+"""
+
+# Whether an attempt may name its case (c, owned by o) and the moves in
+# it: not while another university has the case withdrawn, since the
+# current text is then an unpublished draft
+NAMES_SHOWN = """
+    (c.organization_id = %(org_id)s
+     or c.status = 'published'
+     or o.type = 'internal')
+"""
+
 
 # The org row, locked for this transaction when lock=True, or None
 def find_org(conn: Connection, org_id: UUID, lock: bool = False) -> dict:
@@ -81,11 +113,13 @@ def find_status_changes(
     ).fetchall()
 
 
-# Every attempt by a member, on any case, with its answer
+# Every attempt in MEMBER_ATTEMPT_IDS, with its answer; case_title is
+# null unless NAMES_SHOWN
 def find_member_attempts(conn: Connection, org_id: UUID) -> list[dict]:
     return conn.execute(
         f"""
-        select s.id, s.user_id, s.case_id, c.title as case_title,
+        select s.id, s.user_id, s.case_id,
+               case when {NAMES_SHOWN} then c.title end as case_title,
                s.attempt, s.is_practice, s.status, s.started_at,
                s.completed_at, s.revealed_at, s.moves_remaining,
                s.starting_points, s.points_remaining,
@@ -93,62 +127,80 @@ def find_member_attempts(conn: Connection, org_id: UUID) -> list[dict]:
                sub.score_delta, sub.submitted_at
           from player_sessions s
           join cases c on c.id = s.case_id
+          join organizations o on o.id = c.organization_id
           left join submissions sub on sub.session_id = s.id
           left join hypothesis_categories h
             on h.id = sub.hypothesis_category_id
-         where s.user_id in ({MEMBER_IDS})
+         where s.id in ({MEMBER_ATTEMPT_IDS})
          order by s.user_id, s.started_at, s.id
         """,
         {"org_id": org_id},
     ).fetchall()
 
 
-# Moves members made, in the order taken
+# Moves made in those attempts, in the order taken; label is null
+# unless NAMES_SHOWN
 def find_member_actions(conn: Connection, org_id: UUID) -> list[dict]:
     return conn.execute(
         f"""
-        select a.session_id, ia.label, ia.kind, a.spent_at
+        select a.session_id, ia.kind, a.spent_at,
+               case when {NAMES_SHOWN} then ia.label end as label
           from session_actions a
-          join player_sessions s on s.id = a.session_id
+          join cases c on c.id = a.case_id
+          join organizations o on o.id = c.organization_id
           join investigation_actions ia
             on ia.id = a.investigation_action_id
-         where s.user_id in ({MEMBER_IDS})
+         where a.session_id in ({MEMBER_ATTEMPT_IDS})
          order by a.spent_at, ia.position
         """,
         {"org_id": org_id},
     ).fetchall()
 
 
-# Notes members wrote during their attempts
+# Notes written during those attempts
 def find_member_notes(conn: Connection, org_id: UUID) -> list[dict]:
     return conn.execute(
         f"""
         select n.session_id, n.body, n.created_at, n.updated_at
           from session_notes n
-          join player_sessions s on s.id = n.session_id
-         where s.user_id in ({MEMBER_IDS})
+         where n.session_id in ({MEMBER_ATTEMPT_IDS})
          order by n.created_at, n.id
         """,
         {"org_id": org_id},
     ).fetchall()
 
 
-# Questions members asked during their attempts
+# Questions asked during those attempts
 def find_member_questions(conn: Connection, org_id: UUID) -> list[dict]:
     return conn.execute(
         f"""
         select q.session_id, q.body, q.asked_at
           from session_questions q
-          join player_sessions s on s.id = q.session_id
-         where s.user_id in ({MEMBER_IDS})
+         where q.session_id in ({MEMBER_ATTEMPT_IDS})
          order by q.asked_at, q.id
         """,
         {"org_id": org_id},
     ).fetchall()
 
 
-# Per org case, how often non-members played it (counts only: those
-# players are not the university's data)
+# Problem reports on the org's cases (H5), oldest first. Who filed or
+# resolved one is never selected (decision 22).
+def find_case_reports(conn: Connection, org_id: UUID) -> list[dict]:
+    return conn.execute(
+        """
+        select r.case_id, r.case_version, r.category, r.details, r.status,
+               r.resolution_note, r.created_at, r.resolved_at
+          from case_reports r
+          join cases c on c.id = r.case_id
+         where c.organization_id = %(org_id)s
+         order by r.created_at, r.id
+        """,
+        {"org_id": org_id},
+    ).fetchall()
+
+
+# Per org case, the plays not in MEMBER_ATTEMPT_IDS (counts only: who
+# made them is not the university's data)
 def find_outside_plays(conn: Connection, org_id: UUID) -> list[dict]:
     return conn.execute(
         f"""
@@ -158,7 +210,7 @@ def find_outside_plays(conn: Connection, org_id: UUID) -> list[dict]:
           from cases c
           join player_sessions s on s.case_id = c.id
          where c.organization_id = %(org_id)s
-           and s.user_id not in ({MEMBER_IDS})
+           and s.id not in ({MEMBER_ATTEMPT_IDS})
          group by c.id, c.title
          order by c.title, c.id
         """,

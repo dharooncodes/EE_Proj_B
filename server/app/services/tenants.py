@@ -20,12 +20,18 @@ from app.services.clock import utc_now
 
 # Shown at the top of the file so the university can read it alone
 ABOUT = [
-    "Everything Diagnosis Unknown holds for this university as of"
-    " exportedAt: its members, its cases in the editor's format, and"
-    " every attempt its members made, on its cases and the public"
-    " library.",
-    "Players outside the university who played its public cases appear"
-    " only as counts in outsidePlays.",
+    "What Diagnosis Unknown holds for this university as of"
+    " exportedAt: its members, its cases in the editor's format with"
+    " the problems reported on them, and the attempts its members made"
+    " while they belonged to it, on its cases and the public library.",
+    "Attempts a member started before joining, or between leaving and"
+    " rejoining, are left out. So are all attempts by a member with no"
+    " joinedAt, because we have no record of when they joined, and"
+    " attempts on a case another university now keeps to itself.",
+    "A null case title or move label means another university has"
+    " withdrawn that case from the public library.",
+    "Any other plays of its cases appear only as counts in outsidePlays.",
+    "Problem reports don't say who sent them.",
     "Status changes and case authors name a member id only; changes by"
     " our internal reviewers show changedBy as null.",
 ]
@@ -33,11 +39,11 @@ ABOUT = [
 # --- Helpers ---
 
 
-# Rows grouped into lists by their session_id
-def _by_session(rows: list[dict]) -> dict[UUID, list[dict]]:
+# Rows grouped into lists by the id in column `key`, which is dropped
+def _by(key: str, rows: list[dict]) -> dict[UUID, list[dict]]:
     grouped: dict[UUID, list[dict]] = defaultdict(list)
     for row in rows:
-        grouped[row.pop("session_id")].append(row)
+        grouped[row.pop(key)].append(row)
     return grouped
 
 
@@ -62,8 +68,8 @@ def _attempt(row: dict, actions, notes, questions) -> dict:
     }
 
 
-# One case as the editor's document plus its history
-def _case(conn, org_id: UUID, row: dict) -> dict:
+# One case as the editor's document plus its history and reports
+def _case(conn, org_id: UUID, row: dict, reports: list[dict]) -> dict:
     case = authoring.find_case(conn, row["id"])
     return {
         **case,
@@ -71,13 +77,14 @@ def _case(conn, org_id: UUID, row: dict) -> dict:
         "created_at": row["created_at"],
         "created_by": row["created_by"],
         "status_changes": db.find_status_changes(conn, org_id, row["id"]),
+        "reports": reports,
     }
 
 
 # --- Export ---
 
 
-# Everything held for the university org_id, shaped as OrgExport; a
+# What is held for the university org_id, shaped as OrgExport; a
 # 404 for a missing org. Recorded in the audit log, with counts only,
 # in the same transaction (H19).
 def export_org(pool: ConnectionPool, org_id: UUID, actor_id: UUID) -> dict:
@@ -88,13 +95,15 @@ def export_org(pool: ConnectionPool, org_id: UUID, actor_id: UUID) -> dict:
         if org is None:
             raise not_found("Organisation")
         members = db.find_members(conn, org_id)
+        reports = _by("case_id", db.find_case_reports(conn, org_id))
         cases = [
-            _case(conn, org_id, row) for row in db.find_cases(conn, org_id)
+            _case(conn, org_id, row, reports.get(row["id"], []))
+            for row in db.find_cases(conn, org_id)
         ]
         attempts = db.find_member_attempts(conn, org_id)
-        actions = _by_session(db.find_member_actions(conn, org_id))
-        notes = _by_session(db.find_member_notes(conn, org_id))
-        questions = _by_session(db.find_member_questions(conn, org_id))
+        actions = _by("session_id", db.find_member_actions(conn, org_id))
+        notes = _by("session_id", db.find_member_notes(conn, org_id))
+        questions = _by("session_id", db.find_member_questions(conn, org_id))
         outside = db.find_outside_plays(conn, org_id)
         audit.record(
             conn,
