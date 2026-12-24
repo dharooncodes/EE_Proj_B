@@ -197,7 +197,12 @@ describe("describe", () => {
         summary: { fields: ["clinicalReviewedOn"], version: 2 },
       },
       "Recorded a clinical review",
-      "Fields: clinicalReviewedOn",
+      "Version 2, fields: clinicalReviewedOn",
+    ],
+    [
+      { action: "case.clinical_review", summary: { fields: [], version: 3 } },
+      "Recorded a clinical review",
+      "Version 3, same reviewer and date",
     ],
     [{ action: "org.create", summary: { name: "Uni" } }, "Provisioned Uni", ""],
     [{ action: "org.rotate_code", summary: {} }, "Rotated the join code", ""],

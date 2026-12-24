@@ -197,9 +197,9 @@ describe("Author case list", () => {
     expect(await screen.findByText("Deleted user")).toBeInTheDocument()
   })
 
-  // Each row shows its clinical review state; the overdue filter
-  // narrows the table to overdue reviews (H6)
-  it("shows review state and filters overdue reviews", async () => {
+  // Each row shows its clinical review state; the re-review
+  // filter keeps overdue and outdated ones (H6)
+  it("shows review state and filters reviews to redo", async () => {
     const overdue = {
       ...ROW,
       id: "case-2",
@@ -209,7 +209,14 @@ describe("Author case list", () => {
       reviewState: "overdue",
       reviewDueOn: "2026-01-10",
     }
-    serveAuthor({ role: "admin", rows: [ROW, overdue] })
+    const outdated = {
+      ...overdue,
+      id: "case-3",
+      title: "Edited case",
+      status: "draft",
+      reviewState: "outdated",
+    }
+    serveAuthor({ role: "admin", rows: [ROW, overdue, outdated] })
     renderRoute("/author", signedIn)
     await screen.findByRole("link", { name: "Old case" })
     expect(screen.getByText("Not reviewed")).toBeInTheDocument()
@@ -217,9 +224,12 @@ describe("Author case list", () => {
       screen.getByText("Review overdue", { selector: "span" }),
     ).toBeInTheDocument()
 
-    await user.click(screen.getByRole("button", { name: "Review overdue" }))
+    await user.click(screen.getByRole("button", { name: "Needs re-review" }))
     expect(screen.queryByRole("link", { name: DOC.title })).toBeNull()
     expect(screen.getByRole("link", { name: "Old case" })).toBeInTheDocument()
+    expect(
+      screen.getByRole("link", { name: "Edited case" }),
+    ).toBeInTheDocument()
   })
 
   it("is accessible", async () => {
@@ -1080,6 +1090,28 @@ describe("Case editor: clinical review (H6)", () => {
     expect(await within(panel).findByRole("alert")).toHaveTextContent(
       "review it again",
     )
+  })
+
+  // A review the case has changed since is flagged, with no due date
+  it("says when the case changed after its review", async () => {
+    serveAuthor({
+      doc: {
+        ...DOC,
+        clinicalReviewerName: "Dr Ada",
+        clinicalReviewerCredentials: "MRCP",
+        clinicalReviewedOn: "2026-01-10",
+        reviewState: "outdated",
+        reviewDueOn: "2028-01-10",
+      },
+    })
+    renderRoute("/author/cases/case-1", signedIn)
+    await editorReady()
+    const panel = screen.getByRole("region", { name: "Clinical review" })
+    expect(within(panel).getByText("Needs re-review")).toBeInTheDocument()
+    expect(
+      within(panel).getByText(/it needs reviewing again/),
+    ).toBeInTheDocument()
+    expect(within(panel).queryByText(/Due again/)).toBeNull()
   })
 
   // Without permission the panel only reports the stored review

@@ -41,8 +41,14 @@ function ReviewSummary({ doc }) {
     <p className="text-sm">
       Reviewed by {reviewer} on {formatDay(doc.clinicalReviewedOn)}.{" "}
       <span className="text-muted">
-        {doc.reviewState === "overdue" ? "Was due" : "Due again"} by{" "}
-        {formatDay(doc.reviewDueOn)}.
+        {doc.reviewState === "outdated" ? (
+          "It may not cover the current version, so it needs reviewing again."
+        ) : (
+          <>
+            {doc.reviewState === "overdue" ? "Was due" : "Due again"} by{" "}
+            {formatDay(doc.reviewDueOn)}.
+          </>
+        )}
       </span>
     </p>
   )
@@ -110,8 +116,8 @@ export function ClinicalReview({ doc, version, dirty }) {
         <form onSubmit={submit} className="space-y-3">
           <p className="text-xs text-muted">
             Name only a clinician who has checked this version and agreed to be
-            credited. Players see their name, credentials and the date. Edit the
-            case after the review and it needs reviewing again.
+            credited. Players see their name, credentials and the date. Any
+            later change to the case, even on the same day, means a new review.
           </p>
           <div className="grid gap-3 sm:grid-cols-[1fr_1fr_11rem]">
             <ReviewInput

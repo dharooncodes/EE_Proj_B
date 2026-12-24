@@ -726,6 +726,42 @@ def test_review_must_postdate_last_edit(as_, refs, admin_db):
     assert error_of(res) == (409, "REVIEW_BEFORE_EDIT")
 
 
+# Any content change voids the review, even on the day it was made; a
+# save that changes nothing keeps it, and a new review restores it
+def test_same_day_edit_voids_review(as_, refs):
+    case = create(as_, AUTHOR, ready_doc(refs))
+    case_id = case["id"]
+    path = f"/author/cases/{case_id}"
+    review(as_, AUTHOR, case_id)
+    same = as_(AUTHOR).put(path, as_save(as_(AUTHOR).get(path).json()))
+    assert same.status_code == 200, same.text
+    assert same.json()["reviewState"] == "current"
+
+    # Only a child list changes, not the case's own fields
+    history = same.json()["history"]
+    history[0]["body"] += " Worse overnight."
+    edited = as_(AUTHOR).put(path, as_save(same.json(), history=history))
+    assert edited.status_code == 200, edited.text
+    assert edited.json()["reviewState"] == "outdated"
+    rows = as_(AUTHOR).get("/author/cases").json()
+    (row,) = [r for r in rows if r["id"] == case_id]
+    assert row["reviewState"] == "outdated"
+    preview = as_(AUTHOR).get(f"{path}/preview").json()
+    assert preview["reviewState"] == "outdated"
+
+    move(as_, AUTHOR, case_id, "in_review")
+    publish = {
+        "version": edited.json()["version"],
+        "to": "published",
+        "attestNoPatientData": True,
+    }
+    res = as_(ORG_ADMIN).post(f"{path}/status", publish)
+    assert error_of(res) == (409, "REVIEW_BEFORE_EDIT")
+    assert review(as_, ORG_ADMIN, case_id)["reviewState"] == "current"
+    res = as_(ORG_ADMIN).post(f"{path}/status", publish)
+    assert res.status_code == 200, res.text
+
+
 # An overdue review is flagged but the case stays live; re-reviewing
 # it clears the flag without unpublishing (decision 26)
 def test_overdue_review_flag_and_re_review(as_, refs, admin_db):
@@ -747,6 +783,30 @@ def test_overdue_review_flag_and_re_review(as_, refs, admin_db):
     (row,) = [r for r in rows if r["id"] == case_id]
     assert row["reviewState"] == "overdue"
     assert row["status"] == "published"
+    assert as_(STUDENT).get(f"/cases/{case_id}").status_code == 200
+
+    renewed = review(as_, ORG_ADMIN, case_id)
+    assert renewed["reviewState"] == "current"
+    assert renewed["status"] == "published"
+
+
+# A live case whose reviewed version is unknown (reviewed before the
+# version was stored) stays live, and a new review clears the flag
+def test_unknown_review_version_re_review(as_, refs, admin_db):
+    case_id = create(as_, AUTHOR, ready_doc(refs))["id"]
+    move(as_, AUTHOR, case_id, "in_review")
+    move(as_, ORG_ADMIN, case_id, "published")
+    # Bypass the trigger: only the migration leaves it unknown
+    admin_db.execute("set session_replication_role = replica")
+    try:
+        admin_db.execute(
+            "update cases set clinical_reviewed_version = null where id = %s",
+            [case_id],
+        )
+    finally:
+        admin_db.execute("set session_replication_role = default")
+    path = f"/author/cases/{case_id}"
+    assert as_(ORG_ADMIN).get(path).json()["reviewState"] == "outdated"
     assert as_(STUDENT).get(f"/cases/{case_id}").status_code == 200
 
     renewed = review(as_, ORG_ADMIN, case_id)

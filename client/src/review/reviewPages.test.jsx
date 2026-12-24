@@ -52,6 +52,7 @@ const PREVIEW = {
   clinicalReviewerName: "Dr Ada Reviewer",
   clinicalReviewerCredentials: "MBBS, MRCP",
   clinicalReviewedOn: "2026-11-03",
+  reviewState: "current",
   startingMoves: 10,
   hintLimit: 1,
   patientName: "Ada Patient",
@@ -147,6 +148,23 @@ describe("Review queue", () => {
       await screen.findByText(/Internal Medicine · Deleted user/),
     ).toBeInTheDocument()
   })
+
+  // A clinical review the case has outgrown is flagged both in the
+  // queue and where it is approved (H6)
+  it.each(["/review", "/author/cases/case-1/preview"])(
+    "flags an outdated clinical review on %s",
+    async (path) => {
+      serveReview({
+        rows: { in_review: [row({ reviewState: "outdated" })] },
+        preview: { ...PREVIEW, reviewState: "outdated" },
+      })
+      renderRoute(path, signedIn)
+      const chip = await screen.findByText("Needs re-review")
+      expect(chip.parentElement).toHaveTextContent(
+        "Clinical review: Needs re-review",
+      )
+    },
+  )
 
   // Approving vouches for the content, so the queue only leads to the
   // preview, where the whole case is on screen

@@ -27,11 +27,33 @@ def review_due_on(reviewed_on: date) -> date:
     return add_months(reviewed_on, REVIEW_VALID_MONTHS)
 
 
-# "missing", "current" or "overdue", for the staff badge
-def review_state(reviewed_on: date | None, today: date) -> str:
+# True if the review is of the content as it stands: any content change
+# after it voids it, even on the same day
+def review_covers(reviewed_version: int | None, content_version: int) -> bool:
+    return reviewed_version is not None and reviewed_version >= content_version
+
+
+# True once a review is 24 months old
+def is_overdue(reviewed_on: date, today: date) -> bool:
+    return today >= review_due_on(reviewed_on)
+
+
+# "missing", "outdated" (the content changed since), "overdue" or
+# "current", for the staff badge
+def review_state(reviewed_on: date | None, covers: bool, today: date) -> str:
     if reviewed_on is None:
         return "missing"
-    return "overdue" if today >= review_due_on(reviewed_on) else "current"
+    if not covers:
+        return "outdated"
+    return "overdue" if is_overdue(reviewed_on, today) else "current"
+
+
+# The refusal for a review older than the content
+def _review_before_edit() -> DomainError:
+    return DomainError(
+        "REVIEW_BEFORE_EDIT",
+        "The case changed after this review; review it again",
+    )
 
 
 # Raise unless this date can stand as the review of content last
@@ -44,11 +66,8 @@ def check_review_date(
             "REVIEW_DATE_FUTURE", "The review date can't be in the future"
         )
     if reviewed_on < content_changed_on:
-        raise DomainError(
-            "REVIEW_BEFORE_EDIT",
-            "The case changed after this review; review it again",
-        )
-    if review_state(reviewed_on, today) == "overdue":
+        raise _review_before_edit()
+    if is_overdue(reviewed_on, today):
         raise DomainError(
             "REVIEW_OVERDUE",
             f"Reviews older than {REVIEW_VALID_MONTHS} months are overdue",
@@ -62,6 +81,8 @@ def check_publishable_review(case: CaseForReview, today: date) -> None:
             "CLINICAL_REVIEW_REQUIRED",
             "Record who clinically reviewed the case first",
         )
+    if not review_covers(case.clinical_reviewed_version, case.content_version):
+        raise _review_before_edit()
     check_review_date(case.clinical_reviewed_on, case.content_changed_on, today)
 
 

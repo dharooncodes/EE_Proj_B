@@ -12,6 +12,7 @@ from app.domain.clinical_review import (
     add_months,
     assert_can_record_review,
     check_review_date,
+    review_covers,
     review_due_on,
     review_state,
 )
@@ -51,6 +52,15 @@ def test_review_due_on():
     assert review_due_on(date(2024, 11, 29)) == TODAY
 
 
+# A review covers its own version and later saves that changed nothing
+@pytest.mark.parametrize(
+    ("reviewed", "content", "covers"),
+    [(3, 3, True), (4, 3, True), (2, 3, False), (None, 1, False)],
+)
+def test_review_covers(reviewed, content, covers):
+    assert review_covers(reviewed, content) is covers
+
+
 # Missing, current until the due day, overdue from it
 @pytest.mark.parametrize(
     ("reviewed_on", "state"),
@@ -63,7 +73,13 @@ def test_review_due_on():
     ],
 )
 def test_review_state(reviewed_on, state):
-    assert review_state(reviewed_on, TODAY) == state
+    assert review_state(reviewed_on, True, TODAY) == state
+
+
+# A review of older content is outdated, whether or not also overdue
+@pytest.mark.parametrize("reviewed_on", [TODAY, date(2020, 1, 1)])
+def test_review_state_outdated(reviewed_on):
+    assert review_state(reviewed_on, False, TODAY) == "outdated"
 
 
 # Today and the day of the last edit are both valid review dates

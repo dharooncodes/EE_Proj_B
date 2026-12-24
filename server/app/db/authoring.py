@@ -33,7 +33,9 @@ REVIEW_FIELDS = (
     "clinical_reviewer_name",
     "clinical_reviewer_credentials",
     "clinical_reviewed_on",
+    "clinical_reviewed_version",
     "content_changed_at",
+    "content_version",
 )
 
 # --- Reads ---
@@ -151,6 +153,7 @@ def list_cases(
                {USER_NAME} as author_name,
                o.type = 'internal' as internal_org,
                c.public_consent_at, c.clinical_reviewed_on,
+               c.clinical_reviewed_version, c.content_version,
                exists (
                  select from player_sessions s where s.case_id = c.id
                ) as has_attempts
@@ -224,7 +227,7 @@ def insert_case(
 
 
 # Overwrite the case's own fields and bump its version. changed =
-# the save really changed the content, so a review must postdate it.
+# the save really changed the content, which voids an earlier review.
 def update_case(
     conn: Connection, case_id: UUID, doc: CaseDocument, changed: bool
 ) -> None:
@@ -233,7 +236,9 @@ def update_case(
         f"""
         update cases set {assignments}, version = version + 1,
                content_changed_at = case when %(changed)s then now()
-                                         else content_changed_at end
+                                         else content_changed_at end,
+               content_version = case when %(changed)s then version + 1
+                                      else content_version end
          where id = %(case_id)s
         """,
         {"case_id": case_id, "changed": changed} | _case_params(doc),
@@ -393,23 +398,26 @@ def save_public_consent(
     )
 
 
-# Record who clinically reviewed the case, with what credentials, when
+# Record who clinically reviewed the case, with what credentials, when,
+# and the version they checked
 def save_clinical_review(
     conn: Connection,
     case_id: UUID,
     name: str,
     credentials: str,
     reviewed_on: date,
+    version: int,
 ) -> None:
     conn.execute(
         """
         update cases
            set clinical_reviewer_name = %s,
                clinical_reviewer_credentials = %s,
-               clinical_reviewed_on = %s
+               clinical_reviewed_on = %s,
+               clinical_reviewed_version = %s
          where id = %s
         """,
-        [name, credentials, reviewed_on, case_id],
+        [name, credentials, reviewed_on, version, case_id],
     )
 
 

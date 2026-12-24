@@ -166,7 +166,7 @@ class RecordClinicalReview(ApiModel):
 
 # --- Responses ---
 
-ReviewState = Literal["missing", "current", "overdue"]
+ReviewState = Literal["missing", "outdated", "overdue", "current"]
 
 
 # The clinical review fields every staff view of a case carries (H6)
@@ -303,6 +303,8 @@ class CasePreview(CaseDetail):
     # Public-share approval (H4): needed? and when it was given
     needs_public_consent: bool
     public_consent_at: datetime | None
+    # Whether the credited review covers this content (H6)
+    review_state: ReviewState
     actions: list[PreviewAction]
     symptoms: list[PreviewSymptom]
     correct_category: Category | None

@@ -637,12 +637,14 @@ def test_stats_ignore_in_progress(api):
 # --- Public-share consent (H4) ---
 
 
-# Record a clinical review (H6) dated `on` (default today, UTC)
+# Record a clinical review (H6) of the current version, dated `on`
+# (default today, UTC)
 def reviewed(api, case_id, on="(now() at time zone 'utc')::date"):
     api.execute(
         "update cases set clinical_reviewer_name = 'Dr Ada Reviewer',"
         " clinical_reviewer_credentials = 'MBBS, MRCP',"
-        f" clinical_reviewed_on = {on} where id = %s",
+        f" clinical_reviewed_on = {on},"
+        " clinical_reviewed_version = version where id = %s",
         [case_id],
     )
 
@@ -762,6 +764,53 @@ def test_publish_needs_review_after_edit(api):
     assert error_code(api, PUBLISH, [ORG_CASE_ID]) == CHECK_VIOLATION
 
 
+# A content change after the review voids it, even on the same day; a
+# save that changed nothing doesn't
+def test_publish_needs_review_of_version(api):
+    in_review(api, ago="0 days")
+    reviewed(api, ORG_CASE_ID)
+    api.execute(
+        "update cases set version = version + 1,"
+        " content_version = version + 1 where id = %s",
+        [ORG_CASE_ID],
+    )
+    assert error_code(api, PUBLISH, [ORG_CASE_ID]) == CHECK_VIOLATION
+    reviewed(api, ORG_CASE_ID)
+    api.execute(
+        "update cases set version = version + 1 where id = %s", [ORG_CASE_ID]
+    )
+    api.execute(PUBLISH, [ORG_CASE_ID])
+
+
+# A review of an unknown version can't publish
+def test_publish_needs_known_version(api):
+    in_review(api)
+    reviewed(api, ORG_CASE_ID)
+    api.execute(
+        "update cases set clinical_reviewed_version = null where id = %s",
+        [ORG_CASE_ID],
+    )
+    assert error_code(api, PUBLISH, [ORG_CASE_ID]) == CHECK_VIOLATION
+
+
+# Neither version can be ahead of the case, and a reviewed version
+# needs a review
+@pytest.mark.parametrize(
+    "assignments",
+    [
+        "content_version = version + 1",
+        "content_version = 0",
+        "clinical_reviewed_version = version",
+        "clinical_reviewer_name = 'Dr A', clinical_reviewer_credentials = 'X',"
+        " clinical_reviewed_on = current_date,"
+        " clinical_reviewed_version = version + 1",
+    ],
+)
+def test_review_versions_in_range(api, assignments):
+    statement = f"update cases set {assignments} where id = %s"
+    assert error_code(api, statement, [ORG_CASE_ID]) == CHECK_VIOLATION
+
+
 # A review 24 months old is overdue and can't publish
 def test_publish_refuses_overdue_review(api):
     in_review(api, ago="3 years")
@@ -805,7 +854,8 @@ def test_published_review_kept(api):
     clear = (
         "update cases set clinical_reviewer_name = null,"
         " clinical_reviewer_credentials = null,"
-        " clinical_reviewed_on = null where id = %s"
+        " clinical_reviewed_on = null,"
+        " clinical_reviewed_version = null where id = %s"
     )
     assert error_code(api, clear, [ORG_CASE_ID]) == CHECK_VIOLATION
 

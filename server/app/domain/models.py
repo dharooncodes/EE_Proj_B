@@ -70,6 +70,10 @@ class CaseForReview:
     # Clinical review (H6): its date, and the UTC day content last changed
     clinical_reviewed_on: date | None = None
     content_changed_on: date = date.min
+    # The version reviewed (None = unknown) and the one whose save last
+    # changed the content
+    clinical_reviewed_version: int | None = None
+    content_version: int = 1
 
 
 # Who is asking: their role and org come from our users table (S3)
