@@ -152,7 +152,13 @@ jobs:
       # Python packages from server/uv.lock against the PyPI advisory DB
       - run: uv sync --locked
         working-directory: server
-      - run: uv run pip-audit --skip-editable
+      # Ignored: Pillow's ImageMath can crash dividing by -1. The app never
+      # uses ImageMath (app/domain/avatars.py), and PyPI has no fixed
+      # release yet.
+      # TODO: drop the ignore once a fixed Pillow is on PyPI
+      - run: >-
+          uv run pip-audit --skip-editable
+          --ignore-vuln CVE-2026-137940
         working-directory: server
 
   # --- Leaked secrets anywhere in git history (S17) ---
