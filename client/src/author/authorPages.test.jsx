@@ -813,10 +813,83 @@ describe("Case editor: review and locks", () => {
     ).toBeInTheDocument()
     expect(sent.put).toHaveLength(1)
     expect(sent.status).toEqual([
-      { to: "in_review", note: null, attestNoPatientData: true },
+      { version: 2, to: "in_review", note: null, attestNoPatientData: true },
     ])
     expect(screen.getByLabelText("Title")).toHaveAttribute("readonly")
     expect(screen.queryByRole("button", { name: "Save" })).toBeNull()
+  })
+
+  // A colleague saved first: nothing is submitted, the newer version
+  // loads, and the reason stays on screen
+  it("won't submit a version the author hasn't seen", async () => {
+    const sent = serveAuthor()
+    renderRoute("/author/cases/case-1", signedIn)
+    await editorReady()
+    server.use(
+      http.post(
+        apiUrl("/author/cases/:id/status"),
+        async ({ request }) => {
+          sent.status.push(await request.json())
+          return apiError(409, "EDIT_CONFLICT", "It has changed")
+        },
+        { once: true },
+      ),
+      http.get(apiUrl("/author/cases/:id"), () =>
+        HttpResponse.json({ ...DOC, version: 3, title: "Their title" }),
+      ),
+    )
+    await submitForReview()
+    expect(await screen.findByDisplayValue("Their title")).toBeInTheDocument()
+    expect(screen.getByRole("alert")).toHaveTextContent("It has changed")
+    await submitForReview()
+    await waitFor(() =>
+      expect(sent.status.map((s) => s.version)).toEqual([1, 3]),
+    )
+  })
+
+  // An old submit refusal must not hide why a delete failed
+  it("shows why a delete failed after a refused submit", async () => {
+    serveAuthor()
+    server.use(
+      http.post(apiUrl("/author/cases/:id/status"), () =>
+        apiError(409, "EDIT_CONFLICT", "It has changed"),
+      ),
+      http.delete(apiUrl("/author/cases/:id"), () =>
+        apiError(409, "CASE_HAS_ATTEMPTS", "Players have attempted it"),
+      ),
+    )
+    renderRoute("/author/cases/case-1", signedIn)
+    await editorReady()
+    await submitForReview()
+    await screen.findByText("It has changed")
+    await user.click(screen.getByRole("button", { name: "Delete" }))
+    const dialog = screen.getByRole("dialog", { name: "Delete this draft?" })
+    await user.click(within(dialog).getByRole("button", { name: "Delete" }))
+    expect(
+      await screen.findByText("Players have attempted it"),
+    ).toBeInTheDocument()
+    expect(screen.queryByText("It has changed")).toBeNull()
+  })
+
+  // A newer version loading behind the open dialog hasn't been read,
+  // so the submit still names the older one
+  it("submits the version the dialog was opened on", async () => {
+    const sent = serveAuthor()
+    const { queryClient } = renderRoute("/author/cases/case-1", signedIn)
+    await editorReady()
+    await user.click(screen.getByRole("button", { name: "Submit for review" }))
+    act(() =>
+      queryClient.setQueryData(keys.authorCase("case-1"), {
+        ...DOC,
+        version: 3,
+        title: "Their title",
+      }),
+    )
+    await screen.findByDisplayValue("Their title")
+    const dialog = screen.getByRole("dialog", { name: "Submit for review?" })
+    await user.click(within(dialog).getByRole("checkbox"))
+    await user.click(within(dialog).getByRole("button", { name: "Submit" }))
+    await waitFor(() => expect(sent.status[0]?.version).toBe(1))
   })
 
   // A played case keeps its rows and frozen fields
@@ -917,6 +990,7 @@ describe("Case editor: clinical review (H6)", () => {
     await waitFor(() =>
       expect(sent.review).toEqual([
         {
+          version: 1,
           reviewerName: "Dr Ada",
           reviewerCredentials: "MRCP",
           reviewedOn: "2026-11-20",
@@ -930,6 +1004,59 @@ describe("Case editor: clinical review (H6)", () => {
     expect(
       within(panel).getByText("Reviewed", { selector: "span" }),
     ).toBeInTheDocument()
+  })
+
+  // It vouches for the version on screen when the form was started, and
+  // never for unsaved changes
+  it("records a review only of the version that was read", async () => {
+    const sent = serveAuthor()
+    const { queryClient } = renderRoute("/author/cases/case-1", signedIn)
+    await editorReady()
+    await user.type(screen.getByLabelText("Reviewer name"), "Dr Ada")
+    await user.type(screen.getByLabelText("Credentials"), "MRCP")
+    act(() =>
+      queryClient.setQueryData(keys.authorCase("case-1"), {
+        ...DOC,
+        version: 3,
+        title: "Their title",
+      }),
+    )
+    const title = await screen.findByDisplayValue("Their title")
+    const record = screen.getByRole("button", { name: "Save review" })
+    await user.click(record)
+    await waitFor(() => expect(sent.review[0]?.version).toBe(1))
+
+    await user.type(title, "!")
+    expect(record).toBeDisabled()
+    screen.getByText("Save your changes to the case first")
+  })
+
+  // Re-recording needs no typing, so opening the case is what counts;
+  // once refused, a second click covers the version now on screen
+  it("won't record a prefilled review of a newer version", async () => {
+    const reviewed = {
+      ...DOC,
+      clinicalReviewerName: "Dr Ada",
+      clinicalReviewerCredentials: "MRCP",
+    }
+    const sent = serveAuthor({ doc: reviewed })
+    const { queryClient } = renderRoute("/author/cases/case-1", signedIn)
+    await editorReady()
+    act(() =>
+      queryClient.setQueryData(keys.authorCase("case-1"), {
+        ...reviewed,
+        version: 3,
+        title: "Their title",
+      }),
+    )
+    await screen.findByDisplayValue("Their title")
+    const record = screen.getByRole("button", { name: "Save review" })
+    await user.click(record)
+    await screen.findByText("Review saved")
+    await user.click(record)
+    await waitFor(() =>
+      expect(sent.review.map((r) => r.version)).toEqual([1, 3]),
+    )
   })
 
   // A refused review shows the API's message

@@ -124,13 +124,19 @@ class CaseDocumentIn(ApiModel):
     symptoms: Annotated[list[SymptomIn], Field(max_length=MAX_ROWS)] = []
 
 
-# A save names the version it was based on (EDIT_CONFLICT if stale)
+# The case version the caller was looking at (EDIT_CONFLICT if stale),
+# so nobody overwrites or vouches for content they haven't seen
+SeenVersion = Annotated[int, Field(ge=1)]
+
+
+# A save names the version it was based on
 class SaveCase(CaseDocumentIn):
-    version: Annotated[int, Field(ge=1)]
+    version: SeenVersion
 
 
 # attestNoPatientData: required true to submit or publish (C3)
 class ChangeStatus(ApiModel):
+    version: SeenVersion
     to: CaseStatus
     note: NoteText | None = None
     attest_no_patient_data: bool = False
@@ -139,6 +145,7 @@ class ChangeStatus(ApiModel):
 # agreeLicence: required true; the university agrees to share the
 # case under the content licence in the terms (H4)
 class GivePublicConsent(ApiModel):
+    version: SeenVersion
     agree_licence: bool = False
 
 
@@ -151,6 +158,7 @@ ReviewerText = Annotated[
 
 
 class RecordClinicalReview(ApiModel):
+    version: SeenVersion
     reviewer_name: ReviewerText
     reviewer_credentials: ReviewerText
     reviewed_on: date
@@ -290,6 +298,8 @@ class PreviewSymptom(ApiModel):
 # What players will see, with everything unlocked and the answer
 class CasePreview(CaseDetail):
     status: CaseStatus
+    # Sent back with a review action, to show what was reviewed
+    version: int
     # Public-share approval (H4): needed? and when it was given
     needs_public_consent: bool
     public_consent_at: datetime | None

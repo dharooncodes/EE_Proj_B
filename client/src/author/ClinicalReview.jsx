@@ -48,8 +48,10 @@ function ReviewSummary({ doc }) {
   )
 }
 
-// Panel for an existing case; the form shows for staff who may record
-export function ClinicalReview({ doc }) {
+// Panel for an existing case; the form shows for staff who may record.
+// version = the saved one on screen, which the review vouches for;
+// dirty = the editor has unsaved changes, which it wouldn't cover
+export function ClinicalReview({ doc, version, dirty }) {
   const ids = useId()
   const record = useRecordClinicalReview(doc.id)
   const [form, setForm] = useState({
@@ -58,18 +60,26 @@ export function ClinicalReview({ doc }) {
     reviewedOn: todayIso(),
   })
   const [saved, setSaved] = useState(false)
+  // The version first shown with this form: a newer one may load
+  // meanwhile, and hasn't been checked. Null (use the one on screen)
+  // after sending, or after the user's own edits to the case.
+  const [started, setStarted] = useState(version)
+  // The user is editing the case itself, so they know what's in it
+  if (dirty && started !== null) setStarted(null)
 
   // Update one form field and clear the saved note
   const set = (field) => (event) => {
     setSaved(false)
+    setStarted(started ?? version)
     setForm({ ...form, [field]: event.target.value })
   }
 
   // Send the review; the reply refreshes the case everywhere
   const submit = async (event) => {
     event.preventDefault()
+    setStarted(null)
     try {
-      await record.mutateAsync(form)
+      await record.mutateAsync({ ...form, version: started ?? version })
       setSaved(true)
     } catch {
       setSaved(false) // shown below the form
@@ -133,7 +143,7 @@ export function ClinicalReview({ doc }) {
           <div className="flex flex-wrap items-center gap-3">
             <button
               type="submit"
-              disabled={record.isPending}
+              disabled={record.isPending || dirty}
               className="rounded border border-line-strong px-4 py-2 text-sm
                 font-semibold uppercase tracking-wider hover:text-accent
                 disabled:opacity-60"
@@ -141,7 +151,11 @@ export function ClinicalReview({ doc }) {
               Save review
             </button>
             <p role="status" className="text-sm text-muted">
-              {saved ? "Review saved" : ""}
+              {dirty
+                ? "Save your changes to the case first"
+                : saved
+                  ? "Review saved"
+                  : ""}
             </p>
           </div>
           {record.isError && (

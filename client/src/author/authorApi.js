@@ -42,8 +42,10 @@ export const useCasePreview = (id) =>
 // --- Writes ---
 
 // A write whose reply is the case's new document: cache it, and mark
-// the lists, its history and its preview stale
-function useCaseWrite(request) {
+// the lists, its history and its preview stale. If it is refused because
+// case id has changed, reload the case, so the latest version shows; not
+// the lists, or its row and the message on it could just vanish.
+function useCaseWrite(request, id) {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: request,
@@ -52,6 +54,11 @@ function useCaseWrite(request) {
       queryClient.invalidateQueries({ queryKey: keys.authorLists })
       queryClient.invalidateQueries({ queryKey: keys.caseHistory(doc.id) })
       queryClient.invalidateQueries({ queryKey: keys.casePreview(doc.id) })
+    },
+    onError: (error) => {
+      if (error.code !== "EDIT_CONFLICT") return
+      // Also matches its history and preview, whose keys start the same
+      queryClient.invalidateQueries({ queryKey: keys.authorCase(id) })
     },
   })
 }
@@ -62,40 +69,53 @@ export const useCreateCase = () =>
 
 // Save the whole document over the draft (body carries its version)
 export const useSaveCase = (id) =>
-  useCaseWrite((body) => api(`/author/cases/${id}`, { method: "PUT", body }))
+  useCaseWrite(
+    (body) => api(`/author/cases/${id}`, { method: "PUT", body }),
+    id,
+  )
+
+// The writes below name the version the user was shown; the server
+// refuses them (EDIT_CONFLICT) if the case has been saved since.
 
 // Move the case to status `to`, with a note when sending it back;
 // attest = the no-patient-information tick, needed to submit/publish
 export const useChangeStatus = (id) =>
-  useCaseWrite(({ to, note = null, attest = false }) =>
-    api(`/author/cases/${id}/status`, {
-      method: "POST",
-      body: { to, note, attestNoPatientData: attest },
-    }),
+  useCaseWrite(
+    ({ version, to, note = null, attest = false }) =>
+      api(`/author/cases/${id}/status`, {
+        method: "POST",
+        body: { version, to, note, attestNoPatientData: attest },
+      }),
+    id,
   )
 
 // The university admin approves an in-review case for the public
 // library (H4); agree = accepted the content licence in the dialog
 export const useGivePublicConsent = (id) =>
-  useCaseWrite(({ agree }) =>
-    api(`/author/cases/${id}/public-consent`, {
-      method: "POST",
-      body: { agreeLicence: agree },
-    }),
+  useCaseWrite(
+    ({ version, agree }) =>
+      api(`/author/cases/${id}/public-consent`, {
+        method: "POST",
+        body: { version, agreeLicence: agree },
+      }),
+    id,
   )
 
 // Record who clinically reviewed the case and when (H6). Authors only
 // on drafts; admins can re-review a published case in place
 export const useRecordClinicalReview = (id) =>
-  useCaseWrite(({ name, credentials, reviewedOn }) =>
-    api(`/author/cases/${id}/clinical-review`, {
-      method: "PUT",
-      body: {
-        reviewerName: name,
-        reviewerCredentials: credentials,
-        reviewedOn,
-      },
-    }),
+  useCaseWrite(
+    ({ version, name, credentials, reviewedOn }) =>
+      api(`/author/cases/${id}/clinical-review`, {
+        method: "PUT",
+        body: {
+          version,
+          reviewerName: name,
+          reviewerCredentials: credentials,
+          reviewedOn,
+        },
+      }),
+    id,
   )
 
 // Delete a draft nobody has played. Its cached document is left to

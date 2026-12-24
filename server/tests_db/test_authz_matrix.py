@@ -259,15 +259,16 @@ def move(client, issuer, user_id: str, case_id: str, to: str) -> None:
         assert res.status_code == 200, res.text
     res = client.post(
         f"/author/cases/{case_id}/status",
-        json={"to": to, "attestNoPatientData": True},
+        json={"version": 1, "to": to, "attestNoPatientData": True},
         headers=auth(issuer, user_id),
     )
     assert res.status_code == 200, res.text
 
 
-# A clinical review (H6) dated today
+# A clinical review (H6) dated today, of a never-saved case
 def review_body() -> dict:
     return {
+        "version": 1,
         "reviewerName": "Dr Ada Reviewer",
         "reviewerCredentials": "MBBS, MRCP",
         "reviewedOn": datetime.now(UTC).date().isoformat(),
@@ -431,7 +432,7 @@ def fresh_u1_public_review(**ctx):
         " where id = %s",
         [case_ids["case_id"]],
     )
-    return case_ids, {"agreeLicence": True}
+    return case_ids, {"version": 1, "agreeLicence": True}
 
 
 # A fresh player in org `key` as the target user
@@ -725,7 +726,11 @@ ROWS = [
         "/author/cases/{case_id}/status",
         U1_CASE,
         fresh_u1_draft(
-            lambda _w: {"to": "in_review", "attestNoPatientData": True}
+            lambda _w: {
+                "version": 1,
+                "to": "in_review",
+                "attestNoPatientData": True,
+            }
         ),
     ),
     Row(

@@ -5,6 +5,7 @@
 //              the server checks every move (S12).
 
 import { useId, useState } from "react"
+import { Link } from "react-router"
 import { useProfile } from "../auth/profile.js"
 import { useChangeStatus, useGivePublicConsent } from "../author/authorApi.js"
 import { AttestDialog } from "../components/AttestDialog.jsx"
@@ -84,45 +85,64 @@ function publicStep(caseInfo, role) {
     : "Approved for public: an internal admin publishes it"
 }
 
-// Review buttons for one case ({id, title, status, visibility,
-// needsPublicConsent, publicConsentAt}); a public case shows whose
-// turn it is instead of Approve when the viewer can't publish it
-export function ReviewActions({ caseInfo }) {
+// Review buttons for one case ({id, version, title, status,
+// visibility, needsPublicConsent, publicConsentAt}); a public case shows whose
+// turn it is instead of Approve when the viewer can't publish it.
+// canApprove: the whole case is on screen, so approving it is honest;
+// without it, a link to the preview takes the approve buttons' place.
+export function ReviewActions({ caseInfo, canApprove = false }) {
   const { data: profile } = useProfile()
   const change = useChangeStatus(caseInfo.id)
   const consent = useGivePublicConsent(caseInfo.id)
   // "approve" / "send-back" / "unpublish" / "consent"
   const [dialog, setDialog] = useState(null)
+  // The version on screen when the dialog opened: what is being
+  // approved, even if a newer one loads behind the dialog
+  const [seen, setSeen] = useState(null)
 
   if (!hasRole(profile.role, REVIEW_ROLES)) return null
   const step = publicStep(caseInfo, profile.role)
   const busy = change.isPending || consent.isPending
   const failed = change.isError ? change : consent.isError ? consent : null
 
+  // Open a dialog about the version on screen
+  const ask = (name) => {
+    setSeen(caseInfo.version)
+    setDialog(name)
+  }
+
   // Move the case, closing any dialog
   const moveTo = (to, note = null, attest = false) => {
     setDialog(null)
-    change.mutate({ to, note, attest })
+    change.mutate({ version: seen, to, note, attest })
   }
 
   return (
     <div className="flex flex-wrap items-center gap-2">
       {caseInfo.status === "in_review" && (
         <>
-          {step === null && (
+          {!canApprove && (step === null || step === "consent") && (
+            <Link
+              to={`/author/cases/${caseInfo.id}/preview`}
+              className={`${BUTTON} bg-accent text-on-accent`}
+            >
+              Review <span className="sr-only">{caseInfo.title}</span>
+            </Link>
+          )}
+          {canApprove && step === null && (
             <button
               type="button"
-              onClick={() => setDialog("approve")}
+              onClick={() => ask("approve")}
               disabled={busy}
               className={`${BUTTON} bg-accent text-on-accent`}
             >
               Approve
             </button>
           )}
-          {step === "consent" && (
+          {canApprove && step === "consent" && (
             <button
               type="button"
-              onClick={() => setDialog("consent")}
+              onClick={() => ask("consent")}
               disabled={busy}
               className={`${BUTTON} bg-accent text-on-accent`}
             >
@@ -134,7 +154,7 @@ export function ReviewActions({ caseInfo }) {
           )}
           <button
             type="button"
-            onClick={() => setDialog("send-back")}
+            onClick={() => ask("send-back")}
             disabled={busy}
             className={`${BUTTON} border border-line hover:text-accent`}
           >
@@ -145,7 +165,7 @@ export function ReviewActions({ caseInfo }) {
       {caseInfo.status === "published" && (
         <button
           type="button"
-          onClick={() => setDialog("unpublish")}
+          onClick={() => ask("unpublish")}
           disabled={busy}
           className={`${BUTTON} border border-danger text-danger`}
         >
@@ -174,7 +194,7 @@ export function ReviewActions({ caseInfo }) {
         confirmLabel="Approve"
         onConfirm={() => {
           setDialog(null)
-          consent.mutate({ agree: true })
+          consent.mutate({ version: seen, agree: true })
         }}
         onCancel={() => setDialog(null)}
       >

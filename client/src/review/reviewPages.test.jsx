@@ -2,10 +2,11 @@
 // Description: Tests for the review queue, the case preview and the
 //              editor's status history.
 
-import { screen, waitFor, within } from "@testing-library/react"
+import { act, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
-import { HttpResponse, http } from "msw"
+import { HttpResponse, delay, http } from "msw"
 import { describe, expect, it } from "vitest"
+import { keys } from "../lib/queries.js"
 import { makeSession } from "../test/fakeAuth.js"
 import { DISCIPLINES, profileAs, servePlayerApi } from "../test/fixtures.js"
 import { a11yViolations, renderRoute } from "../test/render.jsx"
@@ -39,6 +40,7 @@ const row = (fields) => ({
 const PREVIEW = {
   id: "case-1",
   status: "in_review",
+  version: 2,
   title: "Sudden breathlessness",
   summary: "Short of breath after surgery.",
   discipline: { slug: "internal-medicine", name: "Internal Medicine" },
@@ -87,7 +89,11 @@ const PREVIEW = {
 }
 
 // The review API for role; rows by status; records status changes
-function serveReview({ role = "org_admin", rows = {} } = {}) {
+function serveReview({
+  role = "org_admin",
+  rows = {},
+  preview = PREVIEW,
+} = {}) {
   servePlayerApi({ profile: profileAs(role, ORG) })
   const lists = { in_review: [row()], published: [], ...rows }
   const moves = []
@@ -105,7 +111,7 @@ function serveReview({ role = "org_admin", rows = {} } = {}) {
       return HttpResponse.json(lists[status] ?? [])
     }),
     http.get(apiUrl("/author/cases/:id/preview"), () =>
-      HttpResponse.json(PREVIEW),
+      HttpResponse.json(preview),
     ),
     http.post(apiUrl("/author/cases/:id/status"), async ({ request }) => {
       const body = await request.json()
@@ -129,6 +135,9 @@ async function approve() {
   await user.click(publish)
 }
 
+// Give a refetch that shouldn't happen time to show itself
+const settled = () => act(() => delay(100))
+
 describe("Review queue", () => {
   // A case whose author deleted their account says so (S21)
   it("labels cases of deleted authors", async () => {
@@ -139,18 +148,29 @@ describe("Review queue", () => {
     ).toBeInTheDocument()
   })
 
-  // In-review cases link to their preview and can be approved
-  it("approves a case", async () => {
+  // Approving vouches for the content, so the queue only leads to the
+  // preview, where the whole case is on screen
+  it("approves a case from its preview", async () => {
     const moves = serveReview()
     renderRoute("/review", signedIn)
     const link = await screen.findByRole("link", {
       name: "Sudden breathlessness",
     })
     expect(link).toHaveAttribute("href", "/author/cases/case-1/preview")
+    expect(screen.queryByRole("button", { name: /^Approve/ })).toBeNull()
+    await user.click(
+      screen.getByRole("link", { name: "Review Sudden breathlessness" }),
+    )
+    await screen.findByText("Filling defect")
     await approve()
     await waitFor(() =>
       expect(moves).toEqual([
-        { to: "published", note: null, attestNoPatientData: true },
+        {
+          version: 2,
+          to: "published",
+          note: null,
+          attestNoPatientData: true,
+        },
       ]),
     )
   })
@@ -172,7 +192,12 @@ describe("Review queue", () => {
     await user.click(send)
     await waitFor(() =>
       expect(moves).toEqual([
-        { to: "draft", note: "Add the ECG result", attestNoPatientData: false },
+        {
+          version: 2,
+          to: "draft",
+          note: "Add the ECG result",
+          attestNoPatientData: false,
+        },
       ]),
     )
   })
@@ -184,8 +209,14 @@ describe("Review queue", () => {
   // The org admin approves sharing after ticking the licence (H4);
   // they never publish to the public library themselves
   it("lets the org admin approve a public case for sharing", async () => {
-    const moves = serveReview({ rows: { in_review: [row(PUBLIC)] } })
+    const moves = serveReview({
+      rows: { in_review: [row(PUBLIC)] },
+      preview: { ...PREVIEW, ...PUBLIC },
+    })
     renderRoute("/review", signedIn)
+    const review = await screen.findByRole("link", { name: /^Review Sudden/ })
+    expect(screen.queryByRole("button", { name: /^Approve/ })).toBeNull()
+    await user.click(review)
     const share = await screen.findByRole("button", {
       name: "Approve for public library",
     })
@@ -199,7 +230,7 @@ describe("Review queue", () => {
     await user.click(within(dialog).getByLabelText(/content licence/))
     await user.click(confirm)
     await waitFor(() =>
-      expect(moves).toEqual([{ consent: { agreeLicence: true } }]),
+      expect(moves).toEqual([{ consent: { version: 2, agreeLicence: true } }]),
     )
   })
 
@@ -212,7 +243,7 @@ describe("Review queue", () => {
         "Approved for public: an internal admin publishes it",
       ),
     ).toBeInTheDocument()
-    expect(screen.queryByRole("button", { name: /^Approve/ })).toBeNull()
+    expect(screen.queryByRole("link", { name: /^Review Sudden/ })).toBeNull()
   })
 
   // An internal admin waits for the university, then publishes
@@ -223,8 +254,8 @@ describe("Review queue", () => {
     serveReview({ role: "admin", rows: { in_review: [row(fields)] } })
     renderRoute("/review", signedIn)
     await screen.findByRole("button", { name: "Send back" })
-    const approveButton = screen.queryByRole("button", { name: "Approve" })
-    expect(approveButton !== null).toBe(can)
+    const review = screen.queryByRole("link", { name: /^Review Sudden/ })
+    expect(review !== null).toBe(can)
     expect(
       screen.queryByText("Waiting for the university to approve sharing") !==
         null,
@@ -239,7 +270,7 @@ describe("Review queue", () => {
     })
     renderRoute("/review", signedIn)
     expect(
-      await screen.findByRole("button", { name: "Approve" }),
+      await screen.findByRole("link", { name: /^Review Sudden/ }),
     ).toBeInTheDocument()
   })
 
@@ -259,7 +290,12 @@ describe("Review queue", () => {
     await user.click(within(dialog).getByRole("button", { name: "Unpublish" }))
     await waitFor(() =>
       expect(moves).toEqual([
-        { to: "draft", note: null, attestNoPatientData: false },
+        {
+          version: 2,
+          to: "draft",
+          note: null,
+          attestNoPatientData: false,
+        },
       ]),
     )
   })
@@ -281,12 +317,37 @@ describe("Review queue", () => {
         ),
       ),
     )
-    renderRoute("/review", signedIn)
+    renderRoute("/author/cases/case-1/preview", signedIn)
     await screen.findByRole("button", { name: "Approve" })
     await approve()
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "2 problems in this case",
     )
+  })
+
+  // The case went back to draft meanwhile: keep its row, since losing
+  // it along with the message would look like success
+  it("keeps the row when the case has changed", async () => {
+    serveReview()
+    renderRoute("/review", signedIn)
+    await user.click(await screen.findByRole("button", { name: "Send back" }))
+    server.use(
+      http.get(apiUrl("/author/cases"), () => HttpResponse.json([])),
+      http.post(apiUrl("/author/cases/:id/status"), () =>
+        HttpResponse.json(
+          { error: { code: "EDIT_CONFLICT", message: "It has changed" } },
+          { status: 409 },
+        ),
+      ),
+    )
+    const dialog = screen.getByRole("dialog", { name: /^Send back/ })
+    await user.type(within(dialog).getByRole("textbox"), "Fix it")
+    await user.click(within(dialog).getByRole("button", { name: "Send back" }))
+    expect(await screen.findByRole("alert")).toHaveTextContent("It has changed")
+    await settled()
+    expect(
+      screen.getByRole("link", { name: "Sudden breathlessness" }),
+    ).toBeInTheDocument()
   })
 
   it("is accessible", async () => {
@@ -330,6 +391,58 @@ describe("Case preview", () => {
     // No notes panel: nothing is being played
     expect(screen.queryByText(/Your notes/)).toBeNull()
     expect(screen.getByRole("button", { name: "Approve" })).toBeInTheDocument()
+  })
+
+  // Saved again since the preview opened: refused, then the newer
+  // version loads and can be approved after a fresh tick
+  it("approves only the version on screen", async () => {
+    const moves = serveReview()
+    renderRoute("/author/cases/case-1/preview", signedIn)
+    await screen.findByText("Filling defect")
+    server.use(
+      http.post(
+        apiUrl("/author/cases/:id/status"),
+        async ({ request }) => {
+          moves.push(await request.json())
+          return HttpResponse.json(
+            { error: { code: "EDIT_CONFLICT", message: "It has changed" } },
+            { status: 409 },
+          )
+        },
+        { once: true },
+      ),
+      http.get(apiUrl("/author/cases/:id/preview"), () =>
+        HttpResponse.json({ ...PREVIEW, version: 3, summary: "Newer text" }),
+      ),
+    )
+    await approve()
+    expect(await screen.findByText("Newer text")).toBeInTheDocument()
+    expect(screen.getByRole("alert")).toHaveTextContent("It has changed")
+    await approve()
+    await waitFor(() => expect(moves.map((m) => m.version)).toEqual([2, 3]))
+  })
+
+  // A newer version loading behind the open dialog isn't what the
+  // reviewer read, so the approval still names the older one
+  it("approves the version the dialog was opened on", async () => {
+    const moves = serveReview()
+    const { queryClient } = renderRoute(
+      "/author/cases/case-1/preview",
+      signedIn,
+    )
+    await user.click(await screen.findByRole("button", { name: "Approve" }))
+    const dialog = screen.getByRole("dialog", { name: /^Publish/ })
+    act(() =>
+      queryClient.setQueryData(keys.casePreview("case-1"), {
+        ...PREVIEW,
+        version: 3,
+        summary: "Newer text",
+      }),
+    )
+    await screen.findByText("Newer text")
+    await user.click(within(dialog).getByRole("checkbox"))
+    await user.click(within(dialog).getByRole("button", { name: "Publish" }))
+    await waitFor(() => expect(moves[0]?.version).toBe(2))
   })
 
   // Authors see the preview but no review buttons

@@ -186,7 +186,8 @@ function EditorForm({ doc }) {
   const [state, dispatch] = useReducer(caseReducer, initial)
   const [problems, setProblems] = useState(null)
   const [confirmDelete, setConfirmDelete] = useState(false)
-  const [confirmSubmit, setConfirmSubmit] = useState(false)
+  // The version on screen when the submit dialog opened, else null
+  const [confirmSubmit, setConfirmSubmit] = useState(null)
   const [confirmReload, setConfirmReload] = useState(false)
   // Loading the latest version: null, "loading" or "failed"
   const [reloading, setReloading] = useState(null)
@@ -229,7 +230,7 @@ function EditorForm({ doc }) {
   const statusBar = useScrollClearance("top")
   // A refused save has its own message, and must not hide later errors
   const lastError = [create, save, changeStatus, remove].find(
-    (m) => m.isError && m.error.code !== "EDIT_CONFLICT",
+    (m) => m.isError && !(m === save && m.error.code === "EDIT_CONFLICT"),
   )?.error
   // A refused save counts only until the form moves to a newer version
   const conflict =
@@ -242,6 +243,7 @@ function EditorForm({ doc }) {
   // Save (or create) after the form's own checks; resolves to the
   // saved document, or null if nothing was sent or it failed
   const saveNow = async () => {
+    changeStatus.reset() // an old refusal no longer applies
     const local = localProblems(state)
     if (local.length) {
       setProblems(local)
@@ -264,10 +266,15 @@ function EditorForm({ doc }) {
 
   // Save if needed, then send the case to review (after the tick)
   const submit = async () => {
-    setConfirmSubmit(false)
-    if (dirty && !(await saveNow())) return
+    let version = confirmSubmit
+    setConfirmSubmit(null)
+    if (dirty) {
+      const saved = await saveNow()
+      if (!saved) return
+      version = saved.version
+    }
     try {
-      await changeStatus.mutateAsync({ to: "in_review", attest: true })
+      await changeStatus.mutateAsync({ version, to: "in_review", attest: true })
       setProblems(null)
     } catch (error) {
       setProblems(problemsOf(error))
@@ -290,6 +297,7 @@ function EditorForm({ doc }) {
       return
     }
     save.reset()
+    changeStatus.reset()
     adopt(result.data)
     heading.current?.focus() // the button that had focus is gone
   }
@@ -297,6 +305,7 @@ function EditorForm({ doc }) {
   // Delete the draft and go back to the list
   const confirmRemove = async () => {
     setConfirmDelete(false)
+    changeStatus.reset() // or it would hide why the delete failed
     try {
       await remove.mutateAsync()
     } catch {
@@ -394,7 +403,7 @@ function EditorForm({ doc }) {
             {canSubmit && (
               <button
                 type="button"
-                onClick={() => setConfirmSubmit(true)}
+                onClick={() => setConfirmSubmit(base.version)}
                 disabled={busy || conflict || gone}
                 className={PRIMARY}
               >
@@ -538,7 +547,9 @@ function EditorForm({ doc }) {
             </p>
           )}
 
-          {doc && <ClinicalReview doc={doc} />}
+          {doc && (
+            <ClinicalReview doc={doc} version={base.version} dirty={dirty} />
+          )}
           {doc && <CaseHistory caseId={doc.id} />}
           <EditorSections current={current} />
 
@@ -568,11 +579,11 @@ function EditorForm({ doc }) {
       </div>
 
       <AttestDialog
-        open={confirmSubmit}
+        open={confirmSubmit !== null}
         title="Submit for review?"
         confirmLabel="Submit"
         onConfirm={submit}
-        onCancel={() => setConfirmSubmit(false)}
+        onCancel={() => setConfirmSubmit(null)}
       >
         The case is locked while it is reviewed.
       </AttestDialog>

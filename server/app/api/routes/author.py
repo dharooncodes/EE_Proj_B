@@ -97,7 +97,13 @@ def change_status(
     pool: ConnectionPool = Pool,
 ):
     authoring.change_status(
-        pool, case_id, user, body.to, body.note, body.attest_no_patient_data
+        pool,
+        case_id,
+        user,
+        body.version,
+        body.to,
+        body.note,
+        body.attest_no_patient_data,
     )
     return authoring.describe_case(pool, case_id, user)
 
@@ -110,7 +116,9 @@ def give_public_consent(
     case_id: UUID = CaseId,
     pool: ConnectionPool = Pool,
 ):
-    authoring.give_public_consent(pool, case_id, user, body.agree_licence)
+    authoring.give_public_consent(
+        pool, case_id, user, body.version, body.agree_licence
+    )
     return authoring.describe_case(pool, case_id, user)
 
 
@@ -126,6 +134,7 @@ def record_clinical_review(
         pool,
         case_id,
         user,
+        body.version,
         body.reviewer_name,
         body.reviewer_credentials,
         body.reviewed_on,

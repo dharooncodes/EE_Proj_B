@@ -191,7 +191,7 @@ def test_status_change(client, admin_db, since, discipline):
         ORG_ADMIN,
         "post",
         f"/author/cases/{case['id']}/status",
-        {"to": "draft", "note": "Private reviewer note"},
+        {"version": 1, "to": "draft", "note": "Private reviewer note"},
     )
     assert res.status_code == 200, res.text
     (row,) = rows_since(admin_db, since, "case.status_change")
@@ -216,7 +216,7 @@ def test_public_consent(client, admin_db, since, discipline):
         ORG_ADMIN,
         "post",
         f"/author/cases/{case['id']}/public-consent",
-        {"agreeLicence": True},
+        {"version": 1, "agreeLicence": True},
     )
     assert res.status_code == 200, res.text
     (row,) = rows_since(admin_db, since, "case.public_consent")
@@ -231,6 +231,7 @@ def test_clinical_review(client, admin_db, since, discipline):
     case = create(client, discipline)
     url = f"/author/cases/{case['id']}/clinical-review"
     body = {
+        "version": 1,
         "reviewerName": "Dr Secret Name",
         "reviewerCredentials": "MBBS",
         "reviewedOn": datetime.now(UTC).date().isoformat(),
