@@ -60,9 +60,10 @@ def create_app(
     app.state.limiter = limiter or RateLimiter(enabled=False)
     app.state.min_age = min_age
 
-    # Liveness check for CI, hosting and monitoring — no DB access
+    # Liveness check for CI, hosting and monitoring — no DB access.
+    # async, so it answers even when every worker thread is busy.
     @app.get("/health")
-    def health():
+    async def health():
         return {"status": "ok"}
 
     if pool is not None and verifier is not None:

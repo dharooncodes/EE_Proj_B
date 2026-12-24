@@ -4,7 +4,9 @@
 
 import base64
 import json
+import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from uuid import UUID
 
 import jwt
@@ -13,9 +15,9 @@ from cryptography.hazmat.primitives.asymmetric import ec
 from fastapi.testclient import TestClient
 
 from app.auth import tokens
-from app.auth.tokens import InvalidTokenError
+from app.auth.tokens import InvalidTokenError, KeysUnavailableError
 from app.main import create_app
-from tests.helpers import TestIssuer
+from tests.helpers import SETTINGS, TestIssuer
 
 USER_ID = UUID("11111111-1111-4111-8111-000000000003")
 
@@ -170,55 +172,169 @@ def test_rejects_hs256_and_unsigned(issuer):
             issuer.verifier.verify(token)
 
 
-# The JWKS fetch gives up after a few seconds, not PyJWT's 30 (M17)
-def test_jwks_fetch_has_a_short_timeout(monkeypatch):
-    made = {}
-
-    # Record how the client was built instead of making one
-    class FakeClient:
-        # Keep the arguments for the assertion
-        def __init__(self, url, **options):
-            made.update(options, url=url)
-
-        # Unused here; key_lookup only needs the bound method
-        def get_signing_key_from_jwt(self, token):
-            raise AssertionError("not called")
-
-    monkeypatch.setattr(tokens.jwt, "PyJWKClient", FakeClient)
-    tokens.jwks_key_lookup("http://unused/jwks")
-    assert made["timeout"] == tokens.JWKS_TIMEOUT <= 5
-    assert made["cooldown_duration"] == tokens.JWKS_REFRESH_COOLDOWN
+# --- Key lookup ---
 
 
-# Tokens naming an unknown key don't each refetch the JWKS: after one
-# refresh the client cools down, so a flood of forged kids costs at
-# most one network call per cooldown (M17)
-def test_unknown_key_ids_refetch_at_most_once_per_cooldown(monkeypatch):
-    private = ec.generate_private_key(ec.SECP256R1())
-    jwk = json.loads(jwt.algorithms.ECAlgorithm.to_jwk(private.public_key()))
-    jwk |= {"kid": "known", "use": "sig", "alg": "ES256"}
-    fetches = []
+# A fake Supabase JWKS endpoint and clock behind the real key lookup.
+# `keys` is what it publishes, `error` is raised instead when set.
+class FakeJwks:
+    # Publish one key, "known", at time zero
+    def __init__(self):
+        self.private = ec.generate_private_key(ec.SECP256R1())
+        public = self.private.public_key()
+        jwk = json.loads(jwt.algorithms.ECAlgorithm.to_jwk(public))
+        self.keys = [jwk | {"kid": "known", "use": "sig", "alg": "ES256"}]
+        self.error = None
+        self.fetches = 0
+        self.now = 1000.0
 
-    # Stand-in for the network call: count it, serve one known key
-    def fetch_data(_client):
-        fetches.append(1)
-        return {"keys": [jwk]}
-
-    monkeypatch.setattr(jwt.PyJWKClient, "fetch_data", fetch_data)
-    lookup = tokens.jwks_key_lookup("http://unused/jwks")
+    # Stand-in for the network call
+    def fetch(self):
+        self.fetches += 1
+        if self.error:
+            raise self.error
+        return {"keys": self.keys}
 
     # A token signed by our key, naming key id `kid`
-    def token(kid):
+    def token(self, kid="known"):
         return jwt.encode(
-            {"sub": "x"}, private, algorithm="ES256", headers={"kid": kid}
+            {"sub": "x"}, self.private, algorithm="ES256", headers={"kid": kid}
         )
 
+
+# The fake endpoint wired in place of the network and the clock
+@pytest.fixture
+def jwks(monkeypatch):
+    fake = FakeJwks()
+
+    # As PyJWT's fetch_data, which fills its cache on success
+    def fetch_data(client):
+        data = fake.fetch()
+        client.jwk_set_cache.put(data)
+        client._last_successful_fetch = time.monotonic()
+        return data
+
+    monkeypatch.setattr(jwt.PyJWKClient, "fetch_data", fetch_data)
+    monkeypatch.setattr(time, "monotonic", lambda: fake.now)
+    return fake
+
+
+# The JWKS fetch gives up after a few seconds, not PyJWT's 30 (M17)
+def test_jwks_fetch_has_a_short_timeout():
+    client = tokens.jwks_key_lookup("http://unused/jwks").__self__
+    assert client.timeout == tokens.JWKS_TIMEOUT <= 5
+    assert client.cooldown_duration == tokens.JWKS_REFRESH_COOLDOWN
+
+
+# Tokens naming an unknown key don't each refetch the JWKS: after a
+# fetch the client cools down, so a flood of forged kids costs at most
+# one network call per cooldown (M17)
+def test_unknown_key_ids_refetch_at_most_once_per_cooldown(jwks):
+    lookup = tokens.jwks_key_lookup("http://unused/jwks")
+    lookup(jwks.token())
+    jwks.now += tokens.JWKS_REFRESH_COOLDOWN + 1
     for attempt in range(20):
         with pytest.raises(jwt.PyJWKClientError):
-            lookup(token(f"forged-{attempt}"))
-    assert len(fetches) == 2  # the first load and a single refresh
-    assert lookup(token("known")).key_id == "known"
-    assert len(fetches) == 2
+            lookup(jwks.token(f"forged-{attempt}"))
+    assert jwks.fetches == 2  # the first load and a single refresh
+    assert lookup(jwks.token()).key_id == "known"
+    assert jwks.fetches == 2
+
+
+# A key Supabase stops publishing is refused once the cached set
+# expires, without a restart
+def test_revoked_key_is_refused_after_the_cache_expires(jwks):
+    lookup = tokens.jwks_key_lookup("http://unused/jwks")
+    assert lookup(jwks.token()).key_id == "known"
+    jwks.keys = [jwks.keys[0] | {"kid": "replacement"}]
+    jwks.now += tokens.JWKS_LIFESPAN + 1
+    with pytest.raises(jwt.PyJWKClientError):
+        lookup(jwks.token())
+
+
+# A published key meant for encryption can't sign tokens, cached or not
+def test_encryption_key_is_refused(jwks):
+    jwks.keys = [*jwks.keys, jwks.keys[0] | {"kid": "enc", "use": "enc"}]
+    lookup = tokens.jwks_key_lookup("http://unused/jwks")
+    lookup(jwks.token())
+    with pytest.raises(jwt.PyJWKClientError):
+        lookup(jwks.token("enc"))
+
+
+# Any failure to load the keys is an outage, not a bad token
+@pytest.mark.parametrize(
+    "error",
+    [
+        jwt.PyJWKClientConnectionError("down"),
+        jwt.PyJWKSetError("no usable keys"),
+        json.JSONDecodeError("not JSON", "<html>", 0),
+        ConnectionResetError("reset mid-read"),
+        TypeError("odd key field"),
+    ],
+    ids=["unreachable", "no-keys", "not-json", "reset", "odd-key"],
+)
+def test_failed_key_fetch_is_not_an_invalid_token(jwks, error):
+    jwks.error = error
+    lookup = tokens.jwks_key_lookup("http://unused/jwks")
+    verifier = tokens.TokenVerifier(SETTINGS, lookup)
+    with pytest.raises(KeysUnavailableError):
+        verifier.verify(jwks.token())
+
+
+# During an outage only one request per retry gap waits on the network;
+# the keys load again once Supabase is back
+def test_failed_key_fetch_backs_off_then_recovers(jwks):
+    jwks.error = jwt.PyJWKClientConnectionError("down")
+    lookup = tokens.jwks_key_lookup("http://unused/jwks")
+    for _ in range(20):
+        with pytest.raises(KeysUnavailableError):
+            lookup(jwks.token())
+    assert jwks.fetches == 1
+    jwks.error = None
+    jwks.now += tokens.JWKS_RETRY_SECONDS + 1
+    assert lookup(jwks.token()).key_id == "known"
+
+
+# Keys already cached keep working through a short outage, even after
+# an unknown key id has forced a refresh that failed
+def test_cached_keys_survive_a_short_outage(jwks):
+    lookup = tokens.jwks_key_lookup("http://unused/jwks")
+    lookup(jwks.token())
+    jwks.error = jwt.PyJWKClientConnectionError("down")
+    jwks.now += tokens.JWKS_REFRESH_COOLDOWN + 1
+    with pytest.raises(KeysUnavailableError):
+        lookup(jwks.token("forged"))
+    assert lookup(jwks.token()).key_id == "known"
+
+
+# A fetch that hangs holds up only the request that started it: cached
+# keys still work, and more unknown ids fail at once instead of queueing
+def test_slow_fetch_does_not_block_cached_keys(jwks, monkeypatch):
+    lookup = tokens.jwks_key_lookup("http://unused/jwks")
+    lookup(jwks.token())
+    jwks.now += tokens.JWKS_REFRESH_COOLDOWN + 1
+    started, release = threading.Event(), threading.Event()
+
+    # A fetch that hangs until released, then fails
+    def hang():
+        started.set()
+        release.wait(10)
+        raise jwt.PyJWKClientConnectionError("timed out")
+
+    monkeypatch.setattr(jwks, "fetch", hang)
+    with ThreadPoolExecutor(2) as pool:
+        forged = pool.submit(lookup, jwks.token("forged"))
+        try:
+            assert started.wait(5)
+            valid = pool.submit(lookup, jwks.token())
+            assert valid.result(timeout=5).key_id == "known"
+            queued = pool.submit(lookup, jwks.token("forged-2"))
+            with pytest.raises(KeysUnavailableError, match="in progress"):
+                queued.result(timeout=5)
+        finally:
+            release.set()
+        with pytest.raises(KeysUnavailableError):
+            forged.result(timeout=5)
 
 
 # --- Auth dependency ---
@@ -233,6 +349,26 @@ def test_missing_or_wrong_scheme_is_401(client):
 
 # A bad token -> 401
 def test_bad_token_is_401(client):
+    bad = {"Authorization": "Bearer not.a.token"}
+    assert call(client, bad) == (401, "UNAUTHENTICATED")
+
+
+# Keys that can't be loaded -> 503, never a 401: the client signs out on
+# a 401, and the token may be fine
+def test_key_outage_is_503_not_401(jwks):
+    jwks.error = jwt.PyJWKClientConnectionError("down")
+    lookup = tokens.jwks_key_lookup("http://unused/jwks")
+    verifier = tokens.TokenVerifier(SETTINGS, lookup)
+    client = TestClient(create_app(NoProfilePool(), verifier))
+    headers = {"Authorization": f"Bearer {jwks.token()}"}
+    res = client.get("/cases", headers=headers)
+    assert res.status_code == 503
+    assert res.json()["error"]["code"] == "AUTH_UNAVAILABLE"
+    assert res.headers["retry-after"] == str(tokens.JWKS_RETRY_SECONDS)
+    assert res.headers["cache-control"] == "no-store"
+    assert res.headers["x-request-id"]
+    # No token, or not a token at all: still a plain 401
+    assert call(client) == (401, "UNAUTHENTICATED")
     bad = {"Authorization": "Bearer not.a.token"}
     assert call(client, bad) == (401, "UNAUTHENTICATED")
 
