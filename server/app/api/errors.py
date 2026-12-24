@@ -143,6 +143,17 @@ def rate_limited_response(retry_after: int) -> JSONResponse:
     )
 
 
+# The 503 for a token that can't be checked because Supabase's keys
+# can't be loaded, for middleware. Not a 401: the client would sign out.
+def auth_unavailable_response(retry_after: int) -> JSONResponse:
+    return error_response(
+        503,
+        "AUTH_UNAVAILABLE",
+        "Sign-in can't be checked right now — try again shortly.",
+        {"Retry-After": str(retry_after)},
+    )
+
+
 # A broken game or authoring rule -> 403 / 400 / 409 / 422
 def _domain_error(request: Request, error: DomainError) -> JSONResponse:
     status = DOMAIN_STATUS.get(error.code, 409)

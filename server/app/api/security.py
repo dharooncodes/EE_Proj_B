@@ -11,10 +11,16 @@ from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import MutableHeaders
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-from app.api.errors import rate_limited_response
+from app.api.errors import auth_unavailable_response, rate_limited_response
 from app.api.logs import IDENTITY_KEY, log_denial
 from app.api.ratelimit import ANONYMOUS, RateLimiter
-from app.auth.tokens import Identity, InvalidTokenError, TokenVerifier
+from app.auth.tokens import (
+    JWKS_RETRY_SECONDS,
+    Identity,
+    InvalidTokenError,
+    KeysUnavailableError,
+    TokenVerifier,
+)
 
 # "Bearer <token>"; the scheme name is case-insensitive (RFC 7235)
 BEARER = re.compile(r"^Bearer ([A-Za-z0-9._~+/=-]+)$", re.IGNORECASE)
@@ -75,6 +81,8 @@ class SecurityHeaders:
 # current_identity. Every request without a valid token — no header,
 # a malformed one, or a forged or expired token, on any path — counts
 # against the client's IP (S16); valid ones are limited per user later.
+# A token that can't be checked, because Supabase's keys can't be loaded,
+# gets a 503 and isn't counted: its sender may well be signed in.
 # /health is neither verified nor counted, so uptime probes from one
 # address are never refused (M17).
 class AnonymousRateLimit:
@@ -92,8 +100,13 @@ class AnonymousRateLimit:
         # Valid tokens are verified even from an IP over its limit, so
         # junk from one machine can't lock out a campus sharing that
         # address. Forged tokens stay cheap: the key is cached and an
-        # unknown kid refetches the JWKS at most every 30 s (M17).
-        identity = await _verified_identity(scope)
+        # unknown kid refetches the JWKS at most every 30 s (M17), or
+        # every JWKS_RETRY_SECONDS while fetches fail.
+        try:
+            identity = await _verified_identity(scope)
+        except KeysUnavailableError:
+            response = auth_unavailable_response(JWKS_RETRY_SECONDS)
+            return await response(scope, receive, send)
         scope.setdefault("state", {})[IDENTITY_KEY] = identity
         if identity is None:
             limiter: RateLimiter = scope["app"].state.limiter
@@ -105,8 +118,9 @@ class AnonymousRateLimit:
         await self.app(scope, receive, send)
 
 
-# The caller's identity from a valid bearer token, else None. Run in a
-# worker thread: a key lookup can mean a network call to Supabase.
+# The caller's identity from a valid bearer token, else None; raises
+# KeysUnavailableError if it can't be checked. Run in a worker thread: a
+# key lookup can mean a network call to Supabase.
 async def _verified_identity(scope: Scope) -> Identity | None:
     verifier: TokenVerifier | None = scope["app"].state.verifier
     header = dict(scope["headers"]).get(b"authorization", b"")
