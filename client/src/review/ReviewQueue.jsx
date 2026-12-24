@@ -6,6 +6,7 @@
 import { Link } from "react-router"
 import { useProfile } from "../auth/profile.js"
 import { useAuthorCases } from "../author/authorApi.js"
+import { ReviewStateChip } from "../author/ReviewStateChip.jsx"
 import { Chip } from "../components/Chip.jsx"
 import { LoadError, Loading } from "../components/Loading.jsx"
 import { PageHeader } from "../components/PageHeader.jsx"
@@ -34,6 +35,7 @@ function ReviewRow({ row, showOrg }) {
           {DATE.format(new Date(row.updatedAt))}
         </p>
       </div>
+      <ReviewStateChip state={row.reviewState} labelled />
       <Chip>{row.visibility === "public" ? "Public" : "Org only"}</Chip>
       <ReviewActions caseInfo={row} />
     </li>

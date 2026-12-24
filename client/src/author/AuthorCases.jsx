@@ -1,7 +1,8 @@
 // Author:      Wajid Ali Saleem Chaudhry
 // Description: Cases the caller writes for their organisation (every
-//              org for admins), filtered by status or overdue clinical
-//              review (H6), with New case. Staff only; loaded on demand.
+//              org for admins), filtered by status or clinical
+//              reviews to redo (H6), with New case. Staff only; loaded
+//              on demand.
 
 import { useState } from "react"
 import { Link } from "react-router"
@@ -13,6 +14,7 @@ import { useProfile } from "../auth/profile.js"
 import { DELETED_USER } from "../lib/roles.js"
 import { useAuthorCases } from "./authorApi.js"
 import { CaseStatusChip } from "./CaseStatusChip.jsx"
+import { needsReReview } from "./clinicalReview.js"
 import { ReviewStateChip } from "./ReviewStateChip.jsx"
 import { STATUS_LABELS } from "./editorShared.js"
 
@@ -117,11 +119,11 @@ function CaseTable({ cases, showOrg }) {
 // The author's case list
 export function AuthorCases() {
   const [status, setStatus] = useState(null)
-  const [overdueOnly, setOverdueOnly] = useState(false)
+  const [reReviewOnly, setReReviewOnly] = useState(false)
   const cases = useAuthorCases(status)
   const { data: profile } = useProfile()
-  const shown = overdueOnly
-    ? cases.data?.filter((row) => row.reviewState === "overdue")
+  const shown = reReviewOnly
+    ? cases.data?.filter((row) => needsReReview(row.reviewState))
     : cases.data
 
   return (
@@ -148,11 +150,11 @@ export function AuthorCases() {
         <StatusFilter value={status} onChange={setStatus} />
         <button
           type="button"
-          aria-pressed={overdueOnly}
-          onClick={() => setOverdueOnly(!overdueOnly)}
+          aria-pressed={reReviewOnly}
+          onClick={() => setReReviewOnly(!reReviewOnly)}
           className={PILL}
         >
-          Review overdue
+          Needs re-review
         </button>
       </div>
       {cases.isPending && <Loading />}
@@ -162,10 +164,10 @@ export function AuthorCases() {
           onRetry={() => cases.refetch()}
         />
       )}
-      {shown?.length === 0 && overdueOnly && (
-        <p className="text-muted">No overdue clinical reviews.</p>
+      {shown?.length === 0 && reReviewOnly && (
+        <p className="text-muted">No cases here need re-review.</p>
       )}
-      {shown?.length === 0 && !overdueOnly && (
+      {shown?.length === 0 && !reReviewOnly && (
         <p className="text-muted">
           No cases here yet.{" "}
           <Link to="/author/cases/new" className="text-accent hover:underline">

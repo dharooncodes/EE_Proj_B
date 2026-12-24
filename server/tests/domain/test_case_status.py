@@ -31,6 +31,7 @@ def case(status, **overrides):
         correct_category_id="cat-adr",
         clinical_reviewed_on=date(2026, 10, 1),  # current, after edits
         content_changed_on=date(2026, 9, 30),
+        clinical_reviewed_version=1,
     )
     return replace(row, **overrides)
 
@@ -278,6 +279,8 @@ def test_consent_refused(row, code):
     [
         ({"clinical_reviewed_on": None}, "CLINICAL_REVIEW_REQUIRED"),
         ({"content_changed_on": date(2026, 10, 2)}, "REVIEW_BEFORE_EDIT"),
+        ({"content_version": 2}, "REVIEW_BEFORE_EDIT"),
+        ({"clinical_reviewed_version": None}, "REVIEW_BEFORE_EDIT"),
         (
             {
                 "clinical_reviewed_on": date(2024, 10, 19),

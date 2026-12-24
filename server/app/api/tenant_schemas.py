@@ -107,7 +107,10 @@ class ExportCase(ApiModel):
     clinical_reviewer_name: str | None
     clinical_reviewer_credentials: str | None
     clinical_reviewed_on: date | None
+    # The review covers the content if its version is no older
+    clinical_reviewed_version: int | None
     content_changed_at: datetime
+    content_version: int
     # When the university approved it for the public library (H4)
     public_consent_at: datetime | None
     history: list[HistoryOut]

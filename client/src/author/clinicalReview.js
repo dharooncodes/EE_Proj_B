@@ -15,12 +15,18 @@ export const formatDay = (iso) => DAY.format(new Date(`${iso}T00:00:00Z`))
 // Today's UTC date as YYYY-MM-DD (the latest valid review date)
 export const todayIso = () => new Date().toISOString().slice(0, 10)
 
-// Staff badge wording and tone per review state
+// Staff badge wording and tone per review state. outdated = the review
+// doesn't cover the case's current content.
 export const REVIEW_STATES = {
   missing: { label: "Not reviewed", tone: "muted" },
+  outdated: { label: "Needs re-review", tone: "danger" },
   current: { label: "Reviewed", tone: "accent2" },
   overdue: { label: "Review overdue", tone: "danger" },
 }
+
+// True when a case's review has to be done again
+export const needsReReview = (state) =>
+  state === "outdated" || state === "overdue"
 
 // "Written by <university> · Clinically reviewed by <name>,
 // <credentials> on <date>", or a plain note when there is no review

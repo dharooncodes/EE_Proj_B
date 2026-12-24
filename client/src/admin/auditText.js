@@ -60,9 +60,10 @@ export function describe({ action, summary }) {
     case "case.clinical_review":
       return [
         "Recorded a clinical review",
-        summary.fields?.length
-          ? `Fields: ${summary.fields.join(", ")}`
-          : "No changes",
+        `Version ${summary.version}` +
+          (summary.fields?.length
+            ? `, fields: ${summary.fields.join(", ")}`
+            : ", same reviewer and date"),
       ]
     case "case_report.resolve":
       return ["Resolved a case report", ""]

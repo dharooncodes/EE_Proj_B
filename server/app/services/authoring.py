@@ -25,6 +25,7 @@ from app.domain.case_status import (
 from app.domain.clinical_review import (
     assert_can_record_review,
     check_review_date,
+    review_covers,
     review_due_on,
     review_state,
 )
@@ -94,6 +95,8 @@ def _for_review(row: dict) -> CaseForReview:
         public_consent=row["public_consent_at"] is not None,
         clinical_reviewed_on=row["clinical_reviewed_on"],
         content_changed_on=_utc_day(row),
+        clinical_reviewed_version=row["clinical_reviewed_version"],
+        content_version=row["content_version"],
     )
 
 
@@ -106,8 +109,11 @@ def _utc_day(row: dict) -> date:
 # falls due
 def _review_state(row: dict) -> dict:
     reviewed_on = row["clinical_reviewed_on"]
+    covers = review_covers(
+        row["clinical_reviewed_version"], row["content_version"]
+    )
     return {
-        "review_state": review_state(reviewed_on, utc_now().date()),
+        "review_state": review_state(reviewed_on, covers, utc_now().date()),
         "review_due_on": review_due_on(reviewed_on) if reviewed_on else None,
     }
 
@@ -233,6 +239,7 @@ def preview_case(pool: ConnectionPool, case_id: UUID, user: Actor) -> dict:
         row
         | children
         | _consent_state(row)
+        | _review_state(row)
         | {
             "discipline": discipline,
             "correct_category": category,
@@ -426,7 +433,9 @@ def record_clinical_review(
             )
             if old != new
         ]
-        db.save_clinical_review(conn, case_id, name, credentials, reviewed_on)
+        db.save_clinical_review(
+            conn, case_id, name, credentials, reviewed_on, version
+        )
         # Field names only, never the reviewer's name (decision 30)
         audit.record(
             conn,

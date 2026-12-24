@@ -15,6 +15,7 @@ import { NotFound } from "../pages/NotFound.jsx"
 import { ReviewActions } from "../review/ReviewActions.jsx"
 import { useCasePreview } from "./authorApi.js"
 import { CaseStatusChip } from "./CaseStatusChip.jsx"
+import { ReviewStateChip } from "./ReviewStateChip.jsx"
 
 // Costs of each action, and which action reveals each symptom
 function HowItPlays({ preview }) {
@@ -86,6 +87,7 @@ function Preview({ preview }) {
           Preview — not playable
         </p>
         <CaseStatusChip status={preview.status} />
+        <ReviewStateChip state={preview.reviewState} labelled />
         <ReviewActions caseInfo={preview} canApprove />
       </div>
       <CaseBrief brief={preview} />
