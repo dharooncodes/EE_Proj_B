@@ -19,6 +19,7 @@ function useFieldState(path) {
     // Nothing changes while a save is on its way: the reply replaces
     // the form, and edits typed meanwhile would be lost
     readOnly: readOnly || saving,
+    saving,
     describedBy: problem ? `${id}-problem` : undefined,
   }
 }
@@ -60,11 +61,13 @@ export function TextField({
         id={field.id}
         value={value}
         onChange={(event) => onChange(event.target.value)}
-        disabled={disabled || field.readOnly}
+        // A locked case's text can still be focused, selected and copied
+        readOnly={field.readOnly}
+        disabled={disabled || field.saving}
         aria-invalid={field.problem ? true : undefined}
         aria-describedby={field.describedBy}
         rows={multiline ? 3 : undefined}
-        className={`${FIELD_CLASS} disabled:opacity-60`}
+        className={`${FIELD_CLASS} read-only:opacity-60 disabled:opacity-60`}
         {...rest}
       />
     </FieldFrame>

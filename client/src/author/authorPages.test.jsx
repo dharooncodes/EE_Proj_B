@@ -3,11 +3,13 @@
 //              creating, saving, problems, conflicts, locks, submitting,
 //              deleting and the unsaved-changes guard.
 
-import { screen, waitFor, within } from "@testing-library/react"
+import { onlineManager } from "@tanstack/react-query"
+import { act, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
-import { HttpResponse, http } from "msw"
+import { HttpResponse, delay, http } from "msw"
 import { describe, expect, it } from "vitest"
 import { NO_PHI_AUTHOR } from "../components/NoPhiReminder.jsx"
+import { keys } from "../lib/queries.js"
 import { makeSession } from "../test/fakeAuth.js"
 import { DISCIPLINES, profileAs, servePlayerApi } from "../test/fixtures.js"
 import { a11yViolations, renderRoute } from "../test/render.jsx"
@@ -468,13 +470,202 @@ describe("Case editor: saving", () => {
     await user.type(screen.getByLabelText("Title"), "!")
     await user.click(screen.getByRole("button", { name: "Save" }))
     expect(
-      await screen.findByText(/Someone else saved this case since/),
+      await screen.findByText(/A newer version of this case was saved/),
     ).toBeInTheDocument()
 
-    await user.click(screen.getByRole("button", { name: "Reload" }))
+    await loadLatest()
     expect(await screen.findByDisplayValue("Their title")).toBeInTheDocument()
-    expect(screen.queryByText(/Someone else saved/)).toBeNull()
+    expect(screen.queryByText(/A newer version of this case/)).toBeNull()
     expect(screen.getByText("Saved · v3")).toBeInTheDocument()
+  })
+})
+
+// Load the latest version from the conflict message, and confirm
+async function loadLatest() {
+  await user.click(screen.getByRole("button", { name: "Load latest version" }))
+  await user.click(screen.getByRole("button", { name: "Load latest" }))
+}
+
+describe("Case editor: keeping unsaved changes", () => {
+  const MINE = `${DOC.title}!`
+
+  // Open the case, type in the title unless clean, then refetch the
+  // case with reply() as the server's answer
+  async function refetchWith(reply, { clean = false } = {}) {
+    const sent = serveAuthor()
+    const { queryClient } = renderRoute("/author/cases/case-1", signedIn)
+    await editorReady()
+    if (!clean) await user.type(screen.getByLabelText("Title"), "!")
+    server.use(http.get(apiUrl("/author/cases/:id"), reply))
+    await act(() =>
+      queryClient.refetchQueries({ queryKey: keys.authorCase("case-1") }),
+    )
+    return sent
+  }
+
+  // A colleague's saved version
+  const theirs = () =>
+    HttpResponse.json({ ...DOC, version: 3, title: "Their title" })
+
+  // A refusal that isn't retried, standing in for any failed refetch
+  const refused = () => apiError(403, "FORBIDDEN", "x")
+
+  // A colleague's save arrives: keep the text, but don't let it save
+  it("keeps the text when a newer version arrives", async () => {
+    await refetchWith(theirs)
+    await screen.findByText(/A newer version of this case was saved/)
+    expect(screen.getByLabelText("Title")).toHaveValue(MINE)
+    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled()
+    expect(
+      screen.getByRole("button", { name: "Submit for review" }),
+    ).toBeDisabled()
+
+    await loadLatest()
+    expect(await screen.findByDisplayValue("Their title")).toBeInTheDocument()
+    expect(screen.getByText("Saved · v3")).toBeInTheDocument()
+  })
+
+  // Nothing unsaved: just show the newer version
+  it("shows a newer version when nothing is unsaved", async () => {
+    await refetchWith(theirs, { clean: true })
+    expect(await screen.findByDisplayValue("Their title")).toBeInTheDocument()
+    expect(screen.queryByText(/A newer version of this case/)).toBeNull()
+  })
+
+  // A failed refetch changes nothing, and saving still works
+  it("keeps the text when a refetch fails", async () => {
+    const sent = await refetchWith(refused)
+    expect(screen.getByLabelText("Title")).toHaveValue(MINE)
+    await user.click(screen.getByRole("button", { name: "Save" }))
+    expect(await screen.findByText("Saved · v2")).toBeInTheDocument()
+    expect(sent.put[0]).toMatchObject({ version: 1, title: MINE })
+  })
+
+  // Loading the latest version fails: say so and keep the text
+  it("keeps the text when the latest version won't load", async () => {
+    await refetchWith(theirs)
+    await screen.findByText(/A newer version of this case was saved/)
+    server.use(http.get(apiUrl("/author/cases/:id"), refused))
+    await loadLatest()
+    await screen.findByText(/Could not load the latest version/)
+    expect(screen.getByLabelText("Title")).toHaveValue(MINE)
+  })
+
+  // The case was deleted meanwhile: the text can still be copied
+  it("keeps the text when the case is gone", async () => {
+    await refetchWith(() => apiError(404, "NOT_FOUND", "x"))
+    await screen.findByText(/This case is no longer available/)
+    expect(screen.getByLabelText("Title")).toHaveValue(MINE)
+    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled()
+  })
+
+  // A refused save stops counting once the form holds the new version
+  it("saves again after a conflict clears by itself", async () => {
+    const sent = serveAuthor()
+    const { queryClient } = renderRoute("/author/cases/case-1", signedIn)
+    await editorReady()
+    server.use(
+      http.put(
+        apiUrl("/author/cases/:id"),
+        () => apiError(409, "EDIT_CONFLICT", "x"),
+        { once: true },
+      ),
+      http.get(apiUrl("/author/cases/:id"), theirs),
+    )
+    const title = screen.getByLabelText("Title")
+    await user.type(title, "!")
+    await user.click(screen.getByRole("button", { name: "Save" }))
+    await screen.findByText(/A newer version of this case was saved/)
+
+    await user.type(title, "{Backspace}")
+    await act(() =>
+      queryClient.refetchQueries({ queryKey: keys.authorCase("case-1") }),
+    )
+    await screen.findByDisplayValue("Their title")
+    expect(screen.queryByRole("alert")).toBeNull()
+    await user.type(title, "!")
+    await user.click(screen.getByRole("button", { name: "Save" }))
+    await waitFor(() =>
+      expect(sent.put[0]).toMatchObject({ version: 3, title: "Their title!" }),
+    )
+  })
+
+  // A colleague submitted it: the text is locked but can be copied
+  it("keeps the text when the case gets locked", async () => {
+    await refetchWith(() =>
+      HttpResponse.json({ ...DOC, status: "in_review", nextStatuses: [] }),
+    )
+    await screen.findByText(/The case was locked before you saved/)
+    const title = screen.getByLabelText("Title")
+    expect(title).toHaveValue(MINE)
+    expect(title).toBeEnabled()
+    expect(title).toHaveAttribute("readonly")
+  })
+
+  // Offline: refuse at once, not wipe the text on reconnecting
+  it("doesn't load the latest version while offline", async () => {
+    await refetchWith(theirs)
+    await screen.findByText(/A newer version of this case was saved/)
+    act(() => onlineManager.setOnline(false))
+    try {
+      await loadLatest()
+      await screen.findByText(/Could not load the latest version/)
+    } finally {
+      act(() => onlineManager.setOnline(true))
+    }
+    expect(screen.getByLabelText("Title")).toHaveValue(MINE)
+  })
+
+  // A refetch may see our save before its own reply arrives
+  it("waits for its own save before calling a conflict", async () => {
+    serveAuthor()
+    const { queryClient } = renderRoute("/author/cases/case-1", signedIn)
+    await editorReady()
+    let release
+    const held = new Promise((resolve) => (release = resolve))
+    const saved = { ...DOC, version: 2, title: MINE }
+    server.use(
+      http.put(apiUrl("/author/cases/:id"), async () => {
+        await held
+        return HttpResponse.json(saved)
+      }),
+      http.get(apiUrl("/author/cases/:id"), () => HttpResponse.json(saved)),
+    )
+    await user.type(screen.getByLabelText("Title"), "!")
+    await user.click(screen.getByRole("button", { name: "Save" }))
+    await act(() =>
+      queryClient.refetchQueries({ queryKey: keys.authorCase("case-1") }),
+    )
+    expect(queryClient.getQueryData(keys.authorCase("case-1")).version).toBe(2)
+    expect(screen.queryByRole("alert")).toBeNull()
+    release()
+    expect(await screen.findByText("Saved · v2")).toBeInTheDocument()
+  })
+
+  // Our own save is never mistaken for a colleague's
+  it("shows no conflict during our own save", async () => {
+    serveAuthor()
+    renderRoute("/author/cases/case-1", signedIn)
+    await editorReady()
+    const seen = []
+    const observer = new MutationObserver(() =>
+      seen.push(document.body.textContent.includes("A newer version")),
+    )
+    observer.observe(document.body, { childList: true, subtree: true })
+    server.use(
+      http.put(apiUrl("/author/cases/:id"), async ({ request }) => {
+        const body = await request.json()
+        await delay(50)
+        // The server tidies text, so the reply differs from the form
+        return HttpResponse.json({ ...DOC, ...body, title: "Tidy", version: 2 })
+      }),
+    )
+    await user.type(screen.getByLabelText("Title"), " ")
+    await user.click(screen.getByRole("button", { name: "Save" }))
+    expect(await screen.findByText("Saved · v2")).toBeInTheDocument()
+    observer.disconnect()
+    expect(screen.getByLabelText("Title")).toHaveValue("Tidy")
+    expect(seen).not.toContain(true)
   })
 })
 
@@ -595,7 +786,7 @@ describe("Case editor: review and locks", () => {
     expect(sent.status).toEqual([
       { to: "in_review", note: null, attestNoPatientData: true },
     ])
-    expect(screen.getByLabelText("Title")).toBeDisabled()
+    expect(screen.getByLabelText("Title")).toHaveAttribute("readonly")
     expect(screen.queryByRole("button", { name: "Save" })).toBeNull()
   })
 

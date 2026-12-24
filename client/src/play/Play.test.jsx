@@ -2,11 +2,12 @@
 // Description: Tests for the play view — panels, spending moves,
 //              hints, diagnosis, retry, reveal, notes and failures.
 
-import { screen, waitFor, within } from "@testing-library/react"
+import { act, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { HttpResponse, delay, http } from "msw"
 import { describe, expect, it } from "vitest"
 import { NO_PHI_NOTES } from "../components/NoPhiReminder.jsx"
+import { keys } from "../lib/queries.js"
 import { makeSession } from "../test/fakeAuth.js"
 import {
   BLOODS,
@@ -500,6 +501,29 @@ describe("review fixes", () => {
     renderRoute("/play/s1", { session: makeSession() })
     await screen.findByText("Could not load the answer options.")
     screen.getByRole("button", { name: "Try again" })
+  })
+
+  // A failed refetch must not wipe a half-typed note or verdict
+  it("keeps typed text when a refetch fails", async () => {
+    const { queryClient } = await openPlay()
+    await user.type(screen.getByLabelText("New note"), "Check the")
+    await user.click(screen.getByRole("radio", { name: CATEGORIES[0].name }))
+    server.use(
+      http.get(apiUrl("/sessions/s1"), () =>
+        HttpResponse.json(
+          { error: { code: "FORBIDDEN", message: "x" } },
+          { status: 403 },
+        ),
+      ),
+    )
+    await act(() =>
+      queryClient.refetchQueries({ queryKey: keys.session("s1") }),
+    )
+    expect(queryClient.getQueryState(keys.session("s1")).status).toBe("error")
+    expect(screen.getByLabelText("New note")).toHaveValue("Check the")
+    expect(
+      screen.getByRole("radio", { name: CATEGORIES[0].name }),
+    ).toBeChecked()
   })
 
   // A failed note only rolls back notes, not a move made meanwhile

@@ -199,7 +199,9 @@ function Play({ sessionId }) {
     }
   })
 
-  if (session.isError) {
+  // Once loaded, a failed refetch keeps the page up, so a half-typed
+  // note or verdict survives; a missing attempt still replaces it
+  if (session.isError && (!session.data || session.error.status === 404)) {
     return (
       <Failure
         error={session.error}
@@ -208,7 +210,7 @@ function Play({ sessionId }) {
       />
     )
   }
-  if (categories.isError) {
+  if (categories.isError && !categories.data) {
     return (
       <LoadError
         message="Could not load the answer options."
@@ -221,7 +223,7 @@ function Play({ sessionId }) {
   if (hidden && session.data && categories.data) {
     return <HiddenCase session={session.data} categories={categories.data} />
   }
-  if (briefing.isError && !hidden) {
+  if (briefing.isError && !briefing.data && !hidden) {
     return (
       <LoadError
         message="Could not load this case."

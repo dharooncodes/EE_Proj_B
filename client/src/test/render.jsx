@@ -13,20 +13,21 @@ import { ThemeProvider } from "../theme/ThemeProvider.jsx"
 import { fakeAuth } from "./fakeAuth.js"
 
 // Render the app at path (signed in if session is given); returns
-// RTL's result plus the router
+// RTL's result plus the router and the query client
 export function renderRoute(path = "/", { session = null } = {}) {
   fakeAuth.session = session
   const router = createMemoryRouter(routes, { initialEntries: [path] })
+  const queryClient = createQueryClient()
   const result = render(
     <ThemeProvider>
-      <QueryClientProvider client={createQueryClient()}>
+      <QueryClientProvider client={queryClient}>
         <AuthProvider>
           <RouterProvider router={router} />
         </AuthProvider>
       </QueryClientProvider>
     </ThemeProvider>,
   )
-  return { ...result, router }
+  return { ...result, router, queryClient }
 }
 
 // axe violations in container, as "rule: help" strings. Colour
