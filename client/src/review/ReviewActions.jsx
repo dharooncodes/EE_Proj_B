@@ -26,27 +26,40 @@ const BUTTON =
   "rounded-lg px-3 py-1.5 text-xs font-bold uppercase tracking-widest " +
   "disabled:opacity-50"
 
-// Dialog asking the reviewer what the author should change; an unsent
-// note survives signing in again
-function SendBackDialog({ open, caseId, title, onSend, onCancel }) {
+// Dialog asking the reviewer what the author should change. The note is
+// kept until onSend(note) resolves to true, so a failed request or
+// signing in again never loses it.
+function SendBackDialog({
+  open,
+  caseId,
+  title,
+  sending,
+  error,
+  onSend,
+  onClose,
+}) {
   const [note, setNote] = useKept(`send-back:${caseId}`, "")
   const noteId = useId()
+  const tried = sending || Boolean(error)
+  // Sending again would name the same old version, so it can't work
+  const outdated = error?.code === "EDIT_CONFLICT"
 
   // Send the trimmed note; the button stays off until there is one
-  const submit = (event) => {
+  const submit = async (event) => {
     event.preventDefault()
-    onSend(note.trim())
-    setNote("")
+    if (sending || outdated) return
+    if (await onSend(note.trim())) setNote("")
   }
 
-  // Given up on purpose, so the note must not come back later
-  const cancel = () => {
-    setNote("")
-    onCancel()
+  // Cancelling before sending gives the note up; after trying to send,
+  // it stays for the next time the dialog opens
+  const close = () => {
+    if (!tried) setNote("")
+    onClose()
   }
 
   return (
-    <Modal open={open} onClose={cancel} title={`Send back “${title}”`}>
+    <Modal open={open} onClose={close} title={`Send back “${title}”`}>
       <form onSubmit={submit} className="space-y-4">
         <label htmlFor={noteId} className="block text-sm font-semibold">
           What should the author change?
@@ -56,23 +69,35 @@ function SendBackDialog({ open, caseId, title, onSend, onCancel }) {
           value={note}
           maxLength={2000}
           rows={4}
+          readOnly={sending}
           onChange={(event) => setNote(event.target.value)}
           className={FIELD_CLASS}
         />
+        {error && (
+          <p role="alert" className="text-sm text-danger">
+            {errorText(error)}{" "}
+            {outdated &&
+              "Read the latest version in the case's preview first. "}
+            Your note is kept if you close this.
+          </p>
+        )}
         <div className="flex justify-end gap-3">
           <button
             type="button"
-            onClick={cancel}
+            onClick={close}
             className={`${BUTTON} border border-line hover:text-accent`}
           >
-            Cancel
+            {tried ? "Close" : "Cancel"}
           </button>
           <button
             type="submit"
             disabled={!note.trim()}
-            className={`${BUTTON} bg-accent text-on-accent`}
+            // Not disabled after sending: that would drop the focus
+            aria-disabled={sending || outdated}
+            className={`${BUTTON} bg-accent text-on-accent
+              aria-disabled:opacity-50`}
           >
-            Send back
+            {sending ? "Sending…" : "Send back"}
           </button>
         </div>
       </form>
@@ -113,16 +138,32 @@ export function ReviewActions({ caseInfo, canApprove = false }) {
   const busy = change.isPending || consent.isPending
   const failed = change.isError ? change : consent.isError ? consent : null
 
-  // Open a dialog about the version on screen
+  // Open a dialog about the version on screen; an earlier action's
+  // error no longer applies
   const ask = (name) => {
+    if (busy) return
+    change.reset()
+    consent.reset()
     setSeen(caseInfo.version)
     setDialog(name)
   }
 
   // Move the case, closing any dialog
-  const moveTo = (to, note = null, attest = false) => {
+  const moveTo = (to, attest = false) => {
     setDialog(null)
-    change.mutate({ version: seen, to, note, attest })
+    change.mutate({ version: seen, to, attest })
+  }
+
+  // Send the case back, closing the dialog only once that worked;
+  // resolves to whether it did
+  const sendBack = async (note) => {
+    try {
+      await change.mutateAsync({ version: seen, to: "draft", note })
+    } catch {
+      return false // shown in the dialog
+    }
+    setDialog(null)
+    return true
   }
 
   return (
@@ -163,8 +204,10 @@ export function ReviewActions({ caseInfo, canApprove = false }) {
           <button
             type="button"
             onClick={() => ask("send-back")}
-            disabled={busy}
-            className={`${BUTTON} border border-line hover:text-accent`}
+            // Not disabled: closing the dialog mid-send returns focus here
+            aria-disabled={busy}
+            className={`${BUTTON} border border-line hover:text-accent
+              aria-disabled:opacity-50`}
           >
             Send back
           </button>
@@ -180,7 +223,7 @@ export function ReviewActions({ caseInfo, canApprove = false }) {
           Unpublish
         </button>
       )}
-      {failed && (
+      {failed && dialog !== "send-back" && (
         <p role="alert" className="w-full text-sm text-danger">
           {errorText(failed.error)}
         </p>
@@ -190,7 +233,7 @@ export function ReviewActions({ caseInfo, canApprove = false }) {
         open={dialog === "approve"}
         title={`Publish “${caseInfo.title}”?`}
         confirmLabel="Publish"
-        onConfirm={() => moveTo("published", null, true)}
+        onConfirm={() => moveTo("published", true)}
         onCancel={() => setDialog(null)}
       >
         Players can start it straight away.
@@ -213,8 +256,10 @@ export function ReviewActions({ caseInfo, canApprove = false }) {
         open={dialog === "send-back"}
         caseId={caseInfo.id}
         title={caseInfo.title}
-        onSend={(note) => moveTo("draft", note)}
-        onCancel={() => setDialog(null)}
+        sending={change.isPending}
+        error={change.error}
+        onSend={sendBack}
+        onClose={() => setDialog(null)}
       />
       <ConfirmDialog
         open={dialog === "unpublish"}

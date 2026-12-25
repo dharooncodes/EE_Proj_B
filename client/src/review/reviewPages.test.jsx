@@ -238,8 +238,88 @@ describe("Review queue", () => {
     expect(screen.getByLabelText(label)).toHaveValue("Add the ECG")
     const dialog = within(screen.getByRole("dialog"))
     await user.click(dialog.getByRole("button", { name: "Send back" }))
-    await waitFor(() => expect(moves).toHaveLength(1))
+    await waitFor(() => expect(hasDrafts()).toBe(false))
+    expect(moves).toHaveLength(1)
+  })
+
+  // A failed send keeps the note, even after closing the dialog;
+  // a later one that works forgets it
+  it("keeps the note until sending it back works", async () => {
+    const moves = serveReview()
+    server.use(
+      http.post(
+        apiUrl("/author/cases/:id/status"),
+        () =>
+          HttpResponse.json(
+            { error: { code: "INTERNAL", message: "Broken" } },
+            { status: 500 },
+          ),
+        { once: true },
+      ),
+    )
+    renderRoute("/review", signedIn)
+    const open = await screen.findByRole("button", { name: "Send back" })
+    await user.click(open)
+    const label = "What should the author change?"
+    await user.type(screen.getByLabelText(label), "Add the ECG")
+    const dialog = within(screen.getByRole("dialog"))
+    await user.click(dialog.getByRole("button", { name: "Send back" }))
+    expect(await dialog.findByRole("alert")).toHaveTextContent(
+      "Something went wrong. Please try again.",
+    )
+    expect(screen.getAllByRole("alert")).toHaveLength(1)
+    expect(screen.getByLabelText(label)).toHaveValue("Add the ECG")
+
+    // "Close" is also the name of the × button, which does the same
+    await user.click(dialog.getAllByRole("button", { name: "Close" })[1])
+    expect(screen.queryByRole("dialog")).toBeNull()
+    await user.click(open)
+    expect(screen.queryByRole("alert")).toBeNull()
+    expect(screen.getByLabelText(label)).toHaveValue("Add the ECG")
+    await user.click(
+      within(screen.getByRole("dialog")).getByRole("button", {
+        name: "Send back",
+      }),
+    )
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+    expect(moves.map((move) => move.note)).toEqual(["Add the ECG"])
     expect(hasDrafts()).toBe(false)
+  })
+
+  // Closing doesn't stop a send; the note goes only if it works
+  it.each([
+    [200, false],
+    [500, true],
+  ])("closes while sending (%i keeps the note: %s)", async (status, kept) => {
+    serveReview()
+    let reply
+    const held = new Promise((resolve) => (reply = resolve))
+    server.use(
+      http.post(apiUrl("/author/cases/:id/status"), async () => {
+        await held
+        const body =
+          status === 200
+            ? { id: "case-1", status: "draft" }
+            : { error: { code: "INTERNAL", message: "Broken" } }
+        return HttpResponse.json(body, { status })
+      }),
+    )
+    renderRoute("/review", signedIn)
+    const open = await screen.findByRole("button", { name: "Send back" })
+    await user.click(open)
+    const dialog = within(screen.getByRole("dialog"))
+    await user.type(dialog.getByRole("textbox"), "Add the ECG")
+    await user.click(dialog.getByRole("button", { name: "Send back" }))
+    await dialog.findByRole("button", { name: "Sending…" })
+    await user.click(dialog.getAllByRole("button", { name: "Close" })[1])
+    expect(open).toHaveAttribute("aria-disabled", "true")
+    await user.click(open)
+    expect(screen.queryByRole("dialog")).toBeNull()
+
+    reply()
+    await waitFor(() => expect(open).toHaveAttribute("aria-disabled", "false"))
+    await waitFor(() => expect(hasDrafts()).toBe(kept))
+    expect(screen.queryAllByRole("alert")).toHaveLength(kept ? 1 : 0)
   })
 
   it("forgets a cancelled note", async () => {
@@ -385,20 +465,25 @@ describe("Review queue", () => {
     serveReview()
     renderRoute("/review", signedIn)
     await user.click(await screen.findByRole("button", { name: "Send back" }))
+    let sends = 0
     server.use(
       http.get(apiUrl("/author/cases"), () => HttpResponse.json([])),
-      http.post(apiUrl("/author/cases/:id/status"), () =>
-        HttpResponse.json(
+      http.post(apiUrl("/author/cases/:id/status"), () => {
+        sends += 1
+        return HttpResponse.json(
           { error: { code: "EDIT_CONFLICT", message: "It has changed" } },
           { status: 409 },
-        ),
-      ),
+        )
+      }),
     )
     const dialog = screen.getByRole("dialog", { name: /^Send back/ })
     await user.type(within(dialog).getByRole("textbox"), "Fix it")
     await user.click(within(dialog).getByRole("button", { name: "Send back" }))
     expect(await screen.findByRole("alert")).toHaveTextContent("It has changed")
+    // Sending the same old version again could never work
+    await user.click(within(dialog).getByRole("button", { name: "Send back" }))
     await settled()
+    expect(sends).toBe(1)
     expect(
       screen.getByRole("link", { name: "Sudden breathlessness" }),
     ).toBeInTheDocument()

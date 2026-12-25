@@ -215,6 +215,68 @@ describe("investigating", () => {
     await waitFor(() => expect(reloads).toBeGreaterThan(0))
   })
 
+  // An error goes once a different kind of action works
+  it("clears an old error after a later success", async () => {
+    await openPlay()
+    capturePost("/sessions/s1/actions", () => ({}), 500)
+    await user.click(
+      screen.getByRole("button", { name: /Review blood results/ }),
+    )
+    await screen.findByRole("alert")
+    capturePost("/sessions/s1/submission", () => ({
+      session: sessionView({
+        status: "submitted",
+        submission: {
+          hypothesisCategoryId: "h1",
+          confidence: "certain",
+          isCorrect: true,
+          score: 1080,
+          submittedAt: "2026-10-30T10:20:00Z",
+        },
+        correctCategory: CATEGORIES[0],
+      }),
+    }))
+    server.use(
+      http.get(apiUrl("/me/stats"), () => HttpResponse.json({})),
+      http.get(apiUrl("/sessions"), () => HttpResponse.json([])),
+    )
+    await user.click(
+      screen.getByRole("radio", { name: "Adverse Drug Reaction" }),
+    )
+    await user.click(screen.getByRole("radio", { name: "Certain" }))
+    await user.click(screen.getByRole("button", { name: "Submit verdict" }))
+    await user.click(screen.getByRole("button", { name: "Submit" }))
+    await screen.findByRole("heading", { name: "Correct diagnosis" })
+    expect(screen.queryByRole("alert")).toBeNull()
+  })
+
+  // A verdict on its way blocks other moves, so if it fails, its error
+  // is the one on screen
+  it("allows one move at a time", async () => {
+    await openPlay()
+    let reply
+    const held = new Promise((resolve) => (reply = resolve))
+    server.use(
+      http.post(apiUrl("/sessions/s1/submission"), async () => {
+        await held
+        return HttpResponse.json({}, { status: 500 })
+      }),
+    )
+    await user.click(
+      screen.getByRole("radio", { name: "Adverse Drug Reaction" }),
+    )
+    await user.click(screen.getByRole("radio", { name: "Certain" }))
+    await user.click(screen.getByRole("button", { name: "Submit verdict" }))
+    await user.click(screen.getByRole("button", { name: "Submit" }))
+    const bloods = screen.getByRole("button", { name: /Review blood results/ })
+    await waitFor(() => expect(bloods).toBeDisabled())
+    reply()
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Something went wrong",
+    )
+    expect(bloods).toBeEnabled()
+  })
+
   // The consultant is a free hint, used once
   it("uses a free hint", async () => {
     await openPlay()

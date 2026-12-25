@@ -3,9 +3,9 @@
 //              (H2) — export download, the typed-name delete, the
 //              password step for a stale sign-in, errors, and a11y.
 
-import { screen, within } from "@testing-library/react"
+import { screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
-import { HttpResponse, http } from "msw"
+import { HttpResponse, delay, http } from "msw"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { orgExportFileName } from "../lib/download.js"
 import { counted } from "../lib/plural.js"
@@ -160,6 +160,33 @@ describe("University offboarding", () => {
       "Deleted Northfield University: 3 members, 2 cases and 7 attempts",
     )
     expect(sent).toEqual([{ confirmName: UNI.name }])
+  })
+
+  // The refetched list no longer has the row the dialog was in
+  it("confirms the deletion when the row goes", async () => {
+    serveAdmin(() => {
+      server.use(
+        http.get(apiUrl("/admin/orgs"), () => HttpResponse.json([ORGS[0]])),
+        // Slower than the list, so the row goes before every refetch ends
+        http.get(apiUrl("/admin/audit"), async () => {
+          await delay(200)
+          return HttpResponse.json({
+            events: [],
+            total: 0,
+            page: 1,
+            pageSize: 50,
+          })
+        }),
+      )
+      return HttpResponse.json(SUMMARY)
+    })
+    await confirmDelete(await openDelete())
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("button", { name: `Delete ${UNI.name}` }),
+      ).toBeNull(),
+    )
+    expect(await screen.findByText(/^Deleted Northfield/)).toBeVisible()
   })
 
   // One of something is not "1 somethings"
