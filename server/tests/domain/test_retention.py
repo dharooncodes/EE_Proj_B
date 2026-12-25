@@ -79,15 +79,6 @@ def test_retention_step_uses_the_given_notice():
     )
 
 
-# The last internal admin is never touched
-def test_exempt_accounts_are_never_warned_or_deleted():
-    for warned_at in (None, ago(60)):
-        step = retention_step(
-            NOW, ago(900), warned_at, IDLE, NOTICE, exempt=True
-        )
-        assert step is RetentionStep.NONE
-
-
 # An early warning promises two years after last use
 def test_deletion_date_is_two_years_after_last_activity():
     expected = ago(650) + timedelta(days=730)

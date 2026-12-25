@@ -1,13 +1,12 @@
 # Author:      Wajid Ali Saleem Chaudhry
 # Description: Spending moves — investigations, free hints and ARIA
-#              questions — plus which symptoms the player has unlocked.
-#              Every function returns a new Session; inputs never change.
+#              questions. Every function returns a new Session;
+#              inputs never change.
 
-from collections.abc import Iterable
 from dataclasses import replace
 
 from app.domain.errors import DomainError
-from app.domain.models import Action, Id, Session, Symptom
+from app.domain.models import Action, Session
 from app.domain.rules import (
     INVESTIGATION_POINTS_PERCENT,
     QUESTION_MOVE_COST,
@@ -55,16 +54,3 @@ def spend_move(session: Session, action: Action, *, hint_limit: int) -> Session:
 def ask_question(session: Session) -> Session:
     assert_in_progress(session)
     return _charge(session, QUESTION_MOVE_COST, QUESTION_POINTS_PERCENT)
-
-
-# Symptoms known from the start plus those the taken actions unlocked
-def revealed_symptoms(
-    symptoms: Iterable[Symptom], taken_action_ids: Iterable[Id]
-) -> list[Symptom]:
-    taken = set(taken_action_ids)
-    return [
-        symptom
-        for symptom in symptoms
-        if symptom.revealed_by_action_id is None
-        or symptom.revealed_by_action_id in taken
-    ]

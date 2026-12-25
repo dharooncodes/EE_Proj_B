@@ -10,6 +10,8 @@ from uuid import UUID
 from pydantic import AfterValidator, Field, StringConstraints
 
 from app.api.schemas import (
+    NO_NUL,
+    SINGLE_LINE,
     ActionMenuItem,
     ApiModel,
     CaseDetail,
@@ -24,7 +26,12 @@ from app.api.schemas import (
 # Trimmed text that may be blank in a draft, up to max_length
 def draft_text(max_length: int):
     return Annotated[
-        str, StringConstraints(strip_whitespace=True, max_length=max_length)
+        str,
+        StringConstraints(
+            strip_whitespace=True,
+            max_length=max_length,
+            pattern=NO_NUL,
+        ),
     ]
 
 
@@ -34,6 +41,13 @@ def _none_if_blank(value: str | None) -> str | None:
 
 
 ShortText = draft_text(200)
+# Shown in lists and headings, so one line
+TitleText = Annotated[
+    str,
+    StringConstraints(
+        strip_whitespace=True, max_length=200, pattern=SINGLE_LINE
+    ),
+]
 LongText = draft_text(5000)
 # Optional text: blank becomes None
 OptionalShort = Annotated[
@@ -57,7 +71,8 @@ MAX_ROWS = 50  # per list (S13)
 
 CaseStatus = Literal["draft", "in_review", "published"]
 NoteText = Annotated[
-    str, StringConstraints(strip_whitespace=True, max_length=2000)
+    str,
+    StringConstraints(strip_whitespace=True, max_length=2000, pattern=NO_NUL),
 ]
 
 
@@ -105,7 +120,7 @@ class SymptomIn(RowIn):
 
 # Everything an author edits. Lists are replaced whole on save.
 class CaseDocumentIn(ApiModel):
-    title: ShortText
+    title: TitleText
     summary: LongText
     discipline_id: UUID
     difficulty: Literal["easy", "medium", "hard"] = "medium"
@@ -153,7 +168,12 @@ class GivePublicConsent(ApiModel):
 # Free text: the reviewer need not have an account (decision 6).
 ReviewerText = Annotated[
     str,
-    StringConstraints(strip_whitespace=True, min_length=1, max_length=120),
+    StringConstraints(
+        strip_whitespace=True,
+        min_length=1,
+        max_length=120,
+        pattern=SINGLE_LINE,
+    ),
 ]
 
 

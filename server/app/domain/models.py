@@ -50,13 +50,6 @@ class NewAttempt:
     points_remaining: int
 
 
-# A symptom and the action that unlocks it (None = known from start)
-@dataclass(frozen=True)
-class Symptom:
-    name: str
-    revealed_by_action_id: Id | None
-
-
 # The parts of a case the review workflow looks at
 @dataclass(frozen=True)
 class CaseForReview:

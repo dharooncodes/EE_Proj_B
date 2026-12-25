@@ -177,7 +177,11 @@ def _validation_error(
     # Drop the leading "body" so the client sees its own field names
     path = [str(part) for part in first["loc"] if part != "body"]
     field = ".".join(path) or "body"
-    return error_response(400, "INVALID_INPUT", f"{field}: {first['msg']}")
+    message = first["msg"]
+    # Pydantic's own message is the raw regex, which helps nobody
+    if first["type"] == "string_pattern_mismatch":
+        message = "Has characters or a format that isn't allowed"
+    return error_response(400, "INVALID_INPUT", f"{field}: {message}")
 
 
 # Framework errors (unknown route, 405, 413) in our JSON shape. Their

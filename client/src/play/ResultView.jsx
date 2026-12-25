@@ -38,15 +38,8 @@ function outcome(session, categories) {
   }
 }
 
-// Result card with retry / reveal choices, and the report link when
-// the case can still be seen (reportable)
-export function ResultView({
-  session,
-  categories,
-  retry,
-  reveal,
-  reportable = false,
-}) {
+// Result card with retry / reveal choices and the report link
+export function ResultView({ session, categories, retry, reveal }) {
   const [confirmReveal, setConfirmReveal] = useState(false)
   const result = outcome(session, categories)
 
@@ -125,7 +118,7 @@ export function ResultView({
           Replays are practice: play as often as you like, for no points.
         </p>
       )}
-      {reportable && <ReportProblem caseId={session.caseId} />}
+      <ReportProblem caseId={session.caseId} />
       <ConfirmDialog
         open={confirmReveal}
         title="Reveal the answer?"

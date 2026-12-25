@@ -31,7 +31,7 @@ from app.api.member_schemas import (
     UserPage,
 )
 from app.api.ratelimit import ORG_EXPORTS
-from app.api.schemas import Profile
+from app.api.schemas import NO_NUL, Profile
 from app.api.tenant_schemas import DeleteOrg, OrgDeleted, OrgExport
 from app.auth.tokens import Identity
 from app.domain.membership import MFA_REQUIRED_ROLES
@@ -135,7 +135,7 @@ def delete_org(
 def list_users(
     _user: Actor = Admin,
     pool: ConnectionPool = Pool,
-    q: str | None = Query(default=None, max_length=100),
+    q: str | None = Query(default=None, max_length=100, pattern=NO_NUL),
     page: PageNumber = 1,
 ):
     return members.users(pool, q.strip() if q else None, page)

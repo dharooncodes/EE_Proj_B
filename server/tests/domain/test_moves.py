@@ -1,13 +1,12 @@
 # Author:      Wajid Ali Saleem Chaudhry
-# Description: Unit tests for spending moves, ARIA questions and
-#              which symptoms a player has unlocked.
+# Description: Unit tests for spending moves and ARIA questions.
 
 from dataclasses import replace
 
 import pytest
 
-from app.domain.models import Action, Session, Symptom
-from app.domain.moves import ask_question, revealed_symptoms, spend_move
+from app.domain.models import Action, Session
+from app.domain.moves import ask_question, spend_move
 from tests.domain.helpers import raises_domain
 
 CASE_ID = "case-1"
@@ -168,24 +167,3 @@ def test_question_can_fail_attempt():
     after = ask_question(replace(SESSION, points_remaining=100))
     assert after.points_remaining == 0
     assert after.status == "failed"
-
-
-# --- revealed_symptoms ---
-
-SYMPTOMS = [
-    Symptom("Dry cough", None),
-    Symptom("Bradycardia", "ecg"),
-    Symptom("Raised potassium", "bloods"),
-]
-
-
-# Before any action only the starting symptoms show
-def test_only_starting_symptoms_before_actions():
-    names = [s.name for s in revealed_symptoms(SYMPTOMS, [])]
-    assert names == ["Dry cough"]
-
-
-# Taken actions unlock their symptoms
-def test_actions_unlock_symptoms():
-    names = [s.name for s in revealed_symptoms(SYMPTOMS, ["ecg"])]
-    assert names == ["Dry cough", "Bradycardia"]
