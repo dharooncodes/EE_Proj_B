@@ -56,11 +56,13 @@ function useAdminWrite(request) {
   })
 }
 
-// Provision { name, orgAdminEmail? }; resolves to the new org
+// Provision { name, orgAdminEmail? }; resolves to the new org. With an
+// email, fails with REAUTH_REQUIRED (403) without a recent password.
 export const useCreateOrg = () =>
   useAdminWrite((body) => api("/admin/orgs", { method: "POST", body }))
 
-// Put user userId in { role, organizationId }
+// Put user userId in { role, organizationId }. Making an admin or org
+// admin fails with REAUTH_REQUIRED (403) without a recent password.
 export const usePlaceUser = () =>
   useAdminWrite(({ userId, role, organizationId }) =>
     api(`/admin/users/${userId}`, {

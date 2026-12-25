@@ -6,7 +6,9 @@
 
 import { useEffect, useId, useRef, useState } from "react"
 import { TableScroll } from "../components/TableScroll.jsx"
+import { PasswordDialog } from "../auth/PasswordDialog.jsx"
 import { useProfile } from "../auth/profile.js"
+import { Reauthenticate } from "../auth/Reauthenticate.jsx"
 import { STATUS_LABELS } from "../author/editorShared.js"
 import { FIELD_CLASS } from "../components/fieldStyle.js"
 import { LoadError, Loading } from "../components/Loading.jsx"
@@ -85,9 +87,12 @@ function Stats() {
 
 // --- Organisations ---
 
-// Form for a new university and (optionally) its first org admin
+// Form for a new university and (optionally) its first org admin;
+// naming one asks for the password when the sign-in is stale
 function ProvisionDialog({ open, onClose }) {
+  const { data: profile } = useProfile()
   const create = useCreateOrg()
+  const [reauth, setReauth] = useState(false)
   const [name, setName] = useState("")
   const [email, setEmail] = useState("")
   const nameId = useId()
@@ -97,22 +102,43 @@ function ProvisionDialog({ open, onClose }) {
   const close = () => {
     setName("")
     setEmail("")
+    setReauth(false)
     create.reset()
     onClose()
   }
 
   // Create the org; the dialog then shows its join code
+  const createNow = () =>
+    create.mutate(
+      { name: name.trim(), orgAdminEmail: email.trim() || null },
+      {
+        onError: (error) => {
+          if (error.code === "REAUTH_REQUIRED") setReauth(true)
+        },
+      },
+    )
+
+  // Send the form
   const submit = (event) => {
     event.preventDefault()
-    create.mutate({
-      name: name.trim(),
-      orgAdminEmail: email.trim() || null,
-    })
+    createNow()
   }
 
+  const failed = create.isError && create.error?.code !== "REAUTH_REQUIRED"
   return (
     <Modal open={open} onClose={close} title="Provision organisation">
-      {create.isSuccess ? (
+      {reauth ? (
+        <Reauthenticate
+          email={profile.email}
+          purpose={`make ${email.trim()} an org admin`}
+          confirmLabel="Confirm and create"
+          onCancel={close}
+          onConfirmed={() => {
+            setReauth(false)
+            createNow()
+          }}
+        />
+      ) : create.isSuccess ? (
         <div className="space-y-4">
           <p className="text-sm">
             <strong>{create.data.name}</strong> is ready. Its join code is
@@ -155,7 +181,7 @@ function ProvisionDialog({ open, onClose }) {
               className={FIELD_CLASS}
             />
           </div>
-          {create.isError && (
+          {failed && (
             <p role="alert" className="text-sm text-danger">
               {errorText(create.error)}
             </p>
@@ -264,13 +290,29 @@ function Organisations({ orgs }) {
 
 // --- Users ---
 
-// One user with role and org selects and their own Save button
+// One user with role and org selects and their own Save button; making
+// an admin or org admin asks for the password when the sign-in is stale
 function UserRow({ user, orgs, isMe, onReset }) {
   const place = usePlaceUser()
+  const [reauth, setReauth] = useState(false)
   const [role, setRole] = useState(user.role)
   const [orgId, setOrgId] = useState(user.organization?.id ?? "")
   const changed = role !== user.role || orgId !== (user.organization?.id ?? "")
   const label = user.displayName ?? user.email
+  const failed = place.isError && place.error?.code !== "REAUTH_REQUIRED"
+
+  // Save the selected role and org
+  const save = () => {
+    if (place.isPending) return
+    place.mutate(
+      { userId: user.id, role, organizationId: orgId || null },
+      {
+        onError: (error) => {
+          if (error.code === "REAUTH_REQUIRED") setReauth(true)
+        },
+      },
+    )
+  }
 
   return (
     <tr className="border-b border-line align-top">
@@ -317,7 +359,7 @@ function UserRow({ user, orgs, isMe, onReset }) {
             </option>
           ))}
         </select>
-        {place.isError && (
+        {failed && (
           <p role="alert" className="mt-1 text-sm text-danger">
             {errorText(place.error)}
           </p>
@@ -336,19 +378,25 @@ function UserRow({ user, orgs, isMe, onReset }) {
           <button
             type="button"
             aria-label={`Save ${label}`}
-            disabled={!changed || place.isPending}
-            onClick={() =>
-              place.mutate({
-                userId: user.id,
-                role,
-                organizationId: orgId || null,
-              })
-            }
-            className={SECONDARY}
+            disabled={!changed}
+            // Not disabled while saving: that would drop the focus
+            aria-disabled={place.isPending}
+            onClick={save}
+            className={`${SECONDARY} aria-disabled:opacity-50`}
           >
             Save
           </button>
         )}
+        <PasswordDialog
+          open={reauth}
+          purpose={`change the role or organisation of ${label}`}
+          confirmLabel="Confirm and save"
+          onClose={() => setReauth(false)}
+          onConfirmed={() => {
+            setReauth(false)
+            save()
+          }}
+        />
       </td>
     </tr>
   )

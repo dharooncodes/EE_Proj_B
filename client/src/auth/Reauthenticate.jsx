@@ -1,15 +1,15 @@
 // Author:      Wajid Ali Saleem Chaudhry
 // Description: The "enter your password again" step (password plus
 //              CAPTCHA, then the authenticator code if the account
-//              uses one) shown before a destructive action whose API
+//              uses one) shown before a sensitive action whose API
 //              answered 403 REAUTH_REQUIRED.
 
-import { useId, useState } from "react"
+import { useContext, useEffect, useId, useRef, useState } from "react"
 import { FIELD_CLASS } from "../components/fieldStyle.js"
 import { Turnstile } from "../components/Turnstile.jsx"
 import { authClient } from "../lib/authClient.js"
 import { authErrorMessage } from "./auth.js"
-import { useRecheckOnLeave } from "./codeGate.js"
+import { CodeGateContext, useRecheckOnLeave } from "./codeGate.js"
 import { CodeForm } from "./CodeForm.jsx"
 import { needsCode } from "./mfa.js"
 
@@ -23,8 +23,8 @@ const PLAIN_BUTTON =
   "tracking-widest hover:text-accent"
 
 // Password + CAPTCHA, shown when the API wants a fresh sign-in. Calls
-// onConfirmed once Supabase accepts the password. purpose finishes
-// "enter your password again to …".
+// onConfirmed once Supabase accepts the password, unless the step was
+// closed meanwhile. purpose finishes "enter your password again to …".
 export function Reauthenticate({
   email,
   purpose,
@@ -40,6 +40,22 @@ export function Reauthenticate({
   const [error, setError] = useState(null)
   const [codeStep, setCodeStep] = useState(false)
   useRecheckOnLeave(codeStep)
+  const recheck = useContext(CodeGateContext)
+
+  // False once this step is closed: Cancel must also stop an action
+  // whose password or code is still being checked
+  const live = useRef(false)
+  useEffect(() => {
+    live.current = true
+    return () => {
+      live.current = false
+    }
+  }, [])
+
+  // Carry on with the action, if the step is still open
+  const confirm = () => {
+    if (live.current) onConfirmed()
+  }
 
   // A token, or null when the check expired (it must be redone)
   const onToken = (token) => {
@@ -70,15 +86,21 @@ export function Reauthenticate({
     setBusy(false)
     setCaptcha(null)
     setCaptchaKey((key) => key + 1)
-    if (failure) setError(authErrorMessage(failure))
+    if (failure) {
+      setError(authErrorMessage(failure))
+      return
+    }
     // A new password sign-in starts one step down (M4)
-    else if (await needsCode()) setCodeStep(true)
-    else onConfirmed()
+    const owesCode = await needsCode()
+    // Closed meanwhile: the guard asks for the code instead
+    if (!live.current) recheck()
+    else if (owesCode) setCodeStep(true)
+    else confirm()
   }
 
   if (codeStep) {
     return (
-      <CodeForm onVerified={onConfirmed}>
+      <CodeForm onVerified={confirm}>
         <button type="button" onClick={onCancel} className={PLAIN_BUTTON}>
           Cancel
         </button>

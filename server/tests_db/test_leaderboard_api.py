@@ -14,7 +14,7 @@ from app.domain.errors import DomainError
 from app.domain.models import Actor
 from app.main import create_app
 from app.services import leaderboard
-from tests.helpers import SteppedUpIssuer
+from tests.helpers import SteppedUpIssuer, password_typed
 from tests_db.helpers import API_URL, email_for, enrol, error_code
 
 ADMIN_ID = "11111111-1111-4111-8111-000000000001"
@@ -580,9 +580,8 @@ def test_personal_export(as_, world):
 def test_org_export(client, issuer, world):
     org_id = world.university()
     _, name = world.player(org_id)
-    res = client.get(
-        f"/admin/orgs/{org_id}/export", headers=issuer.auth(ADMIN_ID)
-    )
+    auth = issuer.auth(ADMIN_ID, claims={"amr": password_typed()})
+    res = client.get(f"/admin/orgs/{org_id}/export", headers=auth)
     assert res.status_code == 200, res.text
     data = res.json()
     assert data["version"] == 3
