@@ -14,7 +14,8 @@ export const MIN_PASSWORD = 8
 // Views of the sign-in modal, chosen by ?auth= in the URL
 export const AUTH_VIEWS = ["login", "register", "forgot"]
 
-// { ready, session, ended, signOut, endDeleted } (inside AuthProvider)
+// { ready, session, ended, signOut, endIdle, endDeleted } (inside
+// AuthProvider)
 export function useAuth() {
   const value = useContext(AuthContext)
   if (!value) throw new Error("useAuth needs an AuthProvider")

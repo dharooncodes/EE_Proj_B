@@ -4,11 +4,14 @@
 //              (rows without reporters, tabs, resolve, reopen), a11y.
 
 import { QueryClientProvider } from "@tanstack/react-query"
-import { render, screen, within } from "@testing-library/react"
+import { act, render, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { HttpResponse, http } from "msw"
 import { describe, expect, it, vi } from "vitest"
+import { AuthContext } from "../auth/auth.js"
+import { dropDraft, hasDrafts, keepDraft } from "../lib/drafts.js"
 import { createQueryClient } from "../lib/queryClient.js"
+import { makeSession } from "../test/fakeAuth.js"
 import { a11yViolations } from "../test/render.jsx"
 import { apiUrl, server } from "../test/server.js"
 import { ReportProblem } from "./ReportProblem.jsx"
@@ -35,11 +38,11 @@ const RESOLVED = {
   resolvedAt: "2026-11-28T11:00:00Z",
 }
 
-// ui inside a fresh query client
+// ui inside a fresh query client, signed in
 function renderWithQuery(ui) {
   return render(
     <QueryClientProvider client={createQueryClient()}>
-      {ui}
+      <AuthContext value={{ session: makeSession() }}>{ui}</AuthContext>
     </QueryClientProvider>,
   )
 }
@@ -85,6 +88,43 @@ describe("Report a problem", () => {
   })
 
   // Nothing can be sent without a category and details
+  // Two links share one kept report; the other form sent it
+  it("doesn't offer a kept report again once it was sent", async () => {
+    const userId = makeSession().user.id
+    const kept = { category: "wording", details: "Typo" }
+    keepDraft(userId, "report:c1", kept)
+    renderWithQuery(<ReportProblem caseId="c1" />)
+    dropDraft(userId, "report:c1")
+    const link = { name: "Report a problem with this case" }
+    await user.click(screen.getByRole("button", link))
+    expect(screen.getByLabelText("What's wrong?")).toHaveValue("")
+  })
+
+  // The first reply comes late, when the next report is being typed
+  it("keeps a new report when a cancelled one gets through", async () => {
+    const held = Promise.withResolvers()
+    let answered = false
+    server.use(
+      http.post(apiUrl("/cases/c1/reports"), async () => {
+        await held.promise
+        answered = true
+        return HttpResponse.json({ id: "r1" }, { status: 201 })
+      }),
+    )
+    renderWithQuery(<ReportProblem caseId="c1" />)
+    const dialog = await send()
+    await user.click(within(dialog).getByRole("button", { name: "Cancel" }))
+    const link = { name: "Report a problem with this case" }
+    await user.click(screen.getByRole("button", link))
+    await user.type(screen.getByLabelText("What's wrong?"), "Another")
+    held.resolve()
+    await waitFor(() => expect(answered).toBe(true))
+    // Time for the reply to reach the form, if anything lets it
+    await act(() => new Promise((resolve) => setTimeout(resolve, 100)))
+    expect(screen.getByLabelText("What's wrong?")).toHaveValue("Another")
+    expect(hasDrafts()).toBe(true)
+  })
+
   it("needs a category and details", async () => {
     renderWithQuery(<ReportProblem caseId="c1" />)
     await user.click(

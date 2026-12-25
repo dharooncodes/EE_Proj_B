@@ -2,8 +2,10 @@
 // Description: "Report a problem with this case" (H5): a quiet link
 //              that opens a short form (category and details) sent to
 //              the case's handlers. The reporter is never shown to them.
+//              An unsent report survives signing in again.
 
-import { useId, useState } from "react"
+import { useId, useRef, useState } from "react"
+import { useKept } from "../auth/useKept.js"
 import { SECONDARY_BUTTON } from "../components/buttonStyle.js"
 import { FIELD_CLASS } from "../components/fieldStyle.js"
 import { Modal } from "../components/Modal.jsx"
@@ -16,34 +18,59 @@ const LINK =
   "tracking-widest text-muted underline " +
   "decoration-dotted underline-offset-4 transition hover:text-accent"
 
+const EMPTY = { category: "", details: "" }
+
 // The link and its form for caseId
 export function ReportProblem({ caseId }) {
   const [open, setOpen] = useState(false)
-  const [category, setCategory] = useState("")
-  const [details, setDetails] = useState("")
+  const [form, setForm, rereadForm] = useKept(`report:${caseId}`, EMPTY)
+  const closings = useRef(0) // how often the form was closed
+  const { category, details } = form
   const report = useReportCase(caseId)
   const categoryId = useId()
   const detailsId = useId()
   const hintId = useId()
   const sent = report.isSuccess
 
+  // Update one field; only typed details are worth keeping
+  const set = (field) => (event) => {
+    const next = { ...form, [field]: event.target.value }
+    setForm(next, Boolean(next.details))
+  }
+
+  // A finished attempt shows this link twice, so the other form may
+  // have changed what is kept
+  const show = () => {
+    rereadForm()
+    setOpen(true)
+  }
+
   // Close and clear, so the next opening starts fresh
   const close = () => {
+    closings.current += 1
     setOpen(false)
-    setCategory("")
-    setDetails("")
+    setForm(EMPTY, false)
     report.reset()
   }
 
   // Send the report; the server checks limits and visibility
   const submit = (event) => {
     event.preventDefault()
-    report.mutate({ category, details: details.trim() })
+    const before = closings.current
+    // The promise settles even if the page has closed; mutate's own
+    // callbacks don't, which would keep a report that was sent
+    report.mutateAsync({ category, details: details.trim() }).then(
+      () => {
+        // Closed meanwhile: the form may hold the next report by now
+        if (closings.current === before) setForm(EMPTY, false)
+      },
+      () => {}, // report.isError shows it
+    )
   }
 
   return (
     <>
-      <button type="button" onClick={() => setOpen(true)} className={LINK}>
+      <button type="button" onClick={show} className={LINK}>
         Report a problem with this case
       </button>
       <Modal open={open} onClose={close} title="Report a problem">
@@ -69,7 +96,7 @@ export function ReportProblem({ caseId }) {
                 id={categoryId}
                 required
                 value={category}
-                onChange={(event) => setCategory(event.target.value)}
+                onChange={set("category")}
                 className={FIELD_CLASS}
               >
                 <option value="" disabled>
@@ -97,7 +124,7 @@ export function ReportProblem({ caseId }) {
                 maxLength={DETAILS_MAX}
                 aria-describedby={hintId}
                 value={details}
-                onChange={(event) => setDetails(event.target.value)}
+                onChange={set("details")}
                 className={FIELD_CLASS}
               />
               <p className="text-right font-mono text-xs text-muted">
