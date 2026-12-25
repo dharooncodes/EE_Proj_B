@@ -148,6 +148,8 @@ The database refuses bad data even if the API has a bug.
 | A role change actually changes something | `check` on `role_changes` |
 | Logs can't be edited or deleted | `app_api` only has `select, insert` on `session_actions`, `session_questions`, `submissions`, `case_status_changes`, `role_changes` |
 | Attempts, reports and answer options can't be rewritten | `app_api` can't delete attempts and may only update their progress columns; may only update a report's resolution columns; only reads `hypothesis_categories` |
+| A case's owner, author and dates can't be rewritten, and a new case starts as a draft | Column-level `grant insert` and `grant update` on `cases` for `app_api` |
+| A university's case can't go public without its org admin's approval, whether by publishing it or by switching a published case to public | `cases_public_consent` trigger on updates (H4) |
 | The API can't touch `id` or the terms and age columns, and never deletes users or organisations; accepting again goes through `app_private.accept_terms`, which a trigger copies to `terms_acceptances` (L1) | Column-level `grant update` on `users`; no `delete` grant on either table; select only on `terms_acceptances` |
 
 ---
@@ -157,7 +159,7 @@ The database refuses bad data even if the API has a bug.
 | Role | Can do |
 |---|---|
 | `anon`, `authenticated` (browser) | Nothing: no grants on our tables, views or functions, and RLS with no policies for them. New tables start locked down too, because Supabase's default grants are revoked |
-| `app_api` (group, `nologin`) | Only the privileges granted in the migrations, starting with [`…_security.sql`](migrations/20261018120200_security.sql) and trimmed by [`…_reaudit_grants.sql`](migrations/20261205120000_reaudit_grants.sql). No access to the `auth` schema, where password hashes live |
+| `app_api` (group, `nologin`) | Only the privileges granted in the migrations, starting with [`…_security.sql`](migrations/20261018120200_security.sql) and trimmed by [`…_reaudit_grants.sql`](migrations/20261205120000_reaudit_grants.sql) and [`…_case_grants.sql`](migrations/20261225130000_case_grants.sql). No access to the `auth` schema, where password hashes live |
 | `api_server` (login, member of `app_api`) | What the API connects as, via `DATABASE_URL` in `server/.env` |
 | `retention_job` (group, `nologin`) | The daily retention job. Reads a few `users` columns and calls its own `app_private` functions; warnings are recorded only through `app_private.mark_warned`. **Not** a member of `app_api` (S21) |
 | `retention` (login, member of `retention_job`) | What the retention job connects as |

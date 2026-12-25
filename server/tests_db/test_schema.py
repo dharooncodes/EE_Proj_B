@@ -195,10 +195,27 @@ def test_append_only_tables(api, statement):
         "update player_sessions set user_id = user_id",
         "update case_reports set reporter_id = reporter_id",
         "update case_reports set details = 'x'",
+        "insert into cases (title, status) values ('x', 'published')",
+        "update cases set id = id",
+        "update cases set organization_id = organization_id",
+        "update cases set created_by = created_by",
+        "update cases set created_at = created_at",
+        "update cases set updated_at = updated_at",
     ],
 )
 def test_api_cannot_rewrite_history(api, statement):
     assert error_code(api, statement) == PERMISSION_DENIED
+
+
+# Deleting an action looks up its moves by index, not a table scan
+def test_session_actions_indexed_by_action(api):
+    rows = api.execute(
+        "select indexdef from pg_indexes"
+        " where schemaname = 'public' and tablename = 'session_actions'"
+    ).fetchall()
+    assert any(
+        "(case_id, investigation_action_id)" in row["indexdef"] for row in rows
+    )
 
 
 # A database built from migrations alone has every answer category (C8)
@@ -684,6 +701,18 @@ def test_public_publish_needs_consent(api):
     assert error_code(api, statement, [ORG_CASE_ID]) == CHECK_VIOLATION
     consent(api)
     api.execute(statement, [ORG_CASE_ID])
+
+
+# A live university case can't switch to public, not even with consent
+# set in the same update
+@pytest.mark.parametrize("extra", ["", ", public_consent_at = now()"])
+def test_published_case_cannot_turn_public(api, extra):
+    row = api.execute(
+        "select status, visibility from cases where id = %s", [ORG_CASE_ID]
+    ).fetchone()
+    assert row == {"status": "published", "visibility": "org"}
+    statement = f"update cases set visibility = 'public'{extra} where id = %s"
+    assert error_code(api, statement, [ORG_CASE_ID]) == CHECK_VIOLATION
 
 
 # Our own team's public cases need no consent
