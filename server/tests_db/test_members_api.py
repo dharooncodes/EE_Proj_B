@@ -12,7 +12,7 @@ from psycopg.rows import dict_row
 from app.db.pool import create_pool
 from app.domain.terms import TERMS_VERSION
 from app.main import create_app
-from tests.helpers import SteppedUpIssuer
+from tests.helpers import SteppedUpIssuer, password_typed
 from tests.images import make_image
 from tests_db.helpers import ADMIN_URL, API_URL, enrol
 
@@ -116,10 +116,10 @@ def client(issuer):
 
 # Calls the API as one user
 class As:
-    # Remember who is calling
-    def __init__(self, client, issuer, user_id):
+    # Remember who is calling, and how long ago they typed their password
+    def __init__(self, client, issuer, user_id, age):
         self.client = client
-        self.headers = issuer.auth(user_id)
+        self.headers = issuer.auth(user_id, claims={"amr": password_typed(age)})
 
     # METHOD path with an optional JSON body
     def call(self, method, path, body=None):
@@ -152,7 +152,7 @@ class As:
 # as_(LONER).post("/me/org", {"code": ...})
 @pytest.fixture
 def as_(client, issuer):
-    return lambda user_id: As(client, issuer, user_id)
+    return lambda user_id, age=0: As(client, issuer, user_id, age)
 
 
 # Status code and error code of a failed reply
@@ -490,6 +490,22 @@ def test_create_org_ambiguous_email(as_, admin_db):
     assert error_of(res) == (409, "EMAIL_AMBIGUOUS")
 
 
+# Naming an org admin needs a recent password, and a refusal creates
+# nothing; a university without one doesn't ask
+def test_create_org_with_an_admin_needs_a_recent_password(as_, admin_db):
+    enrol(admin_db, LONER)
+    stale = as_(ADMIN, age=601)
+    body = {"name": "Westgate", "orgAdminEmail": "mem-test-3@example.com"}
+    assert error_of(stale.post("/admin/orgs", body)) == (
+        403,
+        "REAUTH_REQUIRED",
+    )
+    assert as_(LONER).get("/me").json()["role"] == "player"
+    # The same name is still free
+    alone = stale.post("/admin/orgs", {"name": "Westgate"})
+    assert alone.status_code == 201, alone.text
+
+
 # Search by email or name, a page at a time; wildcards are literal
 def test_search_users(as_):
     page = as_(ADMIN).get("/admin/users?q=mem-test").json()
@@ -504,6 +520,46 @@ def test_search_users(as_):
     assert wildcard["total"] == 0
     empty_page = as_(ADMIN).get("/admin/users?q=mem-test&page=2").json()
     assert empty_page["users"] == [] and empty_page["total"] == 4
+
+
+# Making an admin or org admin needs a recent password
+@pytest.mark.parametrize(
+    ("role", "org"), [("admin", INTERNAL), ("org_admin", NORTHFIELD)]
+)
+def test_promotion_needs_a_recent_password(as_, admin_db, role, org):
+    enrol(admin_db, MEMBER)
+    path = f"/admin/users/{MEMBER}"
+    body = {"role": role, "organizationId": org}
+    stale = as_(ADMIN, age=601).patch(path, body)
+    assert error_of(stale) == (403, "REAUTH_REQUIRED")
+    assert audit(admin_db, MEMBER) == []
+    assert as_(ADMIN).patch(path, body).status_code == 200
+
+
+# So do moving an org admin and stepping an admin down to one
+@pytest.mark.parametrize(
+    ("role", "org"), [("org_admin", NORTHFIELD), ("admin", INTERNAL)]
+)
+def test_placing_an_admin_needs_a_recent_password(as_, admin_db, role, org):
+    admin_db.execute(
+        "update users set role = %s, organization_id = %s where id = %s",
+        [role, org, MEMBER],
+    )
+    res = as_(ADMIN, age=601).patch(
+        f"/admin/users/{MEMBER}",
+        {"role": "org_admin", "organizationId": SOUTHBANK},
+    )
+    assert error_of(res) == (403, "REAUTH_REQUIRED")
+    assert audit(admin_db, MEMBER) == []
+
+
+# Player and author changes never ask for it
+@pytest.mark.parametrize("role", ["player", "author"])
+def test_other_roles_need_no_recent_password(as_, role):
+    res = as_(ADMIN, age=601).patch(
+        f"/admin/users/{RIVAL}", {"role": role, "organizationId": NORTHFIELD}
+    )
+    assert res.status_code == 200, res.text
 
 
 # Admins place anyone where the rules allow, never themselves

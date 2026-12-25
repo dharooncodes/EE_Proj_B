@@ -298,7 +298,7 @@ def test_promotion_needs_two_step(client, issuer, committed, status, role):
     player = account(committed)
     if status:
         factor(committed.conn, player, status)
-    res = promote(client, headers(issuer, admin, "aal2"), player, role)
+    res = promote(client, typed(issuer, admin), player, role)
     assert error_of(res) == (409, "MFA_SETUP_FIRST")
     assert role_of(committed.conn, player) == "player"
 
@@ -309,7 +309,7 @@ def test_enrolled_account_can_be_promoted(client, issuer, committed, role):
     admin = enrolled_admin(committed)
     player = account(committed)
     factor(committed.conn, player)
-    auth = headers(issuer, admin, "aal2")
+    auth = typed(issuer, admin)
     assert promote(client, auth, player, role).status_code == 200
     assert role_of(committed.conn, player) == role
     demoted = client.patch(
@@ -324,7 +324,7 @@ def test_enrolled_account_can_be_promoted(client, issuer, committed, role):
 def test_org_admin_needs_two_step_to_become_admin(client, issuer, committed):
     admin = enrolled_admin(committed)
     boss = account(committed, "org_admin")
-    res = promote(client, headers(issuer, admin, "aal2"), boss)
+    res = promote(client, typed(issuer, admin), boss)
     assert error_of(res) == (409, "MFA_SETUP_FIRST")
     assert role_of(committed.conn, boss) == "org_admin"
 
@@ -333,7 +333,7 @@ def test_org_admin_needs_two_step_to_become_admin(client, issuer, committed):
 def test_admin_can_become_org_admin(client, issuer, committed):
     admin = enrolled_admin(committed)
     colleague = account(committed, "admin")
-    auth = headers(issuer, admin, "aal2")
+    auth = typed(issuer, admin)
     res = promote(client, auth, colleague, "org_admin")
     assert res.status_code == 200
     assert role_of(committed.conn, colleague) == "org_admin"
@@ -346,7 +346,7 @@ def test_new_org_admin_needs_two_step(client, issuer, committed):
     player = account(committed)
     name = f"Unenrolled School {player}"
     body = {"name": name, "orgAdminEmail": email_for(player)}
-    auth = headers(issuer, admin, "aal2")
+    auth = typed(issuer, admin)
     res = client.post("/admin/orgs", json=body, headers=auth)
     assert error_of(res) == (409, "MFA_SETUP_FIRST")
     assert count(committed.conn, "organizations", "name", name) == 0

@@ -1,11 +1,12 @@
 // Author:      Wajid Ali Saleem Chaudhry
 // Description: University offboarding in the command centre (H2) —
 //              download the university's export, then delete it with
-//              its cases and members after typing its exact name (and
-//              the password again when the sign-in is not recent).
+//              its cases and members after typing its exact name. Both
+//              ask for the password when the sign-in is not recent.
 
 import { useId, useState } from "react"
 import { useProfile } from "../auth/profile.js"
+import { PasswordDialog } from "../auth/PasswordDialog.jsx"
 import { Reauthenticate } from "../auth/Reauthenticate.jsx"
 import { FIELD_CLASS } from "../components/fieldStyle.js"
 import { Modal } from "../components/Modal.jsx"
@@ -127,16 +128,19 @@ export function OrgActions({ org, onDeleted }) {
   const [deleting, setDeleting] = useState(false)
   const [exporting, setExporting] = useState(false)
   const [error, setError] = useState(null)
+  const [reauth, setReauth] = useState(false)
 
-  // Fetch the export and save it as a file
+  // Save the export as a file; a stale sign-in asks for the password
   const download = async () => {
+    if (exporting) return
     setExporting(true)
     setError(null)
     try {
       const blob = await api(`/admin/orgs/${org.id}/export`, { as: "blob" })
       saveBlob(blob, orgExportFileName(org.id))
     } catch (failure) {
-      setError(errorText(failure))
+      if (failure.code === "REAUTH_REQUIRED") setReauth(true)
+      else setError(errorText(failure))
     } finally {
       setExporting(false)
     }
@@ -147,9 +151,10 @@ export function OrgActions({ org, onDeleted }) {
       <button
         type="button"
         onClick={download}
-        disabled={exporting}
+        // Not disabled: that would drop the keyboard focus
+        aria-disabled={exporting}
         aria-label={`Export ${org.name}`}
-        className={SECONDARY}
+        className={`${SECONDARY} aria-disabled:opacity-50`}
       >
         {exporting ? "Exporting…" : "Export"}
       </button>
@@ -166,6 +171,16 @@ export function OrgActions({ org, onDeleted }) {
           {error}
         </p>
       )}
+      <PasswordDialog
+        open={reauth}
+        purpose={`export ${org.name}`}
+        confirmLabel="Confirm and export"
+        onClose={() => setReauth(false)}
+        onConfirmed={() => {
+          setReauth(false)
+          download()
+        }}
+      />
       <Modal
         open={deleting}
         onClose={() => setDeleting(false)}

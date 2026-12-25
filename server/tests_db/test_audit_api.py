@@ -15,7 +15,7 @@ from psycopg.rows import dict_row
 from app.db.pool import create_pool
 from app.main import create_app
 from app.services.audit import AUDIT_PAGE_SIZE
-from tests.helpers import SteppedUpIssuer
+from tests.helpers import SteppedUpIssuer, password_typed
 from tests_db.helpers import ADMIN_URL, API_URL, error_code
 
 ADMIN = "11111111-1111-4111-8111-000000000001"
@@ -83,11 +83,11 @@ def client():
     pool.close()
 
 
-# Request as user_id: call(client, ADMIN, "get", "/admin/audit")
+# Request as user_id, password just typed:
+# call(client, ADMIN, "get", "/admin/audit")
 def call(client, user_id, method, path, body=None):
-    return client.request(
-        method, path, json=body, headers=client.issuer.auth(user_id)
-    )
+    auth = client.issuer.auth(user_id, claims={"amr": password_typed()})
+    return client.request(method, path, json=body, headers=auth)
 
 
 # Audit rows written since the test began, oldest first

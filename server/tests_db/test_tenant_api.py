@@ -558,6 +558,16 @@ def test_export_is_admin_only(client, issuer, world):
     assert error_of(missing) == (404, "NOT_FOUND")
 
 
+# An old sign-in must type the password again, and nothing is logged
+def test_export_needs_a_recent_password(client, issuer, world):
+    res = client.get(
+        f"/admin/orgs/{world.doomed}/export", headers=admin_auth(issuer, 601)
+    )
+    assert error_of(res) == (403, "REAUTH_REQUIRED")
+    logged = "action = 'org.export' and target_id = %s"
+    assert world.count("audit_events", logged, [world.doomed]) == 0
+
+
 # Each export reads a whole university, so an admin gets 10 an hour
 def test_export_is_rate_limited(pool, issuer, world):
     # Frozen clock: the window can't roll over partway through

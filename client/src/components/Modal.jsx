@@ -27,7 +27,8 @@ export function Modal({ open, onClose, title, describedBy, children }) {
         onClose()
       }}
       className="m-auto w-full max-w-md rounded-2xl border
-        border-line-strong bg-panel p-8 text-ink shadow-2xl shadow-black/40"
+        border-line-strong bg-panel p-8 text-left text-ink shadow-2xl
+        shadow-black/40"
     >
       <div className="mb-4 flex items-start justify-between gap-4">
         <h2 id={titleId} className="font-serif text-2xl font-bold">

@@ -12,14 +12,18 @@ import { server } from "./server.js"
 
 // --- jsdom gaps ---
 
-// jsdom has <dialog> but not showModal/close; mimic the open state
+// jsdom has <dialog> but not showModal/close; mimic the open state and
+// giving focus back to whatever had it, as browsers do
+const focusBefore = new WeakMap()
 if (!HTMLDialogElement.prototype.showModal) {
   HTMLDialogElement.prototype.showModal = function showModal() {
+    focusBefore.set(this, document.activeElement)
     this.open = true
   }
   HTMLDialogElement.prototype.close = function close() {
     if (!this.open) return
     this.open = false
+    focusBefore.get(this)?.focus()
     this.dispatchEvent(new Event("close"))
   }
 }

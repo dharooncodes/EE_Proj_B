@@ -12,6 +12,7 @@ from psycopg_pool import ConnectionPool
 from app.api.audit_schemas import AuditGroup, AuditPage
 from app.api.deps import (
     admin_user,
+    current_identity,
     get_pool,
     limited,
     org_id_param,
@@ -33,6 +34,7 @@ from app.api.ratelimit import ORG_EXPORTS
 from app.api.schemas import Profile
 from app.api.tenant_schemas import DeleteOrg, OrgDeleted, OrgExport
 from app.auth.tokens import Identity
+from app.domain.membership import MFA_REQUIRED_ROLES
 from app.domain.models import Actor
 from app.services import audit, members, tenants
 
@@ -54,11 +56,17 @@ def list_orgs(_user: Actor = Admin, pool: ConnectionPool = Pool):
     return members.orgs(pool)
 
 
-# Provision a university, optionally with its first org admin (201)
+# Provision a university, optionally with its first org admin (201).
+# Naming one needs the password entered in the last 10 minutes.
 @router.post("/orgs", response_model=OrgDetail, status_code=201)
 def create_org(
-    body: CreateOrg, user: Actor = Admin, pool: ConnectionPool = Pool
+    body: CreateOrg,
+    user: Actor = Admin,
+    identity: Identity = Depends(current_identity),
+    pool: ConnectionPool = Pool,
 ):
+    if body.org_admin_email:
+        recent_password(identity)
     org_id = members.create_org(pool, user, body.name, body.org_admin_email)
     return members.org_detail(pool, org_id)
 
@@ -86,7 +94,8 @@ def set_retention(
 
 
 # Everything held for a university as a JSON download, to hand back
-# at contract end (H2); 10 an hour per admin
+# at contract end (H2); 10 an hour per admin. Needs the password
+# entered in the last 10 minutes.
 @router.get(
     "/orgs/{org_id}/export",
     response_model=OrgExport,
@@ -95,6 +104,7 @@ def set_retention(
 def export_org(
     response: Response,
     user: Actor = Admin,
+    _identity: Identity = Depends(recent_password),
     org_id: UUID = Depends(org_id_param),
     pool: ConnectionPool = Pool,
 ):
@@ -131,14 +141,18 @@ def list_users(
     return members.users(pool, q.strip() if q else None, page)
 
 
-# Put a user in any role and org the rules allow
+# Put a user in any role and org the rules allow. Making an admin or
+# org admin needs the password entered in the last 10 minutes.
 @router.patch("/users/{user_id}", response_model=Profile)
 def place_user(
     body: PlaceUser,
     user: Actor = Admin,
+    identity: Identity = Depends(current_identity),
     target_id: UUID = Depends(user_id_param),
     pool: ConnectionPool = Pool,
 ):
+    if body.role in MFA_REQUIRED_ROLES:
+        recent_password(identity)
     return members.place_user(
         pool, user, target_id, body.role, body.organization_id
     )

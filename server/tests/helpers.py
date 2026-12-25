@@ -17,6 +17,11 @@ SETTINGS = AuthSettings(
 )
 
 
+# An amr claim: the password was typed `age` seconds ago
+def password_typed(age=0):
+    return [{"method": "password", "timestamp": int(time.time()) - age}]
+
+
 # Signs tokens with its own key and verifies them like the API does
 class TestIssuer:
     __test__ = False  # not a test class, despite the name

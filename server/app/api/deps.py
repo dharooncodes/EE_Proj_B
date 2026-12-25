@@ -29,8 +29,8 @@ from app.services.clock import utc_now
 # How often a profile's last_active_at is refreshed (S21)
 ACTIVITY_GRANULARITY = timedelta(days=1)
 
-# How recently the password must have been typed for actions that
-# can't be undone, such as deleting the account
+# How recently the password must have been typed for sensitive
+# actions, such as deleting an account or making someone an admin
 REAUTH_SECONDS = 600
 
 
