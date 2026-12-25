@@ -72,7 +72,8 @@ export async function api(
 
   if (!res.ok) {
     const error = await toApiError(res)
-    if (res.status === 401) onUnauthorized(error)
+    // Sent without a token: there was no session left to end
+    if (res.status === 401 && token) onUnauthorized(error)
     throw error
   }
   if (res.status === 204) return null

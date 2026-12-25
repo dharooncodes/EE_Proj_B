@@ -4,8 +4,9 @@
 
 import { useEffect, useId, useRef } from "react"
 
-// Modal shown while open is true; onClose runs on Escape or ×
-export function Modal({ open, onClose, title, children }) {
+// Modal shown while open is true; onClose runs on Escape or ×.
+// describedBy = the id of text to read out with the title.
+export function Modal({ open, onClose, title, describedBy, children }) {
   const ref = useRef(null)
   const titleId = useId()
 
@@ -19,6 +20,7 @@ export function Modal({ open, onClose, title, children }) {
     <dialog
       ref={ref}
       aria-labelledby={titleId}
+      aria-describedby={describedBy}
       // Escape: let the parent decide, so `open` stays the only truth
       onCancel={(event) => {
         event.preventDefault()

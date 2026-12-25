@@ -8,10 +8,12 @@ import { onlineManager } from "@tanstack/react-query"
 import { useEffect, useMemo, useReducer, useRef, useState } from "react"
 import { flushSync } from "react-dom"
 import { Link, useBlocker, useNavigate, useParams } from "react-router"
+import { useAuth } from "../auth/auth.js"
 import { AttestDialog } from "../components/AttestDialog.jsx"
 import { ConfirmDialog } from "../components/ConfirmDialog.jsx"
 import { LoadError, Loading } from "../components/Loading.jsx"
 import { ApiError } from "../lib/api.js"
+import { dropDraft, keepDraft, readDraft } from "../lib/drafts.js"
 import { errorText } from "../lib/errors.js"
 import { useScrollClearance } from "../lib/useScrollClearance.js"
 import { usePageTitle } from "../lib/usePageTitle.js"
@@ -172,18 +174,34 @@ function SectionLink({ section, active, problems, started, onOpen }) {
 
 // --- The form ---
 
+// The signed-in user's kept edits of a case (null = a new one): the
+// draft found when the page opened, and drop() to forget it
+function useDraft(caseId) {
+  const { session } = useAuth()
+  const [userId] = useState(session.user.id)
+  const id = caseId ?? "new"
+  const [found] = useState(() => readDraft(userId, id))
+  return { found, userId, id, drop: () => dropDraft(userId, id) }
+}
+
 // Editor for doc (null = a new case)
 function EditorForm({ doc }) {
   const navigate = useNavigate()
   const skipGuard = useRef(false)
+  const draft = useDraft(doc?.id)
+  // Whether the form still shows edits from before a sign-in
+  const [restored, setRestored] = useState(draft.found !== null)
   // The version the form was filled from; saves name it, so a newer
   // one on the server is never overwritten unseen
-  const [base, setBase] = useState(doc)
+  const [base, setBase] = useState(draft.found ? draft.found.base : doc)
   const initial = useMemo(
     () => (base ? fromServer(base) : emptyDocument()),
     [base],
   )
-  const [state, dispatch] = useReducer(caseReducer, initial)
+  const [state, dispatch] = useReducer(
+    caseReducer,
+    draft.found?.state ?? initial,
+  )
   const [problems, setProblems] = useState(null)
   const [confirmDelete, setConfirmDelete] = useState(false)
   // The version on screen when the submit dialog opened, else null
@@ -209,9 +227,17 @@ function EditorForm({ doc }) {
   const body = toSaveBody(state)
   const dirty = JSON.stringify(body) !== JSON.stringify(toSaveBody(initial))
 
+  // Keep unsaved changes in case the session ends under them
+  const { userId, id: draftId } = draft
+  useEffect(() => {
+    if (dirty) keepDraft(userId, draftId, { base, state })
+    else dropDraft(userId, draftId)
+  }, [userId, draftId, base, state, dirty])
+
   // Refill the form from a saved version, dropping unsaved changes
   const adopt = (saved) => {
     setBase(saved)
+    setRestored(false)
     setProblems(null)
     setReloading(null)
     dispatch({ type: "reset", state: fromServer(saved) })
@@ -253,11 +279,14 @@ function EditorForm({ doc }) {
     try {
       if (!doc) {
         const created = await create.mutateAsync(body)
+        draft.drop()
         skipGuard.current = true
         navigate(`/author/cases/${created.id}`, { replace: true })
         return created
       }
-      return await save.mutateAsync({ ...body, version: base.version })
+      const saved = await save.mutateAsync({ ...body, version: base.version })
+      draft.drop() // here too, as signing out may have closed the form
+      return saved
     } catch (error) {
       setProblems(problemsOf(error))
       return null
@@ -311,6 +340,7 @@ function EditorForm({ doc }) {
     } catch {
       return // shown with the other errors above the form
     }
+    draft.drop()
     skipGuard.current = true
     navigate("/author")
   }
@@ -457,6 +487,16 @@ function EditorForm({ doc }) {
             )}
           </div>
 
+          {restored && dirty && (
+            <p
+              role="status"
+              className="rounded-xl border border-line-strong bg-panel p-4
+                text-sm"
+            >
+              We kept the changes you hadn&apos;t saved when you were signed
+              out. {!readOnly && !conflict && !gone && "Save to keep them."}
+            </p>
+          )}
           {lockMessage(doc) && (
             <p
               className="rounded-xl border border-line-strong bg-panel p-4
@@ -609,7 +649,10 @@ function EditorForm({ doc }) {
         open={blocker.state === "blocked"}
         title="Leave without saving?"
         confirmLabel="Leave"
-        onConfirm={() => blocker.proceed?.()}
+        onConfirm={() => {
+          draft.drop()
+          blocker.proceed?.()
+        }}
         onCancel={() => blocker.reset?.()}
       >
         Your changes to this case haven&apos;t been saved.
@@ -621,12 +664,22 @@ function EditorForm({ doc }) {
 // --- Pages ---
 
 // An existing case: load it, then edit it. Once loaded, the form stays
-// up even if a later refetch fails, so unsaved changes survive.
+// up even if a later refetch fails, so unsaved changes survive. Kept
+// edits of a case that has since gone are shown, to be copied out.
 function ExistingCase({ caseId }) {
   const query = useAuthorCase(caseId)
-  if (query.data) return <EditorForm doc={query.data} />
+  const { session } = useAuth()
+  const gone = query.error?.status === 404
+  // Held in state: the form refetches the case when it opens, which
+  // blanks the error for a moment and must not close the form
+  const [kept, setKept] = useState(null)
+  const draft = gone && !kept && readDraft(session.user.id, caseId)
+  if (draft) setKept(draft.base)
+
+  const doc = query.data ?? kept
+  if (doc) return <EditorForm doc={doc} />
   if (query.isPending) return <Loading />
-  if (query.error?.status === 404) return <NotFound what="case" />
+  if (gone) return <NotFound what="case" />
   return (
     <LoadError
       message="Could not load this case."

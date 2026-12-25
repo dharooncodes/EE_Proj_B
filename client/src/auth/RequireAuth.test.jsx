@@ -2,7 +2,7 @@
 // Description: Tests for the player-page guard and session handling —
 //              redirect, profile creation, expiry and sign-out.
 
-import { screen, waitFor } from "@testing-library/react"
+import { act, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { HttpResponse, http } from "msw"
 import { beforeEach, describe, expect, it } from "vitest"
@@ -189,6 +189,62 @@ describe("session", () => {
     await screen.findByText("Your session expired. Please sign in again.")
     expect(fakeAuth.signOut).toHaveBeenCalledWith({ scope: "local" })
     expect(router.state.location.pathname).toBe("/")
+  })
+
+  // Supabase refuses to refresh the session: nobody signed out, so say
+  // why the page went away, on the sign-in modal that covers it
+  it("explains a session that ends by itself", async () => {
+    renderRoute("/disciplines", { session: makeSession() })
+    await screen.findByRole("heading", { name: /Pick your specialty/ })
+    act(() => fakeAuth.setSession(null))
+    const dialog = await screen.findByRole("dialog", { name: "Sign in" })
+    within(dialog).getByText("Your session expired. Please sign in again.")
+  })
+
+  // Another tab signed out: its message and Supabase's event may come
+  // in either order, and neither order may look like an expiry
+  it.each([["before"], ["after"]])(
+    "doesn't call another tab's sign-out an expiry (%s)",
+    async (order) => {
+      const other = new BroadcastChannel("diagnosis-unknown-session-ended")
+      try {
+        renderRoute("/disciplines", { session: makeSession() })
+        await screen.findByRole("heading", { name: /Pick your specialty/ })
+        // Let a message posted by the other tab arrive
+        const tell = () =>
+          act(async () => {
+            other.postMessage(null)
+            await new Promise((resolve) => setTimeout(resolve, 50))
+          })
+        if (order === "before") await tell()
+        act(() => fakeAuth.setSession(null))
+        await screen.findByRole("dialog", { name: "Sign in" })
+        if (order === "after") await tell()
+        expect(screen.queryByText(/Your session expired/)).toBeNull()
+      } finally {
+        other.close()
+      }
+    },
+  )
+
+  // Signing out here tells the other tabs that it was on purpose
+  it("tells other tabs about a sign-out", async () => {
+    const other = new BroadcastChannel("diagnosis-unknown-session-ended")
+    const heard = []
+    other.onmessage = (event) => heard.push(event.data)
+    try {
+      renderRoute("/disciplines", { session: makeSession() })
+      await userEvent.click(
+        await screen.findByRole("button", { name: "Account menu" }),
+      )
+      await userEvent.click(
+        await screen.findByRole("button", { name: "Sign Out" }),
+      )
+      await waitFor(() => expect(heard).toEqual([null]))
+      expect(screen.queryByText(/Your session expired/)).toBeNull()
+    } finally {
+      other.close()
+    }
   })
 
   // Sign Out (in the account menu) ends the session and leaves the
