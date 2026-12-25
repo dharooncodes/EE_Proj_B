@@ -25,18 +25,15 @@ class RetentionStep(Enum):
 
 # Next step for an account last active at `last_active`, warned at
 # `warned_at` (None = not warned since it was last active), deleted
-# after `idle_days` with `warn_days` notice. Exempt accounts (the last
-# internal admin) are never touched.
+# after `idle_days` with `warn_days` notice. The job skips the last
+# internal admin before asking.
 def retention_step(
     now: datetime,
     last_active: datetime,
     warned_at: datetime | None,
     idle_days: int,
     warn_days: int,
-    exempt: bool = False,
 ) -> RetentionStep:
-    if exempt:
-        return RetentionStep.NONE
     idle = now - last_active
     limit = timedelta(days=idle_days)
     notice = timedelta(days=warn_days)

@@ -9,7 +9,13 @@ from psycopg_pool import ConnectionPool
 
 from app.api.deps import case_id_param, current_user, get_pool
 from app.api.errors import not_found
-from app.api.schemas import CaseDetail, CaseSummary, Category, Discipline
+from app.api.schemas import (
+    NO_NUL,
+    CaseDetail,
+    CaseSummary,
+    Category,
+    Discipline,
+)
 from app.db.cases import (
     find_case_content,
     find_visible_case,
@@ -40,7 +46,7 @@ def read_disciplines(
 def list_cases(
     user: Actor = Depends(current_user),
     pool: ConnectionPool = Depends(get_pool),
-    discipline: str | None = Query(default=None, max_length=64),
+    discipline: str | None = Query(default=None, max_length=64, pattern=NO_NUL),
 ):
     with pool.connection() as conn:
         return list_visible_cases(conn, user.organization_id, discipline)

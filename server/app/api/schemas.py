@@ -20,12 +20,30 @@ class ApiModel(BaseModel):
     )
 
 
+# Postgres text can't hold a NUL character; everything else,
+# newlines included, is fine in longer text
+NO_NUL = r"^[^\x00]*$"
+
+# No control or invisible layout characters in one-line fields: names
+# end up in email bodies and admin lists (M14). Covers C0 and C1
+# controls with DEL, line and paragraph separators, and bidi overrides
+# and isolates that could reorder text around the name. Checked after
+# the outer whitespace is stripped.
+SINGLE_LINE = (
+    r"^[^\x00-\x1f\x7f-\x9f"
+    r"\u2028\u2029\u202a-\u202e\u2066-\u2069]*$"
+)
+
+
 # Trimmed free text within the database's length limit
 def text(max_length: int):
     return Annotated[
         str,
         StringConstraints(
-            strip_whitespace=True, min_length=1, max_length=max_length
+            strip_whitespace=True,
+            min_length=1,
+            max_length=max_length,
+            pattern=NO_NUL,
         ),
     ]
 

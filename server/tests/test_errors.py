@@ -6,7 +6,7 @@
 import logging
 
 import pytest
-from fastapi import Depends, FastAPI
+from fastapi import Depends, FastAPI, Query
 from fastapi.testclient import TestClient
 from pydantic import BaseModel
 
@@ -49,6 +49,11 @@ def app_raising() -> FastAPI:
     @app.post("/echo")
     def echo(body: Echo):
         return body
+
+    # Accept only lower-case letters
+    @app.get("/word")
+    def word(q: str = Query(pattern="^[a-z]*$")):
+        return q
 
     # Accept only UUID-shaped session ids
     @app.get("/sessions/{session_id}")
@@ -168,6 +173,16 @@ def test_invalid_body(client):
     assert res.status_code == 400
     assert res.json()["error"]["code"] == "INVALID_INPUT"
     assert res.json()["error"]["message"].startswith("n: ")
+
+
+# A refused character gives plain words, never the regex
+def test_pattern_message_is_plain(client):
+    res = client.get("/word?q=a%00")
+    assert res.status_code == 400
+    assert res.json()["error"] == {
+        "code": "INVALID_INPUT",
+        "message": "query.q: Has characters or a format that isn't allowed",
+    }
 
 
 # Unknown keys (like a "role") are dropped, not trusted

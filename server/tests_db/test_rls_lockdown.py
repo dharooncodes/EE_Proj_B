@@ -3,9 +3,13 @@
 #              authenticated with a real player's claims) can do nothing
 #              with our data directly: every table and view in public is
 #              listed from the database itself, so a new one is checked
-#              automatically. Plus one call through Supabase's REST API.
+#              automatically. Row-level security must be on for every
+#              table in the schemas Supabase's API exposes. Plus one
+#              call through that REST API.
 
 import json
+import tomllib
+from pathlib import Path
 
 import httpx2
 import psycopg
@@ -19,6 +23,9 @@ from tests_db.test_api import SUPABASE_URL, local_anon_key, real_login_token
 SEED_PLAYER = "11111111-1111-4111-8111-000000000003"
 PERMISSION_DENIED = "42501"
 BROWSER_ROLES = ("anon", "authenticated")
+SUPABASE_CONFIG = (
+    Path(__file__).resolve().parents[2] / "supabase" / "config.toml"
+)
 
 
 # Relations in public as (name, kind, first column); kind r/p = table
@@ -98,6 +105,43 @@ def error_as(role: str, statement) -> str | None:
 def test_catalogue_is_not_empty(relations):
     names = {name for name, _kind, _col in relations}
     assert {"users", "cases", "player_sessions", "player_stats"} <= names
+
+
+# Tables without row-level security in the schemas Supabase's API
+# exposes, as schema.table
+def tables_without_rls(conn) -> list[str]:
+    config = tomllib.loads(SUPABASE_CONFIG.read_text(encoding="utf-8"))
+    rows = conn.execute(
+        """
+        select n.nspname || '.' || c.relname as name
+          from pg_class c
+          join pg_namespace n on n.oid = c.relnamespace
+         where n.nspname = any(%s)
+           and c.relkind in ('r', 'p')
+           and not c.relrowsecurity
+         order by 1
+        """,
+        [config["api"]["schemas"]],
+    ).fetchall()
+    return [row["name"] for row in rows]
+
+
+# Every table has row-level security on
+def test_every_table_has_rls(tables):
+    assert tables, "the catalogue found no tables"
+    with psycopg.connect(ADMIN_URL, row_factory=dict_row) as conn:
+        assert tables_without_rls(conn) == []
+
+
+# A new table that forgets it is caught, by name
+def test_a_table_without_rls_is_named():
+    with (
+        psycopg.connect(ADMIN_URL, row_factory=dict_row) as conn,
+        conn.transaction(force_rollback=True),
+    ):
+        conn.execute("create table public.rls_probe (id int)")
+        conn.execute("alter table public.rls_probe disable row level security")
+        assert tables_without_rls(conn) == ["public.rls_probe"]
 
 
 # No table can be read or changed with the public key; every table is

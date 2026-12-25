@@ -560,6 +560,8 @@ def test_search_users(as_):
     assert wildcard["total"] == 0
     empty_page = as_(ADMIN).get("/admin/users?q=mem-test&page=2").json()
     assert empty_page["users"] == [] and empty_page["total"] == 4
+    # NUL can't be compared in Postgres: a plain 400, not a 500
+    assert as_(ADMIN).get("/admin/users?q=a%00b").status_code == 400
 
 
 # Making an admin or org admin needs a recent password

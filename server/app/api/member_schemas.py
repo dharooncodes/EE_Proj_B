@@ -8,18 +8,8 @@ from uuid import UUID
 
 from pydantic import Field, StringConstraints
 
-from app.api.schemas import ApiModel, OrgRef
+from app.api.schemas import SINGLE_LINE, ApiModel, OrgRef
 from app.domain.retention import IDLE_DAYS_MAX, IDLE_DAYS_MIN
-
-# No control or invisible layout characters in one-line fields: names
-# end up in email bodies and admin lists (M14). Covers C0 and C1
-# controls with DEL, line and paragraph separators, and bidi overrides
-# and isolates that could reorder text around the name. Checked after
-# the outer whitespace is stripped.
-SINGLE_LINE = (
-    r"^[^\x00-\x1f\x7f-\x9f"
-    r"\u2028\u2029\u202a-\u202e\u2066-\u2069]*$"
-)
 
 DisplayName = Annotated[
     str,
@@ -50,7 +40,9 @@ PronounsText = Annotated[
 EmailText = Annotated[
     str,
     StringConstraints(
-        strip_whitespace=True, max_length=254, pattern=r"^[^@\s]+@[^@\s]+$"
+        strip_whitespace=True,
+        max_length=254,
+        pattern=r"^[^@\s\x00]+@[^@\s\x00]+$",
     ),
 ]
 Role = Literal["admin", "org_admin", "author", "player"]

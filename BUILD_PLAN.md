@@ -436,7 +436,6 @@ for the API), S11 (one submission per session constraint).
   limit; rejects if out of moves, already taken, or wrong case; an
   empty pool fails the attempt
 - `ask_question(session)` — ARIA: 2 moves + 15% of the pool, repeatable
-- `revealed_symptoms(symptoms, taken_action_ids)`
 - `starting_points` / `score_submission` — 0 if wrong; otherwise
   remaining pool + 2% of the pool per move left, × confidence
 - `next_attempt` / `reveal_solution` — two retries (75%, then 50% of the

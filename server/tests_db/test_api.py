@@ -522,6 +522,19 @@ def test_unknown_discipline(as_):
     assert (res.status_code, res.json()) == (200, [])
 
 
+# NUL can't be stored or compared in Postgres: a plain 400, not a 500
+def test_nul_is_refused(as_, start):
+    path = f"/sessions/{start(ALICE)['id']}"
+    replies = [
+        as_(ALICE).get("/cases?discipline=a%00b"),
+        as_(ALICE).post(f"{path}/notes", {"body": "a\x00b"}),
+        as_(ALICE).post(f"{path}/questions", {"body": "a\x00b"}),
+    ]
+    for res in replies:
+        assert res.status_code == 400, res.text
+        assert res.json()["error"]["code"] == "INVALID_INPUT"
+
+
 # The disciplines list needs a login like everything else
 def test_disciplines_need_login(client):
     assert client.get("/disciplines").status_code == 401

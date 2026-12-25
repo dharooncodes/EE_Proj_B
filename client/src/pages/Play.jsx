@@ -5,7 +5,6 @@
 
 import { useEffect, useRef, useState } from "react"
 import { Link, useParams } from "react-router"
-import { DisclaimerStrip } from "../components/Disclaimer.jsx"
 import { LoadError, Loading } from "../components/Loading.jsx"
 import { ApiError } from "../lib/api.js"
 import { latestError } from "../lib/errors.js"
@@ -119,45 +118,6 @@ function SectionTabs({ current, onChange, evidenceCount }) {
   )
 }
 
-// The attempt's case is no longer visible (player left the org, or the
-// case was unpublished). History stays readable, so show the outcome
-// without the briefing; nothing more can be played.
-function HiddenCase({ session, categories }) {
-  const ended = session.status !== "in_progress"
-  return (
-    <>
-      <DisclaimerStrip />
-      <div className="mx-auto w-full max-w-3xl space-y-6 p-6">
-        <div>
-          <h1 className="font-serif text-4xl font-black">
-            Case no longer available
-          </h1>
-          <p className="mt-2 text-sm text-muted">
-            This case has been withdrawn or is no longer shared with you, so its
-            details can&apos;t be shown.
-          </p>
-        </div>
-        {ended && (
-          <ResultView
-            session={{
-              ...session,
-              canRetry: false,
-              canReveal: false,
-              canPractice: false,
-            }}
-            categories={categories}
-            retry={{ start: () => {}, isPending: false }}
-            reveal={{ mutate: () => {}, isPending: false }}
-          />
-        )}
-        <Link to="/history" className="text-accent hover:underline">
-          &larr; Back to your history
-        </Link>
-      </div>
-    </>
-  )
-}
-
 // /play/:sessionId — a fresh Play per attempt, so state such as a
 // failed action's alert never carries over to the next attempt
 export function PlayRoute() {
@@ -219,16 +179,14 @@ function Play({ sessionId }) {
       />
     )
   }
-  const hidden =
-    briefing.error instanceof ApiError && briefing.error.status === 404
-  if (hidden && session.data && categories.data) {
-    return <HiddenCase session={session.data} categories={categories.data} />
-  }
-  if (briefing.isError && !briefing.data && !hidden) {
+  // The server hides an attempt along with its case, so a 404 here
+  // means the case was withdrawn between the two requests
+  if (briefing.isError && !briefing.data) {
     return (
-      <LoadError
-        message="Could not load this case."
-        onRetry={() => briefing.refetch()}
+      <Failure
+        error={briefing.error}
+        what="case"
+        retry={() => briefing.refetch()}
       />
     )
   }
@@ -339,7 +297,6 @@ function Play({ sessionId }) {
                 isPending: busy,
               }}
               reveal={{ mutate: reveal.mutate, isPending: busy }}
-              reportable
             />
           )}
         </div>

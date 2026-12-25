@@ -530,9 +530,9 @@ describe("review fixes", () => {
     },
   }
 
-  // A case hidden since the attempt still shows how it ended
-  it("shows the outcome when the case is now hidden", async () => {
-    servePlay(sessionView({ ...missed, canRetry: true }))
+  // A case withdrawn just after the attempt loaded says so
+  it("says when the case is no longer available", async () => {
+    servePlay()
     server.use(
       http.get(apiUrl("/cases/c1"), () =>
         HttpResponse.json(
@@ -542,11 +542,10 @@ describe("review fixes", () => {
       ),
     )
     renderRoute("/play/s1", { session: makeSession() })
-    await screen.findByRole("heading", { name: "Case no longer available" })
-    screen.getByRole("heading", { name: "Not quite" })
-    screen.getByText(/Educational simulation, not medical advice/)
-    // Nothing more can be played on a hidden case
-    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull()
+    await screen.findByText(
+      "This case doesn't exist or isn't available to you.",
+    )
+    screen.getByRole("link", { name: "Back to start" })
   })
 
   // A failed load of the answer options says so, with a retry
