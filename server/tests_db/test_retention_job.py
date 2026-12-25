@@ -2,8 +2,8 @@
 # Description: The retention job end to end against the local Supabase
 #              stack, as its own retention_job login (S21): warnings,
 #              deletions, the last-admin exemption, caps, dry runs,
-#              failed sends, the one-run-at-a-time lock, log contents
-#              (S20) and a real Mailpit send.
+#              failures that must not stop the run, the one-run-at-a-
+#              time lock, log contents (S20) and a real Mailpit send.
 
 import contextlib
 import json
@@ -154,6 +154,7 @@ def test_a_run_releases_the_lock(committed, job_conn):
 
 # A run that fails still gives the lock back
 def test_a_failed_run_releases_the_lock(job_conn, monkeypatch):
+    # Stands in for the orphan purge
     def boom(conn, cap):
         raise RuntimeError("purge failed")
 
@@ -277,6 +278,171 @@ def test_unwarned_account_is_warned_not_deleted(committed, job_conn):
     assert state(committed.conn, IDLE) == (True, True)
 
 
+# --- Failures ---
+
+
+# Make one of the job's queries fail in the database, for user_id only
+# when given; sql decides how
+def break_query(monkeypatch, name, user_id=None, sql="select 1 / 0"):
+    real = getattr(db, name)
+
+    # Stands in for the query
+    def broken(conn, *args):
+        if user_id is None or str(args[0]) == user_id:
+            conn.execute(sql)
+        return real(conn, *args)
+
+    monkeypatch.setattr(db, name, broken)
+
+
+# Summaries of the retention.run rows a test's runs wrote; removed after
+@pytest.fixture
+def recorded(committed):
+    conn = committed.conn
+    start = conn.execute("select clock_timestamp() as t").fetchone()["t"]
+    where = "action = 'retention.run' and occurred_at >= %s"
+
+    # Read them, oldest first
+    def read() -> list[dict]:
+        rows = conn.execute(
+            f"select summary from audit_events where {where} order by id",
+            [start],
+        ).fetchall()
+        return [row["summary"] for row in rows]
+
+    yield read
+    conn.execute(f"delete from audit_events where {where}", [start])
+
+
+# One account that can't be deleted doesn't save the others, and is
+# tried again next time
+def test_one_failed_deletion_does_not_stop_the_run(
+    committed, job_conn, monkeypatch, recorded, caplog
+):
+    # Longest idle first, so the failing account comes first
+    idle_account(committed, IDLE, DUE + 5, warned=WARN_DAYS + 1)
+    idle_account(committed, IDLE_TOO, DUE, warned=WARN_DAYS + 1)
+    with monkeypatch.context() as patch:
+        break_query(patch, "delete_inactive", IDLE)
+        report = run(job_conn, FakeMailer(), SITE)
+
+    assert (report.deleted, report.delete_failed) == (1, 1)
+    assert report.failed
+    assert state(committed.conn, IDLE) == (True, True)
+    assert state(committed.conn, IDLE_TOO) == (False, False)
+    (summary,) = recorded()
+    assert (summary["deleted"], summary["deleteFailed"]) == (1, 1)
+    # The type only: the message could hold personal data
+    assert "account deletion failed: DivisionByZero" in caplog.text
+    assert "division by zero" not in caplog.text
+
+    again = run(job_conn, FakeMailer(), SITE)
+    assert (again.deleted, again.failed) == (1, False)
+
+
+# A warning that was sent but couldn't be marked counts as failed; the
+# others are still sent
+def test_one_failed_mark_does_not_stop_the_run(
+    committed, job_conn, monkeypatch, recorded
+):
+    idle_account(committed, IDLE, WARN_AT + 5)
+    idle_account(committed, IDLE_TOO, WARN_AT)
+    break_query(monkeypatch, "mark_warned", IDLE)
+    report = run(job_conn, FakeMailer(), SITE)
+    assert (report.warned, report.warn_failed) == (1, 1)
+    assert state(committed.conn, IDLE_TOO) == (True, True)
+    assert recorded()[0]["warnFailed"] == 1
+
+
+CLEAN_UP = [
+    "trim_audit",
+    "purge_orphans",
+    "trim_audit_events",
+    "trim_case_reports",
+]
+
+
+# Each clean-up step stands alone
+@pytest.mark.parametrize("step", CLEAN_UP)
+def test_one_failed_cleanup_does_not_stop_the_rest(
+    job_conn, monkeypatch, recorded, step
+):
+    ran = []
+
+    # Make a step note that it ran
+    def note(name):
+        real = getattr(db, name)
+        monkeypatch.setattr(
+            db, name, lambda *args: ran.append(name) or real(*args)
+        )
+
+    for name in CLEAN_UP:
+        note(name)
+    break_query(monkeypatch, step)
+    report = run(job_conn, FakeMailer(), SITE)
+    assert ran == [name for name in CLEAN_UP if name != step]
+    assert report.cleanup_failed == 1
+    assert report.failed
+    assert recorded()[0]["cleanupFailed"] == 1
+
+
+# A run cut short by an unexpected error still records what it did
+def test_a_run_cut_short_is_still_recorded(
+    committed, job_conn, monkeypatch, recorded
+):
+    idle_account(committed, IDLE, DUE, warned=WARN_DAYS + 1)
+
+    # Stands in for the clean-up
+    def boom(conn):
+        raise RuntimeError("bug")
+
+    monkeypatch.setattr(db, "trim_audit", boom)
+    with pytest.raises(RuntimeError):
+        run(job_conn, FakeMailer(), SITE)
+    (summary,) = recorded()
+    assert (summary["deleted"], summary["stoppedEarly"]) == (1, 1)
+
+
+# A failed query for who is due stops the run, and the record says so
+def test_a_failed_search_is_recorded_as_stopped(
+    job_conn, monkeypatch, recorded
+):
+    break_query(monkeypatch, "delete_candidates")
+    with pytest.raises(psycopg.errors.DivisionByZero):
+        run(job_conn, FakeMailer(), SITE)
+    assert recorded()[0]["stoppedEarly"] == 1
+
+
+# A run whose audit row can't be written counts as failed
+def test_an_unrecorded_run_counts_as_failed(job_conn, monkeypatch, recorded):
+    break_query(monkeypatch, "record_run")
+    report = run(job_conn, FakeMailer(), SITE)
+    assert (report.cleanup_failed, report.failed) == (1, True)
+    assert recorded() == []
+
+
+# With the connection gone the run stops at once, says so in the log
+# and fails
+def test_a_lost_connection_stops_the_run(
+    committed, job_conn, monkeypatch, recorded, caplog
+):
+    caplog.set_level(logging.INFO)
+    idle_account(committed, IDLE, DUE + 5, warned=WARN_DAYS + 1)
+    idle_account(committed, IDLE_TOO, DUE, warned=WARN_DAYS + 1)
+    break_query(
+        monkeypatch,
+        "delete_inactive",
+        IDLE,
+        "select pg_terminate_backend(pg_backend_pid())",
+    )
+    with pytest.raises(psycopg.OperationalError):
+        run(job_conn, FakeMailer(), SITE)
+    assert state(committed.conn, IDLE_TOO) == (True, True)
+    assert recorded() == []
+    assert "retention run not recorded" in caplog.text
+    assert "delete_failed=1" in caplog.text
+
+
 # --- Caps, dry runs, housekeeping ---
 
 
@@ -349,12 +515,16 @@ def test_trims_audit_events_and_logs_the_run(committed, job_conn):
             "warned",
             "warnFailed",
             "deleted",
+            "deleteFailed",
             "exempt",
             "orphansPurged",
             "authAuditTrimmed",
             "auditTrimmed",
             "caseReportsTrimmed",
+            "cleanupFailed",
+            "stoppedEarly",
         }
+        assert logged["summary"]["stoppedEarly"] == 0
     finally:
         conn.execute(
             "delete from audit_events where id = any(%s)"

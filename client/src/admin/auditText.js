@@ -108,13 +108,27 @@ export function describe({ action, summary }) {
           roleLabel(summary.toRole),
         summary.reason,
       ]
-    case "retention.run":
+    case "retention.run": {
+      // Older rows have no stoppedEarly, delete or clean-up failures
+      const { warnFailed = 0, deleteFailed = 0, cleanupFailed = 0 } = summary
+      const failed = warnFailed + deleteFailed + cleanupFailed
+      const title = summary.stoppedEarly
+        ? "Retention run stopped early"
+        : failed
+          ? "Retention run with failures"
+          : "Retention run"
       return [
-        "Retention run",
+        title,
         `${summary.warned} warned, ${summary.deleted} deleted, ` +
           `${summary.orphansPurged} abandoned sign-ups, ` +
-          `${summary.auditTrimmed} old audit rows removed`,
+          `${summary.auditTrimmed} old audit rows removed` +
+          (failed
+            ? ` · Failed: ${counted(warnFailed, "warning")}, ` +
+              `${counted(deleteFailed, "deletion")}, ` +
+              `${counted(cleanupFailed, "clean-up step")}`
+            : ""),
       ]
+    }
     default:
       return [action, ""]
   }

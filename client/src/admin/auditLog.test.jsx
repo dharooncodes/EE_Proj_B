@@ -111,6 +111,30 @@ describe("Audit log", () => {
     expect(within(panel).getByText("Page 1 of 1 · 2 events")).toBeVisible()
   })
 
+  // Older rows have no failure counts; newer ones say what failed
+  it("says when a retention run had failures", async () => {
+    const summary = { ...RUN.summary, deleteFailed: 1, cleanupFailed: 0 }
+    serveAdmin(() => ({
+      events: [
+        RUN,
+        { ...RUN, id: "e3", summary },
+        { ...RUN, id: "e4", summary: { ...RUN.summary, stoppedEarly: 1 } },
+      ],
+      total: 3,
+    }))
+    const panel = await openLog()
+    await within(panel).findByText("Retention run with failures")
+    expect(within(panel).getByText("Retention run")).toBeInTheDocument()
+    expect(
+      within(panel).getByText("Retention run stopped early"),
+    ).toBeInTheDocument()
+    expect(
+      within(panel).getByText(
+        /Failed: 0 warnings, 1 deletion, 0 clean-up steps$/,
+      ),
+    ).toBeInTheDocument()
+  })
+
   // Filters go to the API and start again from page 1
   it("filters by group and org", async () => {
     const queries = serveAdmin(() => ({ events: [SAVE], total: 120 }))
