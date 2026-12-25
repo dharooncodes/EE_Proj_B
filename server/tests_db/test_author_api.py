@@ -532,6 +532,95 @@ def test_review_lifecycle(as_, refs):
     assert history[1]["changedByName"] == "Prof. Ruth Okafor"
 
 
+# Put a user in another org (None = none), with this display name
+def set_user(admin_db, user_id, org_id, display_name):
+    admin_db.execute(
+        "update users set organization_id = %s, display_name = %s"
+        " where id = %s",
+        [org_id, display_name, user_id],
+    )
+
+
+# University staff get a label for anyone outside their university, and
+# never an email; internal admins see every name
+@pytest.mark.parametrize("named", [True, False])
+def test_staff_names_stay_in_their_university(as_, refs, admin_db, named):
+    people = admin_db.execute(
+        "select id::text, organization_id, display_name, email, role"
+        " from users where id = any(%s)",
+        [[ADMIN, AUTHOR]],
+    ).fetchall()
+    before = {p["id"]: p for p in people}
+    # What an internal admin should see: the name, else the email
+    shown = {
+        i: p["display_name"] if named else p["email"] for i, p in before.items()
+    }
+
+    case_id = create(as_, AUTHOR, ready_doc(refs))["id"]
+    path = f"/author/cases/{case_id}"
+
+    # Author on the case list, then who made each status change
+    def names(viewer):
+        rows = as_(viewer).get("/author/cases").json()
+        author = next(r["authorName"] for r in rows if r["id"] == case_id)
+        changes = as_(viewer).get(f"{path}/history").json()
+        return author, [c["changedByName"] for c in changes]
+
+    try:
+        if not named:
+            for i, p in before.items():
+                set_user(admin_db, i, p["organization_id"], None)
+        move(as_, AUTHOR, case_id, "in_review")
+        move(as_, ADMIN, case_id, "draft", "Add the ECG result")
+        everyone = (shown[AUTHOR], [shown[AUTHOR], shown[ADMIN]])
+        assert names(ADMIN) == everyone
+        assert names(ORG_ADMIN) == (
+            shown[AUTHOR],
+            [shown[AUTHOR], "Internal reviewer"],
+        )
+
+        # The author moves to another university
+        set_user(
+            admin_db,
+            AUTHOR,
+            SOUTHBANK,
+            before[AUTHOR]["display_name"] if named else None,
+        )
+        assert names(ADMIN) == everyone
+        assert names(ORG_ADMIN) == (
+            "Former staff",
+            ["Former staff", "Internal reviewer"],
+        )
+
+        # The author leaves for no university at all
+        admin_db.execute(
+            "update users set organization_id = null, role = 'player'"
+            " where id = %s",
+            [AUTHOR],
+        )
+        assert names(ORG_ADMIN) == (
+            "Former staff",
+            ["Former staff", "Internal reviewer"],
+        )
+
+        # A deleted account keeps no name (the client says so)
+        admin_db.execute(
+            "update cases set created_by = null where id = %s", [case_id]
+        )
+        admin_db.execute(
+            "update case_status_changes set changed_by = null"
+            " where case_id = %s",
+            [case_id],
+        )
+        assert names(ORG_ADMIN) == (None, [None, None])
+    finally:
+        for i, p in before.items():
+            set_user(admin_db, i, p["organization_id"], p["display_name"])
+            admin_db.execute(
+                "update users set role = %s where id = %s", [p["role"], i]
+            )
+
+
 # A university's public case needs its org admin's approval (H4),
 # then an internal admin publishes it; unpublishing clears approval
 def test_public_needs_consent_then_internal_admin(as_, refs):

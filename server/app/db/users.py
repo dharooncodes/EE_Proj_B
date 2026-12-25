@@ -9,6 +9,21 @@ from psycopg import Connection
 # Display name, falling back to email, of the users row aliased u
 USER_NAME = "coalesce(u.display_name, u.email)"
 
+# The same as staff of the org %(org_id)s may see it: people outside
+# that org get a label, never their name or email ("Former staff" of
+# the university or of ours). A null org_id is an internal admin, who
+# sees every name. Null if the account is gone.
+STAFF_NAME = f"""
+    case when u.id is null then null
+         when %(org_id)s::uuid is null
+              or u.organization_id = %(org_id)s then {USER_NAME}
+         when exists (
+                select from organizations uo
+                 where uo.id = u.organization_id and uo.type = 'internal'
+              ) then 'Internal reviewer'
+         else 'Former staff' end
+"""
+
 
 # Profile with role and org (S3), or None if not yet created.
 # mfa_enrolled: the account has a verified authenticator (M4); the
