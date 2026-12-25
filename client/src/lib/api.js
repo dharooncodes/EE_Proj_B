@@ -1,7 +1,8 @@
 // Author:      Wajid Ali Saleem Chaudhry
 // Description: Fetch wrapper for our API — adds the caller's token,
-//              sends/parses JSON (or raw bytes, e.g. a picture) and
-//              turns error bodies into ApiError.
+//              sends/parses JSON (or raw bytes, e.g. a picture),
+//              turns error bodies into ApiError and drops replies
+//              meant for a user who has since been replaced.
 
 const BASE_URL = import.meta.env.VITE_API_URL ?? "/api"
 
@@ -22,15 +23,19 @@ export class ApiError extends Error {
 
 // --- Configuration ---
 
-// Both set by the auth layer at start-up (configureApi).
+// All set by the auth layer at start-up (configureApi).
 // Where the caller's access token comes from (none until signed in)
 let getToken = async () => null
+// Id of the last user signed in here (null before the first)
+let getUser = () => null
 // What to do when the API says the token is no longer valid
 let onUnauthorized = () => {}
 
-// Wire the token source and the 401 handler (called once at start-up)
+// Wire the token and user sources and the 401 handler (called once at
+// start-up)
 export function configureApi(options) {
   getToken = options.getToken ?? getToken
+  getUser = options.getUser ?? getUser
   onUnauthorized = options.onUnauthorized ?? onUnauthorized
 }
 
@@ -48,16 +53,17 @@ async function toApiError(res) {
   )
 }
 
-// Call the API: api("/cases") or api("/sessions", { method, body }).
-// raw sends a Blob as-is (its own type as Content-Type) instead of a
-// JSON body; as: "blob" resolves to the response bytes. Otherwise
-// resolves to the parsed JSON (null for 204); throws ApiError.
-export async function api(
+// Send one request and parse the reply; replaced() says whether
+// another user has signed in since it was asked for
+async function send(
   path,
-  { method = "GET", body, raw, as = "json" } = {},
+  { method = "GET", body, raw, as = "json" },
+  replaced,
 ) {
   const headers = { Accept: as === "blob" ? "*/*" : "application/json" }
   const token = await getToken()
+  // Never send one user's request with the next user's token
+  if (replaced()) return null
   if (token) headers.Authorization = `Bearer ${token}`
   let payload
   if (raw !== undefined) {
@@ -73,9 +79,28 @@ export async function api(
   if (!res.ok) {
     const error = await toApiError(res)
     // Sent without a token: there was no session left to end
-    if (res.status === 401 && token) onUnauthorized(error)
+    if (res.status === 401 && token && !replaced()) onUnauthorized(error)
     throw error
   }
   if (res.status === 204) return null
   return as === "blob" ? res.blob() : res.json()
+}
+
+// Call the API: api("/cases") or api("/sessions", { method, body }).
+// raw sends a Blob as-is (its own type as Content-Type) instead of a
+// JSON body; as: "blob" resolves to the response bytes. Otherwise
+// resolves to the parsed JSON (null for 204); throws ApiError. Never
+// settles if another user signs in meanwhile, so no success or error
+// handler can put the first user's data in front of the second.
+export async function api(path, options = {}) {
+  const user = getUser()
+  // Whether someone other than the user who asked is now signed in
+  const replaced = () => user !== null && getUser() !== user
+  try {
+    const result = await send(path, options, replaced)
+    if (!replaced()) return result
+  } catch (error) {
+    if (!replaced()) throw error
+  }
+  return new Promise(() => {})
 }

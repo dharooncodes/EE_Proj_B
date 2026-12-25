@@ -1,6 +1,7 @@
 // Author:      Wajid Ali Saleem Chaudhry
 // Description: Tests for the API wrapper — token header, JSON
-//              handling, error mapping and the 401 hook.
+//              handling, error mapping, the 401 hook and replies
+//              that arrive after another user signs in.
 
 import { HttpResponse, http } from "msw"
 import { beforeEach, describe, expect, it, vi } from "vitest"
@@ -10,7 +11,76 @@ import { ApiError, api, configureApi } from "./api.js"
 const onUnauthorized = vi.fn()
 
 beforeEach(() => {
-  configureApi({ getToken: async () => "tok-123", onUnauthorized })
+  configureApi({
+    getToken: async () => "tok-123",
+    getUser: () => null,
+    onUnauthorized,
+  })
+})
+
+describe("api when another user signs in", () => {
+  // GET /me as user a, with userAtReply signed in by the time the
+  // server answers; how the call ended ("pending" if it didn't in time)
+  async function askThen(userAtReply, reply, wait = 200) {
+    let user = "a"
+    configureApi({ getUser: () => user })
+    server.use(
+      http.get(apiUrl("/me"), () => {
+        user = userAtReply
+        return reply()
+      }),
+    )
+    onUnauthorized.mockClear()
+    return Promise.race([
+      api("/me").then(
+        () => "resolved",
+        () => "rejected",
+      ),
+      new Promise((resolve) => setTimeout(resolve, wait, "pending")),
+    ])
+  }
+
+  const REPLIES = {
+    success: () => HttpResponse.json({ id: "a" }),
+    failure: () => new HttpResponse(null, { status: 500 }),
+    "network error": () => HttpResponse.error(),
+    401: () => new HttpResponse(null, { status: 401 }),
+  }
+
+  // Neither the caller's handlers nor the 401 hook may run
+  it.each(Object.keys(REPLIES))("drops a late %s", async (kind) => {
+    expect(await askThen("b", REPLIES[kind])).toBe("pending")
+    expect(onUnauthorized).not.toHaveBeenCalled()
+  })
+
+  // The same user throughout: replies and the 401 hook work as usual
+  it("keeps replies for the same user", async () => {
+    expect(await askThen("a", REPLIES.success, 3000)).toBe("resolved")
+    expect(await askThen("a", REPLIES[401], 3000)).toBe("rejected")
+    expect(onUnauthorized).toHaveBeenCalledOnce()
+  })
+
+  // Swapped while the token was being fetched: it would be b's token
+  it("doesn't send the request with the next user's token", async () => {
+    let user = "a"
+    let sent = false
+    server.use(
+      http.post(apiUrl("/sessions"), () => {
+        sent = true
+        return HttpResponse.json({})
+      }),
+    )
+    configureApi({
+      getUser: () => user,
+      getToken: async () => {
+        user = "b"
+        return "b-token"
+      },
+    })
+    api("/sessions", { method: "POST", body: {} })
+    await new Promise((resolve) => setTimeout(resolve, 100))
+    expect(sent).toBe(false)
+  })
 })
 
 describe("api rate limits", () => {

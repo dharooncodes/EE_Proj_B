@@ -227,6 +227,122 @@ describe("session", () => {
     },
   )
 
+  // Open the account menu on a profile whose name the API reports;
+  // returns the query client
+  async function openMenuAs(displayName) {
+    server.use(
+      http.get(apiUrl("/me"), () =>
+        HttpResponse.json({ ...PROFILE, displayName }),
+      ),
+    )
+    const { queryClient } = renderRoute("/disciplines", {
+      session: makeSession(),
+    })
+    await screen.findByRole("heading", { name: /Pick your specialty/ })
+    await userEvent.click(screen.getByRole("button", { name: "Account menu" }))
+    await screen.findByText(displayName)
+    await waitFor(() =>
+      expect(queryClient.getQueryData(["disciplines"])).toBeDefined(),
+    )
+    return queryClient
+  }
+
+  // Another tab can swap the user with no SIGNED_OUT reaching this one
+  it("drops cached data when the user changes", async () => {
+    const queryClient = await openMenuAs("First User")
+    // Held back, so only cached data could be on screen
+    const held = Promise.withResolvers()
+    server.use(
+      http.get(apiUrl("/me"), async () => {
+        await held.promise
+        return HttpResponse.json(PROFILE)
+      }),
+    )
+    try {
+      act(() => fakeAuth.setSession(makeSession({ id: "someone-else" })))
+      await waitFor(() => expect(screen.queryByText("First User")).toBeNull())
+      expect(queryClient.getQueryData(["me"])).toBeUndefined()
+      expect(queryClient.getQueryData(["disciplines"])).toBeUndefined()
+    } finally {
+      held.resolve()
+    }
+  })
+
+  // A save the first user started must not land in the second's cache,
+  // whether it works (new profile) or fails (put the old one back)
+  it.each([[200], [500]])(
+    "ignores the last user's save finishing late (%s)",
+    async (status) => {
+      const queryClient = await openMenuAs("First User")
+      const held = Promise.withResolvers()
+      let answered = false
+      server.use(
+        http.patch(apiUrl("/me/settings"), async () => {
+          await held.promise
+          answered = true
+          return HttpResponse.json(
+            { ...PROFILE, displayName: "First User" },
+            { status },
+          )
+        }),
+      )
+      try {
+        await userEvent.click(
+          screen.getByRole("button", { name: "Pause animation" }),
+        )
+        await screen.findByRole("button", { name: "Play animation" })
+        server.use(
+          http.get(apiUrl("/me"), () =>
+            HttpResponse.json({ ...PROFILE, displayName: "Second User" }),
+          ),
+        )
+        act(() => fakeAuth.setSession(makeSession({ id: "someone-else" })))
+        await screen.findByText("Second User")
+      } finally {
+        held.resolve()
+      }
+      await waitFor(() => expect(answered).toBe(true))
+      // Time for the reply to reach the page, if anything lets it
+      await act(() => new Promise((resolve) => setTimeout(resolve, 100)))
+      expect(queryClient.getQueryData(["me"])).toMatchObject({
+        displayName: "Second User",
+      })
+      expect(screen.queryByText("First User")).toBeNull()
+    },
+  )
+
+  // The new session is stored a moment before this tab hears of it
+  it("doesn't use another user's token before the switch", async () => {
+    await openMenuAs("First User")
+    let auth = "unset"
+    server.use(
+      http.patch(apiUrl("/me/settings"), ({ request }) => {
+        auth = request.headers.get("Authorization")
+        return new HttpResponse(null, { status: 401 })
+      }),
+    )
+    fakeAuth.session = makeSession({ id: "someone-else" })
+    await userEvent.click(
+      screen.getByRole("button", { name: "Pause animation" }),
+    )
+    await waitFor(() => expect(auth).toBeNull())
+    expect(fakeAuth.signOut).not.toHaveBeenCalled()
+  })
+
+  // Same user, new token: the open page must not be torn down
+  it.each([["TOKEN_REFRESHED"], ["MFA_CHALLENGE_VERIFIED"], ["SIGNED_IN"]])(
+    "keeps cached data on %s for the same user",
+    async (event) => {
+      const queryClient = await openMenuAs("First User")
+      act(() => fakeAuth.setSession(makeSession(), event))
+      expect(queryClient.getQueryData(["me"])).toMatchObject({
+        displayName: "First User",
+      })
+      expect(screen.getByText("First User")).toBeInTheDocument()
+      screen.getByRole("heading", { name: /Pick your specialty/ })
+    },
+  )
+
   // Signing out here tells the other tabs that it was on purpose
   it("tells other tabs about a sign-out", async () => {
     const other = new BroadcastChannel("diagnosis-unknown-session-ended")

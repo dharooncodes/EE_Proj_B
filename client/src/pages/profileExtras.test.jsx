@@ -3,7 +3,7 @@
 //              picture (upload, show, remove, bad files) and changing
 //              the password.
 
-import { screen, waitFor, within } from "@testing-library/react"
+import { act, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { HttpResponse, http } from "msw"
 import { Blob as NodeBlob } from "node:buffer"
@@ -115,6 +115,31 @@ describe("Profile picture", () => {
       expect(container.querySelector("img[src^='data:']")).not.toBeNull(),
     )
     screen.getByRole("button", { name: "Use initials" })
+  })
+
+  // Another user signs in while the photo is still being shrunk
+  it("never uploads the photo to the next user's account", async () => {
+    const shrinking = Promise.withResolvers()
+    shrinkToSquare.mockReturnValue(shrinking.promise)
+    servePlayerApi()
+    let uploaded = false
+    server.use(
+      http.put(apiUrl("/me/avatar"), () => {
+        uploaded = true
+        return HttpResponse.json(PROFILE)
+      }),
+    )
+    renderRoute("/profile", signedIn)
+    const photo = new File(["raw"], "me.png", { type: "image/png" })
+    const input = await screen.findByLabelText("Upload photo")
+    await user.upload(input, photo)
+    act(() => fakeAuth.setSession(makeSession({ id: "someone-else" })))
+    await waitFor(() => expect(input).not.toBeInTheDocument())
+    await act(async () => {
+      shrinking.resolve(new NodeBlob(["webp-bytes"], { type: "image/webp" }))
+      await new Promise((resolve) => setTimeout(resolve, 100))
+    })
+    expect(uploaded).toBe(false)
   })
 
   // Use initials removes it
