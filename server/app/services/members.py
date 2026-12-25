@@ -298,7 +298,7 @@ def _require_enrolled(conn: Connection, target: Actor, role: str) -> None:
 
 
 # Provision a university with a join code, optionally making an
-# existing account (found by email) its first org admin
+# existing account with no org (found by email) its first org admin
 def create_org(
     pool: ConnectionPool, user: Actor, name: str, admin_email: str | None
 ) -> UUID:
@@ -347,6 +347,15 @@ def create_org(
                     "ADMIN_ACCOUNT",
                     "That account is an internal admin; change their role"
                     " from the user list instead",
+                )
+            # Moving them would quietly take them from their current org,
+            # perhaps its only org admin
+            if target.organization_id is not None:
+                raise DomainError(
+                    "ALREADY_IN_ORG",
+                    "That account already belongs to an organisation."
+                    " Create the university without an org admin, then move"
+                    " them from the user list.",
                 )
             _require_enrolled(conn, target, "org_admin")
             to_org = Org(org_id, "university")

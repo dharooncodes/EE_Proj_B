@@ -476,6 +476,46 @@ def test_create_org_refuses_internal_admin(as_, admin_db):
     assert made["n"] == 0
 
 
+# Anyone already in an org is refused, whatever their role: naming them
+# here would take them from it unseen. Nothing is created.
+@pytest.mark.parametrize(
+    ("role", "org"),
+    [
+        ("org_admin", NORTHFIELD),
+        ("author", NORTHFIELD),
+        ("player", NORTHFIELD),
+        ("author", INTERNAL),
+    ],
+)
+def test_create_org_refuses_another_orgs_member(as_, admin_db, role, org):
+    enrol(admin_db, LONER)
+    admin_db.execute(
+        "update users set role = %s, organization_id = %s where id = %s",
+        [role, org, LONER],
+    )
+    res = as_(ADMIN).post(
+        "/admin/orgs",
+        {"name": "Taken School", "orgAdminEmail": "mem-test-3@example.com"},
+    )
+    assert error_of(res) == (409, "ALREADY_IN_ORG")
+    kept = admin_db.execute(
+        "select role, organization_id::text as org from users where id = %s",
+        [LONER],
+    ).fetchone()
+    assert (kept["role"], kept["org"]) == (role, org)
+    assert audit(admin_db, LONER) == []
+    made = admin_db.execute(
+        "select count(*)::int as n from organizations"
+        " where name = 'Taken School'"
+    ).fetchone()
+    assert made["n"] == 0
+    logged = admin_db.execute(
+        "select count(*)::int as n from audit_events"
+        " where action = 'org.create' and summary ->> 'name' = 'Taken School'"
+    ).fetchone()
+    assert logged["n"] == 0
+
+
 # Two profiles sharing an email (a lagging copy) can't be guessed
 # between; the admin is told to use the user list
 def test_create_org_ambiguous_email(as_, admin_db):
