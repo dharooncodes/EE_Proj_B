@@ -10,7 +10,7 @@
 // Must equal server/app/domain/terms.py TERMS_VERSION; bump both when
 // the privacy, terms, cookie or DPA page or the disclaimer changes. The
 // accessibility statement is not something users accept: no bump.
-export const TERMS_VERSION = "2026-12-20-draft"
+export const TERMS_VERSION = "2026-12-25-draft"
 
 // Shown in square brackets wherever a lawyer or the company must fill
 // something in
@@ -238,6 +238,10 @@ export const LEGAL_PAGES = {
         items: [
           "Sign-in session (diagnosis-unknown-auth): keeps you signed in. " +
             "Strictly necessary; removed when you sign out.",
+          "Last activity (last-activity): when you last used the site and " +
+            "which sign-in that was, so we can sign you out after 30 " +
+            "minutes without activity. Strictly necessary; removed when " +
+            "you sign out.",
           "Theme (theme) and display settings (ui-settings): remember the " +
             "choices you made. Kept until you clear them.",
           "Cloudflare Turnstile: security cookies that check you are not a " +

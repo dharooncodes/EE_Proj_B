@@ -323,7 +323,8 @@ max_frequency = "5s"
 # Sign out this long after signing in
 timebox = "24h"
 # Sign out after this long without a refresh; only a visible tab
-# refreshes
+# refreshes. The page itself signs out much sooner without input
+# (client/src/lib/activity.js).
 inactivity_timeout = "8h"
 
 # Refuses a sign-up that doesn't declare the terms and age (H10). A

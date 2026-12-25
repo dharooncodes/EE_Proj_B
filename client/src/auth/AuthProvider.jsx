@@ -1,11 +1,12 @@
 // Author:      Wajid Ali Saleem Chaudhry
 // Description: Tracks the Supabase session, feeds its token to api()
-//              and signs out (clearing cached data) when it expires or
-//              the account is deleted, remembering why and telling the
-//              app's other tabs.
+//              and signs out (clearing cached data) when it expires,
+//              sits idle or the account is deleted, remembering why and
+//              telling the app's other tabs.
 
 import { useQueryClient } from "@tanstack/react-query"
 import { useCallback, useEffect, useRef, useState } from "react"
+import { clearActivity } from "../lib/activity.js"
 import { configureApi } from "../lib/api.js"
 import { authClient } from "../lib/authClient.js"
 import { dropOtherDrafts } from "../lib/drafts.js"
@@ -15,9 +16,9 @@ import { AuthContext } from "./auth.js"
 // it did, so without this a sign-out would look like an expiry there.
 const CHANNEL = "diagnosis-unknown-session-ended"
 
-// Provide { ready, session, ended, signOut, endDeleted } to the app.
-// ended says why the last session ended without a sign-out: "expired"
-// or "deleted" (null otherwise).
+// Provide { ready, session, ended, signOut, endIdle, endDeleted } to
+// the app. ended says why the last session ended without a sign-out:
+// "expired", "idle" or "deleted" (null otherwise).
 export function AuthProvider({ children }) {
   const queryClient = useQueryClient()
   const [state, setState] = useState({ ready: false, session: null })
@@ -98,6 +99,7 @@ export function AuthProvider({ children }) {
       if (event === "MFA_CHALLENGE_VERIFIED") queryClient.invalidateQueries()
       if (event === "SIGNED_OUT") {
         queryClient.clear()
+        clearActivity()
         // Nobody asked for this: Supabase refused to refresh it
         if (!explained.current) setEnded("expired")
       }
@@ -108,11 +110,14 @@ export function AuthProvider({ children }) {
   // The user asked to sign out
   const signOut = () => end(null)
 
+  // Nobody has used the app for a while (stable: an effect uses it)
+  const endIdle = useCallback(() => end("idle"), [end])
+
   // The account was just deleted here: sign out and say so
   const endDeleted = () => end("deleted")
 
   return (
-    <AuthContext value={{ ...state, ended, signOut, endDeleted }}>
+    <AuthContext value={{ ...state, ended, signOut, endIdle, endDeleted }}>
       {children}
     </AuthContext>
   )

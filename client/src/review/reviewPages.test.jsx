@@ -7,7 +7,8 @@ import userEvent from "@testing-library/user-event"
 import { HttpResponse, delay, http } from "msw"
 import { describe, expect, it } from "vitest"
 import { keys } from "../lib/queries.js"
-import { makeSession } from "../test/fakeAuth.js"
+import { hasDrafts } from "../lib/drafts.js"
+import { fakeAuth, makeSession } from "../test/fakeAuth.js"
 import { DISCIPLINES, profileAs, servePlayerApi } from "../test/fixtures.js"
 import { a11yViolations, renderRoute } from "../test/render.jsx"
 import { apiUrl, server } from "../test/server.js"
@@ -218,6 +219,41 @@ describe("Review queue", () => {
         },
       ]),
     )
+  })
+
+  // The session ends under a half-written note
+  it("brings back an unsent note after signing in again", async () => {
+    const moves = serveReview()
+    const { router } = renderRoute("/review", signedIn)
+    await user.click(await screen.findByRole("button", { name: "Send back" }))
+    const label = "What should the author change?"
+    await user.type(screen.getByLabelText(label), "Add the ECG")
+    act(() => fakeAuth.setSession(null))
+    await screen.findByText(/Your unsaved changes are kept in this tab/)
+    await act(async () => {
+      fakeAuth.setSession(makeSession())
+      await router.navigate("/review")
+    })
+    await user.click(await screen.findByRole("button", { name: "Send back" }))
+    expect(screen.getByLabelText(label)).toHaveValue("Add the ECG")
+    const dialog = within(screen.getByRole("dialog"))
+    await user.click(dialog.getByRole("button", { name: "Send back" }))
+    await waitFor(() => expect(moves).toHaveLength(1))
+    expect(hasDrafts()).toBe(false)
+  })
+
+  it("forgets a cancelled note", async () => {
+    serveReview()
+    renderRoute("/review", signedIn)
+    const open = await screen.findByRole("button", { name: "Send back" })
+    await user.click(open)
+    const label = "What should the author change?"
+    await user.type(screen.getByLabelText(label), "Add the ECG")
+    expect(hasDrafts()).toBe(true)
+    await user.click(screen.getByRole("button", { name: "Cancel" }))
+    expect(hasDrafts()).toBe(false)
+    await user.click(open)
+    expect(screen.getByLabelText(label)).toHaveValue("")
   })
 
   // A university's public case, waiting for (or with) its approval

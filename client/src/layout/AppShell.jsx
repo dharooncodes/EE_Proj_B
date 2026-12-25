@@ -4,11 +4,12 @@
 //              sign-in when signed out); the moving ECG line behind
 //              the page; footer with the disclaimer, About and the
 //              animation toggle; the sign-in modal. Also titles and
-//              focuses each new page.
+//              focuses each new page, and signs out an idle user.
 
 import { useEffect } from "react"
 import { Link, NavLink, Outlet, useLocation } from "react-router"
 import { useAuth } from "../auth/auth.js"
+import { IdleTimer } from "../auth/IdleTimer.jsx"
 import { useProfile } from "../auth/profile.js"
 import { AuthModal } from "../auth/AuthModal.jsx"
 import { AccountMenu, StaffMenu } from "../components/AccountMenu.jsx"
@@ -176,6 +177,7 @@ export function AppShell() {
         Skip to content
       </a>
       {session && <SettingsSync />}
+      {session && <IdleTimer />}
       <EcgLine />
       <header
         className="relative z-30 flex flex-wrap items-center gap-x-9

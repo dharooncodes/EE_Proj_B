@@ -948,7 +948,7 @@ describe("Case editor: when the session ends", () => {
   // The same user finds the edits where they left them, and can save
   it("brings the edits back for the same user", async () => {
     const { router, sent } = await editThenExpire()
-    screen.getByText(/Your unsaved case changes are kept in this tab/)
+    screen.getByText(/Your unsaved changes are kept in this tab/)
     await comeBack(router)
     expect(screen.getByLabelText("Title")).toHaveValue(MINE)
     screen.getByText(/We kept the changes you hadn't saved/)

@@ -57,6 +57,7 @@ users the basis is the university's instructions (Article 28).
 | Where | Data | Why | Basis (public) | Retention |
 |---|---|---|---|---|
 | Browser localStorage `diagnosis-unknown-auth` | session tokens | Keep the user signed in | Strictly necessary (PECR-exempt) | Until sign-out |
+| Browser localStorage `last-activity` | time of the last input, id of the sign-in | Sign out after 30 minutes without input | Strictly necessary (PECR-exempt) | Until sign-out |
 | Browser localStorage `theme`, `ui-settings` | theme, ECG and font choice | Preferences the user asked for | Strictly necessary (PECR-exempt) | Until cleared |
 | Cloudflare Turnstile | IP, browser signals, security cookies | Bot protection at sign-up and sign-in | Legitimate interest | Cloudflare's policy |
 | API memory | IP or user id in rate-limit counters | Abuse prevention | Legitimate interest | One window (minutes); lost on restart |

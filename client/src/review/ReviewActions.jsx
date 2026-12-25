@@ -6,6 +6,7 @@
 
 import { useId, useState } from "react"
 import { Link } from "react-router"
+import { useKept } from "../auth/useKept.js"
 import { useProfile } from "../auth/profile.js"
 import { useChangeStatus, useGivePublicConsent } from "../author/authorApi.js"
 import { AttestDialog } from "../components/AttestDialog.jsx"
@@ -25,9 +26,10 @@ const BUTTON =
   "rounded-lg px-3 py-1.5 text-xs font-bold uppercase tracking-widest " +
   "disabled:opacity-50"
 
-// Dialog asking the reviewer what the author should change
-function SendBackDialog({ open, title, onSend, onCancel }) {
-  const [note, setNote] = useState("")
+// Dialog asking the reviewer what the author should change; an unsent
+// note survives signing in again
+function SendBackDialog({ open, caseId, title, onSend, onCancel }) {
+  const [note, setNote] = useKept(`send-back:${caseId}`, "")
   const noteId = useId()
 
   // Send the trimmed note; the button stays off until there is one
@@ -37,8 +39,14 @@ function SendBackDialog({ open, title, onSend, onCancel }) {
     setNote("")
   }
 
+  // Given up on purpose, so the note must not come back later
+  const cancel = () => {
+    setNote("")
+    onCancel()
+  }
+
   return (
-    <Modal open={open} onClose={onCancel} title={`Send back “${title}”`}>
+    <Modal open={open} onClose={cancel} title={`Send back “${title}”`}>
       <form onSubmit={submit} className="space-y-4">
         <label htmlFor={noteId} className="block text-sm font-semibold">
           What should the author change?
@@ -54,7 +62,7 @@ function SendBackDialog({ open, title, onSend, onCancel }) {
         <div className="flex justify-end gap-3">
           <button
             type="button"
-            onClick={onCancel}
+            onClick={cancel}
             className={`${BUTTON} border border-line hover:text-accent`}
           >
             Cancel
@@ -203,6 +211,7 @@ export function ReviewActions({ caseInfo, canApprove = false }) {
       </AttestDialog>
       <SendBackDialog
         open={dialog === "send-back"}
+        caseId={caseInfo.id}
         title={caseInfo.title}
         onSend={(note) => moveTo("draft", note)}
         onCancel={() => setDialog(null)}

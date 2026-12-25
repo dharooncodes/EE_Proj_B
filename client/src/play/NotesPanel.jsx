@@ -1,8 +1,10 @@
 // Author:      Wajid Ali Saleem Chaudhry
 // Description: Hypothesis tab — the player's own notes for this
-//              attempt: add, edit and delete.
+//              attempt: add, edit and delete. Unsaved text survives
+//              signing in again.
 
-import { useId, useState } from "react"
+import { useId } from "react"
+import { useKept } from "../auth/useKept.js"
 import { FIELD_CLASS } from "../components/fieldStyle.js"
 import { NO_PHI_NOTES, NoPhiReminder } from "../components/NoPhiReminder.jsx"
 import { useAddNote, useDeleteNote, useEditNote } from "./playApi.js"
@@ -18,18 +20,27 @@ const SMALL_BUTTON =
 function NoteItem({ note, sessionId }) {
   const edit = useEditNote(sessionId)
   const remove = useDeleteNote(sessionId)
-  const [draft, setDraft] = useState(null) // null = not editing
+  // { base: the saved text it started from, text }; null = not editing
+  const [draft, setDraft] = useKept(`note:${note.id}`, null)
   const pending = String(note.id).startsWith("pending-")
   const label = useId()
 
   // Save the edit; on failure keep the draft open to try again
   const save = () => {
-    const body = draft.trim()
+    const body = draft.text.trim()
     if (!body) return
-    edit.mutate({ noteId: note.id, body }, { onSuccess: () => setDraft(null) })
+    // The promise settles even if the page has closed; mutate's own
+    // callbacks don't, which would keep text that was saved
+    edit.mutateAsync({ noteId: note.id, body }).then(
+      () => setDraft(null),
+      () => {}, // edit.isError shows it
+    )
   }
 
   if (draft !== null) {
+    // A kept edit can be older than the note, which may have been
+    // changed on another device. While saving, the note shows our text.
+    const changed = draft.base !== note.body && draft.text.trim() !== note.body
     return (
       <li className="space-y-2">
         <label htmlFor={label} className="sr-only">
@@ -39,12 +50,21 @@ function NoteItem({ note, sessionId }) {
         <textarea
           id={label}
           aria-describedby={`${label}-hint`}
-          value={draft}
+          value={draft.text}
           maxLength={MAX_NOTE}
-          onChange={(event) => setDraft(event.target.value)}
+          onChange={(event) => {
+            const text = event.target.value
+            setDraft({ ...draft, text }, text !== draft.base)
+          }}
           rows={3}
           className={FIELD}
         />
+        {changed && (
+          <p role="alert" className="text-xs text-danger">
+            This note was changed since you started. Saving replaces that
+            version; cancel to see it.
+          </p>
+        )}
         {edit.isError && (
           <p role="alert" className="text-xs text-danger">
             Could not save the change. Please try again.
@@ -78,7 +98,7 @@ function NoteItem({ note, sessionId }) {
         <button
           type="button"
           disabled={pending}
-          onClick={() => setDraft(note.body)}
+          onClick={() => setDraft({ base: note.body, text: note.body }, false)}
           className={SMALL_BUTTON}
         >
           Edit
@@ -99,7 +119,7 @@ function NoteItem({ note, sessionId }) {
 // The note list and a box to add one
 export function NotesPanel({ session }) {
   const add = useAddNote(session.id)
-  const [text, setText] = useState("")
+  const [text, setText] = useKept(`note:new:${session.id}`, "")
   const label = useId()
 
   // Add the note; the box keeps the text if saving fails
@@ -107,7 +127,10 @@ export function NotesPanel({ session }) {
     event.preventDefault()
     const body = text.trim()
     if (!body) return
-    add.mutate(body, { onSuccess: () => setText("") })
+    add.mutateAsync(body).then(
+      () => setText(""),
+      () => {}, // add.isError shows it
+    )
   }
 
   return (
