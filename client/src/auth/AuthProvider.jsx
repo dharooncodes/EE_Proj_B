@@ -61,8 +61,14 @@ export function AuthProvider({ children }) {
     configureApi({
       getToken: async () => {
         const { data } = await authClient.getSession()
+        // Another tab stores a new user's session just before it tells
+        // us: until then, don't send this user's calls as that one
+        const userId = data.session?.user.id
+        if (lastUser.current && userId !== lastUser.current) return null
         return data.session?.access_token ?? null
       },
+      // Survives a sign-out: only another user's sign-in changes it
+      getUser: () => lastUser.current,
       // The API rejected our token: drop it locally and say why
       onUnauthorized: (error) => {
         end(error?.code === "ACCOUNT_DELETED" ? "deleted" : "expired")

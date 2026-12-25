@@ -3,7 +3,7 @@
 //              small square in the browser first) or go back to
 //              initials.
 
-import { useId, useState } from "react"
+import { useEffect, useId, useRef, useState } from "react"
 import { Avatar } from "../components/Avatar.jsx"
 import { errorText } from "../lib/errors.js"
 import {
@@ -24,6 +24,16 @@ export function ProfilePicture({ profile }) {
   const [problem, setProblem] = useState(null)
   const busy = preparing || upload.isPending || remove.isPending
 
+  // Shrinking takes a moment. If another user signs in meanwhile this
+  // page is unmounted, and the photo must not go to their account.
+  const mounted = useRef(false)
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+    }
+  }, [])
+
   // Shrink the chosen photo, then upload it
   const choose = async (event) => {
     const file = event.target.files?.[0]
@@ -32,7 +42,8 @@ export function ProfilePicture({ profile }) {
     setProblem(null)
     setPreparing(true)
     try {
-      upload.mutate(await shrinkToSquare(file))
+      const photo = await shrinkToSquare(file)
+      if (mounted.current) upload.mutate(photo)
     } catch (error) {
       setProblem(
         error instanceof AvatarError
