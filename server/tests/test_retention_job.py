@@ -1,8 +1,9 @@
 # Author:      Wajid Ali Saleem Chaudhry
 # Description: Unit tests for the retention job's parts that need no
-#              database — the warning email text, the job settings and
-#              the SMTP mailer (against a fake server).
+#              database — the warning email text, the job settings, the
+#              exit code and the SMTP mailer (against a fake server).
 
+import contextlib
 import smtplib
 from datetime import UTC, datetime
 
@@ -10,6 +11,7 @@ import pytest
 
 from app.config import MailSettings, load_job_settings
 from app.jobs import mailer as mailer_module
+from app.jobs import retention
 from app.jobs.emails import format_date, format_period, warning_email
 from app.jobs.mailer import MailUnavailableError, SmtpMailer
 
@@ -124,6 +126,33 @@ def test_job_settings_require(name):
 def test_job_settings_reject_odd_starttls():
     with pytest.raises(RuntimeError, match="SMTP_STARTTLS"):
         load_job_settings(JOB_ENV | {"SMTP_STARTTLS": "yes"})
+
+
+# --- Exit code ---
+
+
+# Any failure makes the job exit 1, so the scheduler can alert someone
+@pytest.mark.parametrize(
+    ("report", "code"),
+    [
+        (retention.RunReport(warned=3, deleted=2, exempt=1), 0),
+        (retention.RunReport(skipped=True), 0),
+        (retention.RunReport(warn_failed=1), 1),
+        (retention.RunReport(delete_failed=1), 1),
+        (retention.RunReport(cleanup_failed=1), 1),
+        (retention.RunReport(stopped_early=True), 1),
+    ],
+)
+def test_exit_code(monkeypatch, report, code):
+    settings = load_job_settings(JOB_ENV)
+    monkeypatch.setattr(retention, "load_job_settings", lambda: settings)
+    monkeypatch.setattr(
+        retention.psycopg,
+        "connect",
+        lambda *_args, **_kwargs: contextlib.nullcontext(),
+    )
+    monkeypatch.setattr(retention, "run", lambda *_args, **_kwargs: report)
+    assert retention.main([]) == code
 
 
 # --- Mailer ---
