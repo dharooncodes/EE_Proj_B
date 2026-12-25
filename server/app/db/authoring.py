@@ -9,7 +9,7 @@ from uuid import UUID
 
 from psycopg import Connection
 
-from app.db.users import USER_NAME
+from app.db.users import STAFF_NAME
 from app.domain.models import CaseDocument, SavePlan, StatusChange
 
 # Case columns an author edits, in CaseDocument field order
@@ -150,7 +150,7 @@ def list_cases(
                  as discipline,
                json_build_object('id', o.id, 'name', o.name)
                  as organization,
-               {USER_NAME} as author_name,
+               {STAFF_NAME} as author_name,
                o.type = 'internal' as internal_org,
                c.public_consent_at, c.clinical_reviewed_on,
                c.clinical_reviewed_version, c.content_version,
@@ -169,18 +169,21 @@ def list_cases(
     ).fetchall()
 
 
-# A case's status changes, oldest first, with who made them
-def list_status_changes(conn: Connection, case_id: UUID) -> list[dict]:
+# A case's status changes, oldest first, with who made them as staff
+# of org_id may see it (None = internal admin)
+def list_status_changes(
+    conn: Connection, case_id: UUID, org_id: UUID | None
+) -> list[dict]:
     return conn.execute(
         f"""
         select h.from_status, h.to_status, h.changed_at, h.note,
-               h.attested_no_phi, {USER_NAME} as changed_by_name
+               h.attested_no_phi, {STAFF_NAME} as changed_by_name
           from case_status_changes h
           left join users u on u.id = h.changed_by
          where h.case_id = %(case_id)s
          order by h.changed_at, h.id
         """,
-        {"case_id": case_id},
+        {"case_id": case_id, "org_id": org_id},
     ).fetchall()
 
 

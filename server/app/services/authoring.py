@@ -222,7 +222,7 @@ def case_history(
 ) -> list[dict]:
     with pool.connection() as conn:
         _visible(db.find_case(conn, case_id), user)
-        return db.list_status_changes(conn, case_id)
+        return db.list_status_changes(conn, case_id, scope_org(user))
 
 
 # The case as players will see it, every result unlocked, plus answer
