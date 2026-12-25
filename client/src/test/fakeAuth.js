@@ -9,12 +9,15 @@ const listeners = new Set()
 const ok = { data: {}, error: null }
 
 // A session as Supabase returns it; accepted = ticked the terms and
-// age boxes at sign-up
-export function makeSession({ accepted = true } = {}) {
+// age boxes at sign-up; id = the user's
+export function makeSession({
+  accepted = true,
+  id = "aaaaaaaa-aaaa-4aaa-8aaa-000000000001",
+} = {}) {
   return {
     access_token: "test-token",
     user: {
-      id: "aaaaaaaa-aaaa-4aaa-8aaa-000000000001",
+      id,
       email: "player@example.com",
       user_metadata: accepted
         ? {

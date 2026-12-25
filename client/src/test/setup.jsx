@@ -6,6 +6,7 @@
 import "@testing-library/jest-dom/vitest"
 import { cleanup, configure } from "@testing-library/react"
 import { afterAll, afterEach, beforeAll, beforeEach, expect, vi } from "vitest"
+import { dropOtherDrafts } from "../lib/drafts.js"
 import { fakeAuth } from "./fakeAuth.js"
 import { server } from "./server.js"
 
@@ -111,6 +112,7 @@ afterEach(async () => {
   } finally {
     server.resetHandlers()
     localStorage.clear()
+    dropOtherDrafts()
     document.documentElement.className = ""
   }
 })

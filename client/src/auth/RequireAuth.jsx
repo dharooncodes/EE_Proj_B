@@ -192,8 +192,9 @@ export function RequireAuth() {
     const to = `/?auth=login&next=${encodeURIComponent(next)}`
     return <Navigate to={to} replace />
   }
+  // Keyed by user, so one user's open page never passes to another
   return (
-    <CodeGate>
+    <CodeGate key={session.user.id}>
       <ProfileGate session={session} />
     </CodeGate>
   )

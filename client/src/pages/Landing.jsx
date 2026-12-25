@@ -2,14 +2,9 @@
 // Description: Landing page — hero with the game's pitch and a "Start a
 //              case" call to action, then a three-step how-it-works.
 
-import { Link } from "react-router"
-import { useAuth } from "../auth/auth.js"
-
-// Why the last session ended -> what the landing page says
-const ENDED_MESSAGES = {
-  expired: "Your session expired. Please sign in again.",
-  deleted: "This account has been deleted.",
-}
+import { Link, useSearchParams } from "react-router"
+import { AUTH_VIEWS } from "../auth/auth.js"
+import { SessionEnded } from "../auth/SessionEnded.jsx"
 
 const STEPS = [
   {
@@ -28,18 +23,15 @@ const STEPS = [
 
 // Hero, call to action and how-it-works steps
 export function Landing() {
-  const { session, ended } = useAuth()
+  const [params] = useSearchParams()
 
   return (
     <section
       className="page-wrap px-6 pb-14 pt-16 sm:px-10
         sm:pt-20"
     >
-      {ended && !session && (
-        <p role="status" className="mb-6 text-sm text-ink-2">
-          {ENDED_MESSAGES[ended]}
-        </p>
-      )}
+      {/* The sign-in modal covers this page and says it itself */}
+      {!AUTH_VIEWS.includes(params.get("auth")) && <SessionEnded />}
       <p className="font-mono text-sm text-accent">
         {"// clinical reasoning game"}
       </p>

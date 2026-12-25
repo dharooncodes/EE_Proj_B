@@ -22,6 +22,7 @@ import {
 } from "./auth.js"
 import { CodeForm } from "./CodeForm.jsx"
 import { needsCode } from "./mfa.js"
+import { SessionEnded } from "./SessionEnded.jsx"
 
 const TITLES = {
   login: "Sign in",
@@ -391,6 +392,7 @@ export function AuthModal() {
   const [codeStep, setCodeStep] = useState(false)
   if (codeStep && !session) setCodeStep(false)
   const tabbed = view !== "forgot" && !codeStep
+  const endedId = useId()
 
   // Switch view (or close with null), keeping ?next=
   const show = (next) =>
@@ -418,7 +420,9 @@ export function AuthModal() {
       open={open}
       onClose={() => show(null)}
       title={open ? TITLES[view] : ""}
+      describedBy={endedId}
     >
+      <SessionEnded id={endedId} />
       {tabbed && (
         <div role="tablist" className="mb-6 flex border-b border-line">
           <Tab view="login" current={view} onSelect={show} />

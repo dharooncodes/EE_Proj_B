@@ -1,13 +1,19 @@
 // Author:      Wajid Ali Saleem Chaudhry
 // Description: Tracks the Supabase session, feeds its token to api()
 //              and signs out (clearing cached data) when it expires or
-//              the account is deleted, remembering why.
+//              the account is deleted, remembering why and telling the
+//              app's other tabs.
 
 import { useQueryClient } from "@tanstack/react-query"
-import { useEffect, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import { configureApi } from "../lib/api.js"
 import { authClient } from "../lib/authClient.js"
+import { dropOtherDrafts } from "../lib/drafts.js"
 import { AuthContext } from "./auth.js"
+
+// Tells other tabs why a session ended. Supabase tells them only that
+// it did, so without this a sign-out would look like an expiry there.
+const CHANNEL = "diagnosis-unknown-session-ended"
 
 // Provide { ready, session, ended, signOut, endDeleted } to the app.
 // ended says why the last session ended without a sign-out: "expired"
@@ -16,6 +22,39 @@ export function AuthProvider({ children }) {
   const queryClient = useQueryClient()
   const [state, setState] = useState({ ready: false, session: null })
   const [ended, setEnded] = useState(null)
+  // Whether we know why the session ended (until the next sign-in)
+  const explained = useRef(false)
+  const channel = useRef(null)
+  const lastUser = useRef(null)
+
+  // Note why the session ended (null = the user signed out)
+  const explain = useCallback((reason) => {
+    explained.current = true
+    setEnded(reason)
+    // The account is gone, so nobody can come back for its drafts
+    if (reason === "deleted") dropOtherDrafts()
+  }, [])
+
+  // End the session on this device (other devices keep theirs)
+  const end = useCallback(
+    (reason) => {
+      explain(reason)
+      channel.current?.postMessage(reason)
+      return authClient.signOut({ scope: "local" })
+    },
+    [explain],
+  )
+
+  // May arrive before or after Supabase's own SIGNED_OUT; both work
+  useEffect(() => {
+    const opened = new BroadcastChannel(CHANNEL)
+    opened.onmessage = (event) => explain(event.data)
+    channel.current = opened
+    return () => {
+      channel.current = null
+      opened.close()
+    }
+  }, [explain])
 
   useEffect(() => {
     // getSession refreshes an expired access token before returning
@@ -26,31 +65,45 @@ export function AuthProvider({ children }) {
       },
       // The API rejected our token: drop it locally and say why
       onUnauthorized: (error) => {
-        setEnded(error?.code === "ACCOUNT_DELETED" ? "deleted" : "expired")
-        authClient.signOut({ scope: "local" })
+        end(error?.code === "ACCOUNT_DELETED" ? "deleted" : "expired")
       },
     })
 
     const { data } = authClient.onAuthStateChange((event, session) => {
       setState({ ready: true, session })
-      if (event === "SIGNED_IN") setEnded(null)
+      // Not on every event with a session: a token refresh can come
+      // between asking to sign out and SIGNED_OUT
+      if (event === "SIGNED_IN" || event === "PASSWORD_RECOVERY") {
+        explained.current = false
+        setEnded(null)
+      }
+      // Never show one user's unsaved edits or cached data to the
+      // next, even if no sign-out came in between
+      if (session) {
+        const userId = session.user.id
+        dropOtherDrafts(userId)
+        if (lastUser.current && lastUser.current !== userId) {
+          queryClient.clear()
+        }
+        lastUser.current = userId
+      }
       // The API now accepts calls it was refusing (M4). Cached data
       // stays, so open pages and dialogs are not torn down.
       if (event === "MFA_CHALLENGE_VERIFIED") queryClient.invalidateQueries()
-      // Never show one player's cached data to the next
-      if (event === "SIGNED_OUT") queryClient.clear()
+      if (event === "SIGNED_OUT") {
+        queryClient.clear()
+        // Nobody asked for this: Supabase refused to refresh it
+        if (!explained.current) setEnded("expired")
+      }
     })
     return () => data.subscription.unsubscribe()
-  }, [queryClient])
+  }, [queryClient, end])
 
-  // Sign out on this device (other devices keep their sessions)
-  const signOut = () => authClient.signOut({ scope: "local" })
+  // The user asked to sign out
+  const signOut = () => end(null)
 
   // The account was just deleted here: sign out and say so
-  const endDeleted = () => {
-    setEnded("deleted")
-    return authClient.signOut({ scope: "local" })
-  }
+  const endDeleted = () => end("deleted")
 
   return (
     <AuthContext value={{ ...state, ended, signOut, endDeleted }}>

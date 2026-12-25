@@ -9,8 +9,9 @@ import userEvent from "@testing-library/user-event"
 import { HttpResponse, delay, http } from "msw"
 import { describe, expect, it } from "vitest"
 import { NO_PHI_AUTHOR } from "../components/NoPhiReminder.jsx"
+import { hasDrafts } from "../lib/drafts.js"
 import { keys } from "../lib/queries.js"
-import { makeSession } from "../test/fakeAuth.js"
+import { fakeAuth, makeSession } from "../test/fakeAuth.js"
 import { DISCIPLINES, profileAs, servePlayerApi } from "../test/fixtures.js"
 import { a11yViolations, renderRoute } from "../test/render.jsx"
 import { apiUrl, server } from "../test/server.js"
@@ -918,6 +919,174 @@ describe("Case editor: review and locks", () => {
     await openSection("Answer")
     expect(screen.getByLabelText("Correct answer")).toBeDisabled()
     expect(screen.queryByRole("button", { name: "Delete" })).toBeNull()
+  })
+})
+
+describe("Case editor: when the session ends", () => {
+  const MINE = `${DOC.title}!`
+
+  // Type in a case's title, then lose the session without signing out
+  async function editThenExpire(path = "/author/cases/case-1") {
+    const sent = serveAuthor()
+    const { router } = renderRoute(path, signedIn)
+    await screen.findByLabelText("Title")
+    await user.type(screen.getByLabelText("Title"), "!")
+    act(() => fakeAuth.setSession(null))
+    await screen.findByRole("dialog", { name: "Sign in" })
+    return { router, sent }
+  }
+
+  // Sign in (as this user) and open the case again
+  async function comeBack(router, session = makeSession()) {
+    await act(async () => {
+      fakeAuth.setSession(session)
+      await router.navigate("/author/cases/case-1")
+    })
+    await screen.findByLabelText("Title")
+  }
+
+  // The same user finds the edits where they left them, and can save
+  it("brings the edits back for the same user", async () => {
+    const { router, sent } = await editThenExpire()
+    screen.getByText(/Your unsaved case changes are kept in this tab/)
+    await comeBack(router)
+    expect(screen.getByLabelText("Title")).toHaveValue(MINE)
+    screen.getByText(/We kept the changes you hadn't saved/)
+
+    await user.click(screen.getByRole("button", { name: "Save" }))
+    await waitFor(() => expect(sent.put).toHaveLength(1))
+    expect(sent.put[0]).toMatchObject({ title: MINE, version: 1 })
+  })
+
+  // Another user sees the saved case, and the edits are gone for good
+  it("never shows the edits to another user", async () => {
+    const { router } = await editThenExpire()
+    await comeBack(router, makeSession({ id: "someone-else" }))
+    expect(screen.getByLabelText("Title")).toHaveValue(DOC.title)
+
+    act(() => fakeAuth.setSession(null))
+    await comeBack(router)
+    expect(screen.getByLabelText("Title")).toHaveValue(DOC.title)
+  })
+
+  // Another tab can swap the user without a sign-out in between
+  it("clears the page when the user changes under it", async () => {
+    serveAuthor()
+    renderRoute("/author/cases/case-1", signedIn)
+    await screen.findByLabelText("Title")
+    await user.type(screen.getByLabelText("Title"), "!")
+    act(() => fakeAuth.setSession(makeSession({ id: "someone-else" })))
+    expect(await screen.findByDisplayValue(DOC.title)).toBeInTheDocument()
+    expect(screen.queryByDisplayValue(MINE)).toBeNull()
+  })
+
+  // A case that was never saved has no id yet
+  it("brings back an unsaved new case", async () => {
+    const { router } = await editThenExpire("/author/cases/new")
+    await act(async () => {
+      fakeAuth.setSession(makeSession())
+      await router.navigate("/author/cases/new")
+    })
+    await screen.findByLabelText("Title")
+    expect(screen.getByLabelText("Title")).toHaveValue("!")
+  })
+
+  // A colleague saved meanwhile: the usual conflict, nothing overwritten
+  it("reports a newer version saved in the meantime", async () => {
+    const { router } = await editThenExpire()
+    server.use(
+      http.get(apiUrl("/author/cases/:id"), () =>
+        HttpResponse.json({ ...DOC, version: 3, title: "Their title" }),
+      ),
+    )
+    await comeBack(router)
+    expect(screen.getByLabelText("Title")).toHaveValue(MINE)
+    await screen.findByText(/A newer version of this case was saved/)
+    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled()
+  })
+
+  // Deleted meanwhile: the text can still be copied out
+  it("shows the edits of a case that has gone", async () => {
+    const { router } = await editThenExpire()
+    let loads = 0
+    server.use(
+      http.get(apiUrl("/author/cases/:id"), () => {
+        loads += 1
+        return apiError(404, "NOT_FOUND", "x")
+      }),
+    )
+    await comeBack(router)
+    expect(screen.getByLabelText("Title")).toHaveValue(MINE)
+    await screen.findByText(/This case is no longer available/)
+    // The page asks, then the form once more as it opens; no loop
+    expect(loads).toBeLessThanOrEqual(2)
+  })
+
+  // Saved: nothing is left to bring back
+  it("forgets edits once they are saved", async () => {
+    serveAuthor()
+    renderRoute("/author/cases/case-1", signedIn)
+    await editorReady()
+    await user.type(screen.getByLabelText("Title"), "!")
+    expect(hasDrafts()).toBe(true)
+    await user.click(screen.getByRole("button", { name: "Save" }))
+    await screen.findByText("Saved · v2")
+    expect(hasDrafts()).toBe(false)
+  })
+
+  // The session ends while a save is on its way, and the save works
+  it("forgets edits saved after the page closed", async () => {
+    serveAuthor()
+    let finish
+    const held = new Promise((resolve) => (finish = resolve))
+    server.use(
+      http.put(apiUrl("/author/cases/:id"), async ({ request }) => {
+        const body = await request.json()
+        await held
+        return HttpResponse.json({ ...DOC, ...body, version: 2 })
+      }),
+    )
+    renderRoute("/author/cases/case-1", signedIn)
+    await editorReady()
+    await user.type(screen.getByLabelText("Title"), "!")
+    await user.click(screen.getByRole("button", { name: "Save" }))
+    act(() => fakeAuth.setSession(null))
+    await screen.findByRole("dialog", { name: "Sign in" })
+    expect(hasDrafts()).toBe(true)
+    finish()
+    await waitFor(() => expect(hasDrafts()).toBe(false))
+  })
+
+  // No account to come back to, so nothing is kept
+  it("forgets edits when the account is deleted", async () => {
+    serveAuthor()
+    const { queryClient } = renderRoute("/author/cases/case-1", signedIn)
+    await editorReady()
+    await user.type(screen.getByLabelText("Title"), "!")
+    server.use(
+      http.get(apiUrl("/author/cases/:id"), () =>
+        apiError(401, "ACCOUNT_DELETED", "x"),
+      ),
+    )
+    await act(() =>
+      queryClient.refetchQueries({ queryKey: keys.authorCase("case-1") }),
+    )
+    await screen.findByText("This account has been deleted.")
+    expect(hasDrafts()).toBe(false)
+  })
+
+  // Edits given up on purpose don't return
+  it("forgets edits the author chose to leave", async () => {
+    serveAuthor()
+    const { router } = renderRoute("/author/cases/case-1", signedIn)
+    await screen.findByLabelText("Title")
+    await user.type(screen.getByLabelText("Title"), "!")
+    await user.click(screen.getByRole("link", { name: "← All cases" }))
+    await user.click(await screen.findByRole("button", { name: "Leave" }))
+    await waitFor(() => expect(router.state.location.pathname).toBe("/author"))
+    await act(() => router.navigate("/author/cases/case-1"))
+    await screen.findByLabelText("Title")
+    expect(screen.getByLabelText("Title")).toHaveValue(DOC.title)
   })
 })
 

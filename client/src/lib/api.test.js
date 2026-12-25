@@ -136,6 +136,22 @@ describe("api", () => {
     })
   })
 
+  // Already signed out when it was sent: not a session expiring
+  it("doesn't report a 401 sent without a token", async () => {
+    configureApi({ getToken: async () => null, onUnauthorized })
+    server.use(
+      http.get(apiUrl("/me"), () =>
+        HttpResponse.json(
+          { error: { code: "UNAUTHENTICATED", message: "Sign in" } },
+          { status: 401 },
+        ),
+      ),
+    )
+    onUnauthorized.mockClear()
+    await expect(api("/me")).rejects.toMatchObject({ status: 401 })
+    expect(onUnauthorized).not.toHaveBeenCalled()
+  })
+
   // 401 tells the auth layer, then still rejects
   it("reports 401s", async () => {
     server.use(
