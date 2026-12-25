@@ -5,7 +5,7 @@
 
 import { screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
-import { HttpResponse, http } from "msw"
+import { HttpResponse, delay, http } from "msw"
 import { describe, expect, it } from "vitest"
 import { fakeAuth, makeSession } from "../test/fakeAuth.js"
 import { PROFILE, profileAs, servePlayerApi } from "../test/fixtures.js"
@@ -116,6 +116,36 @@ describe("the command centre's two-step column", () => {
     ).toHaveFocus()
     expect(sent).toEqual(["u9"])
     expect(screen.queryByRole("dialog")).toBeNull()
+  })
+
+  // The refetched list shows Ada as Off, without the reset button
+  it("confirms the reset when the button goes", async () => {
+    serveAdmin(() => {
+      const users = USERS.map((row) => ({ ...row, mfaEnrolled: false }))
+      server.use(
+        http.get(apiUrl("/admin/users"), () =>
+          HttpResponse.json({ users, total: 3, page: 1, pageSize: 25 }),
+        ),
+        // Slower than the list, so the row goes before every refetch ends
+        http.get(apiUrl("/admin/audit"), async () => {
+          await delay(200)
+          return HttpResponse.json({
+            events: [],
+            total: 0,
+            page: 1,
+            pageSize: 50,
+          })
+        }),
+      )
+      return DONE()
+    })
+    await confirmReset(await openReset())
+    await waitFor(() =>
+      expect(screen.queryByRole("button", { name: RESET_ADA })).toBeNull(),
+    )
+    expect(
+      await screen.findByText("Two-step sign-in was reset for Ada Lovelace."),
+    ).toHaveFocus()
   })
 
   // Cancel sends nothing

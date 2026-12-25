@@ -47,12 +47,16 @@ export const useAudit = (group, org, page) =>
     placeholderData: keepPreviousData,
   })
 
-// An admin write: every admin view may have changed
+// An admin write: every admin view may have changed. The refetch is not
+// awaited: it can remove the row that made the write, and then that
+// row's own onSuccess (the confirmation) would never run.
 function useAdminWrite(request) {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: request,
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: keys.admin }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: keys.admin })
+    },
   })
 }
 

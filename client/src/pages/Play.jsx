@@ -8,6 +8,7 @@ import { Link, useParams } from "react-router"
 import { DisclaimerStrip } from "../components/Disclaimer.jsx"
 import { LoadError, Loading } from "../components/Loading.jsx"
 import { ApiError } from "../lib/api.js"
+import { latestError } from "../lib/errors.js"
 import { usePageTitle } from "../lib/usePageTitle.js"
 import { useScrollClearance } from "../lib/useScrollClearance.js"
 import { useStartSession } from "../lib/queries.js"
@@ -237,7 +238,10 @@ function Play({ sessionId }) {
   const brief = briefing.data
   const playable = attempt.status === "in_progress"
   const caseListPath = `/disciplines/${brief.discipline.slug}`
-  const failed = [takeAction, submit, reveal, start].find((m) => m.isError)
+  const moves = [takeAction, submit, reveal, start]
+  const error = latestError(moves)
+  // One move at a time, so a later one can't hide that this one failed
+  const busy = moves.some((move) => move.isPending)
   // Phones open on the brief until something has been found
   const shown = section ?? (attempt.actions.length ? "evidence" : "brief")
   // Classes that hide a column on phones unless its tab is chosen
@@ -260,7 +264,7 @@ function Play({ sessionId }) {
           if (consult) setPopup(consult)
         },
       }),
-    isPending: takeAction.isPending,
+    isPending: busy,
   }
 
   return (
@@ -290,13 +294,13 @@ function Play({ sessionId }) {
         evidenceCount={attempt.actions.length}
       />
 
-      {failed && (
+      {error && (
         <p
           role="alert"
           className="mx-4 mt-4 rounded-xl border border-danger p-3 text-sm
             text-danger sm:mx-10"
         >
-          {gameErrorMessage(failed.error)}
+          {gameErrorMessage(error)}
         </p>
       )}
 
@@ -321,7 +325,7 @@ function Play({ sessionId }) {
             <Accusation
               patientName={brief.patientName}
               categories={categories.data}
-              busy={submit.isPending}
+              busy={busy}
               onSubmit={submit.mutate}
             />
           ) : (
@@ -332,9 +336,9 @@ function Play({ sessionId }) {
                 start: () => start.mutate(attempt.caseId),
                 practice: () =>
                   start.mutate({ caseId: attempt.caseId, practice: true }),
-                isPending: start.isPending,
+                isPending: busy,
               }}
-              reveal={reveal}
+              reveal={{ mutate: reveal.mutate, isPending: busy }}
               reportable
             />
           )}

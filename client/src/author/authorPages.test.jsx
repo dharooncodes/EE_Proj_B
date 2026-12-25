@@ -858,6 +858,26 @@ describe("Case editor: review and locks", () => {
     )
   })
 
+  // A refused delete no longer matters once a save works
+  it("clears a delete error after a save", async () => {
+    const sent = serveAuthor()
+    server.use(
+      http.delete(apiUrl("/author/cases/:id"), () =>
+        apiError(500, "INTERNAL", "Broken"),
+      ),
+    )
+    renderRoute("/author/cases/case-1", signedIn)
+    await editorReady()
+    await user.click(screen.getByRole("button", { name: "Delete" }))
+    const dialog = screen.getByRole("dialog", { name: "Delete this draft?" })
+    await user.click(within(dialog).getByRole("button", { name: "Delete" }))
+    await screen.findByRole("alert")
+    await user.type(screen.getByLabelText("Title"), "!")
+    await user.click(screen.getByRole("button", { name: "Save" }))
+    await waitFor(() => expect(sent.put).toHaveLength(1))
+    await waitFor(() => expect(screen.queryByRole("alert")).toBeNull())
+  })
+
   // An old submit refusal must not hide why a delete failed
   it("shows why a delete failed after a refused submit", async () => {
     serveAuthor()

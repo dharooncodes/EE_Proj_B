@@ -14,7 +14,7 @@ import { ConfirmDialog } from "../components/ConfirmDialog.jsx"
 import { LoadError, Loading } from "../components/Loading.jsx"
 import { ApiError } from "../lib/api.js"
 import { dropDraft, keepDraft, readDraft } from "../lib/drafts.js"
-import { errorText } from "../lib/errors.js"
+import { errorText, latestError } from "../lib/errors.js"
 import { useScrollClearance } from "../lib/useScrollClearance.js"
 import { usePageTitle } from "../lib/usePageTitle.js"
 import { NotFound } from "../pages/NotFound.jsx"
@@ -254,10 +254,10 @@ function EditorForm({ doc }) {
   const blocker = useUnsavedGuard(dirty, skipGuard)
   const readOnly = doc !== null && doc.status !== "draft"
   const statusBar = useScrollClearance("top")
-  // A refused save has its own message, and must not hide later errors
-  const lastError = [create, save, changeStatus, remove].find(
-    (m) => m.isError && !(m === save && m.error.code === "EDIT_CONFLICT"),
-  )?.error
+  // Only the last action's error; a refused save has its own message
+  const failure = latestError([create, save, changeStatus, remove])
+  const lastError =
+    failure === save.error && failure?.code === "EDIT_CONFLICT" ? null : failure
   // A refused save counts only until the form moves to a newer version
   const conflict =
     (save.error?.code === "EDIT_CONFLICT" &&
@@ -269,7 +269,9 @@ function EditorForm({ doc }) {
   // Save (or create) after the form's own checks; resolves to the
   // saved document, or null if nothing was sent or it failed
   const saveNow = async () => {
-    changeStatus.reset() // an old refusal no longer applies
+    // Old refusals no longer apply, even if nothing gets sent
+    changeStatus.reset()
+    remove.reset()
     const local = localProblems(state)
     if (local.length) {
       setProblems(local)
@@ -327,6 +329,7 @@ function EditorForm({ doc }) {
     }
     save.reset()
     changeStatus.reset()
+    remove.reset()
     adopt(result.data)
     heading.current?.focus() // the button that had focus is gone
   }
@@ -334,7 +337,7 @@ function EditorForm({ doc }) {
   // Delete the draft and go back to the list
   const confirmRemove = async () => {
     setConfirmDelete(false)
-    changeStatus.reset() // or it would hide why the delete failed
+    setProblems(null) // or they would hide why the delete failed
     try {
       await remove.mutateAsync()
     } catch {
